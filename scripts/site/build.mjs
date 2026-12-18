@@ -25,7 +25,7 @@ const NAV = [
   ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI']]],
   ['Server', [['docs/api.md', 'api', 'API'], ['docs/deploy.md', 'deploy', 'Deploy']]],
   ['Internals', [['docs/design.md', 'design', 'Design'], ['docs/correctness.md', 'correctness', 'Correctness'], ['docs/benchmarks.md', 'benchmarks', 'Benchmarks']]],
-  ['Project', [['docs/development.md', 'development', 'Development'], ['SECURITY.md', 'security', 'Security'], ['CHANGELOG.md', 'changelog', 'Changelog']]],
+  ['Project', [['docs/development.md', 'development', 'Development'], ['SECURITY.md', 'security', 'Security']]],
 ];
 const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => ({
   group, src, slug, label,
@@ -400,6 +400,12 @@ write('_headers', `/*
 
 /llms-full.txt
   Content-Type: text/plain; charset=utf-8
+`);
+
+// Removed pages.
+write('_redirects', `/docs/changelog /docs/ 301
+/docs/changelog/ /docs/ 301
+/docs/changelog.md /docs/ 301
 `);
 
 fs.rmSync(DIST, { recursive: true, force: true });
