@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 documentation.workspace = true
-description = "Command-line tool for mossflux similarity and substructure search"
+description = "Command-line tool for exact molecular similarity, substructure, structure and formula search"
 keywords = ["cheminformatics", "fingerprint", "similarity", "substructure", "cli"]
 categories = ["science", "command-line-utilities"]
 

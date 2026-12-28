@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 documentation.workspace = true
-description = "In-memory fingerprint index with exact BitBound similarity search"
+description = "In-memory fingerprint index with exact threshold and kNN similarity search"
 keywords = ["cheminformatics", "fingerprint", "similarity", "bitbound", "index"]
 categories = ["science", "algorithms", "data-structures"]
 

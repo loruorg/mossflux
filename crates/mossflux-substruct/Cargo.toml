@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 documentation.workspace = true
-description = "Exact SMARTS substructure search"
+description = "Exact SMARTS substructure, structure and molecular formula search"
 keywords = ["cheminformatics", "substructure", "smarts", "smiles", "subgraph"]
 categories = ["science", "algorithms", "parser-implementations"]
 

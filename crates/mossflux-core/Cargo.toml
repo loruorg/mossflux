@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 documentation.workspace = true
-description = "Fingerprint primitives: popcount, Tanimoto and BitBound"
+description = "Fingerprint primitives: popcount, Tanimoto, Dice, Cosine, Tversky and BitBound"
 keywords = ["cheminformatics", "fingerprint", "tanimoto", "popcount", "similarity"]
 categories = ["science", "algorithms", "data-structures"]
 
