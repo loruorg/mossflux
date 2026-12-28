@@ -140,6 +140,29 @@ fn frac_lt(lo: u32, hi: u32, c: u32, d: u32) -> bool {
     (lo as u64) * (d as u64) < (c as u64) * (hi as u64)
 }
 
+/// Visit contiguous rows in one bin. Fixed widths let the compiler unroll
+/// the intersection loop for 256-bit and 2048-bit fingerprints.
+#[inline]
+fn intersections(query: &[u64], words: &[u64], mut visit: impl FnMut(usize, u32)) {
+    match query.len() {
+        4 => {
+            for (i, row) in words.as_chunks::<4>().0.iter().enumerate() {
+                visit(i, intersection_popcount(query, row));
+            }
+        }
+        32 => {
+            for (i, row) in words.as_chunks::<32>().0.iter().enumerate() {
+                visit(i, intersection_popcount(query, row));
+            }
+        }
+        width => {
+            for (i, row) in words.chunks_exact(width).enumerate() {
+                visit(i, intersection_popcount(query, row));
+            }
+        }
+    }
+}
+
 impl Arena {
     /// All fingerprints with Tanimoto `>= t` against `query`, using BitBound +
     /// the intersection-popcount test. Unordered.
@@ -152,18 +175,70 @@ impl Arena {
     /// `t = NaN` match no row.
     #[must_use]
     pub fn search_threshold(&self, query: &[u64], t: f64) -> Vec<Hit> {
-        assert_eq!(query.len(), self.nwords(), "query width != arena width");
         let mut hits = Vec::new();
+        self.visit_threshold(query, t, |h| hits.push(h));
+        hits
+    }
+
+    /// Count all threshold hits and return at most `limit` of them, best first.
+    /// Equal scores use the smaller `tie_key(row)`, then the smaller arena row.
+    /// The key must be consistent for the duration of the search.
+    ///
+    /// # Panics
+    /// Panics if `query.len() != self.nwords()`.
+    #[must_use]
+    pub fn search_threshold_top_by(
+        &self,
+        query: &[u64],
+        t: f64,
+        limit: usize,
+        tie_key: impl Fn(u32) -> u32,
+    ) -> (usize, Vec<Hit>) {
+        let rank = |x: &Hit, y: &Hit| {
+            y.score
+                .total_cmp(&x.score)
+                .then_with(|| tie_key(x.index).cmp(&tie_key(y.index)))
+                .then(x.index.cmp(&y.index))
+        };
+        let mut count = 0;
+        let mut hits = Vec::new();
+        let mut cutoff = None;
+        // After each partition, at least limit retained rows outrank every
+        // discarded row. Later hits can only improve the cutoff.
+        let batch = limit.saturating_mul(2);
+        self.visit_threshold(query, t, |hit| {
+            count += 1;
+            if limit == 0 || cutoff.is_some_and(|worst| !rank(&hit, &worst).is_lt()) {
+                return;
+            }
+            hits.push(hit);
+            if hits.len() == batch {
+                let (_, worst, _) = hits.select_nth_unstable_by(limit - 1, rank);
+                cutoff = Some(*worst);
+                hits.truncate(limit);
+            }
+        });
+        if hits.len() > limit {
+            hits.select_nth_unstable_by(limit, rank);
+            hits.truncate(limit);
+        }
+        hits.sort_unstable_by(rank);
+        (count, hits)
+    }
+
+    fn visit_threshold(&self, query: &[u64], t: f64, mut visit: impl FnMut(Hit)) {
+        assert_eq!(query.len(), self.nwords(), "query width != arena width");
         if t.is_nan() || t > 1.0 {
-            return hits;
+            return;
         }
         let qpop = query_popcount(query, self.nbits());
         if qpop == 0 {
-            return if t <= 0.0 {
-                all_rows_score_zero(self.len())
-            } else {
-                hits
-            };
+            if t <= 0.0 {
+                for index in 0..self.len() as u32 {
+                    visit(Hit { score: 0.0, index });
+                }
+            }
+            return;
         }
         let (num, den) = threshold_to_rational(t);
         let (lo, hi) = bitbound_bins(qpop, num, den, self.nbits());
@@ -174,24 +249,21 @@ impl Arena {
                 continue;
             }
             let rhs = num as u64 * (qpop as u64 + b as u64);
-            for idx in start..end {
-                let c = intersection_popcount(query, self.row(idx));
-                // Loose integer pre-filter (num/den <= t): admits all true hits
-                // plus a few near-misses, no division on rejects.
-                if (c as u64) * lhs_mul >= rhs {
-                    let denom = qpop + b - c; // a + b - c, always > 0 here
-                    let score = c as f64 / denom as f64;
-                    // Exact gate against the user's t: removes the near-misses.
+            // Integer pre-filter, constant within a bin. The final f64
+            // comparison removes near misses admitted by the rational bound.
+            let min_c = rhs.div_ceil(lhs_mul) as u32;
+            intersections(query, self.row_words(start, end), |i, c| {
+                if c >= min_c {
+                    let score = c as f64 / (qpop + b - c) as f64;
                     if score >= t {
-                        hits.push(Hit {
+                        visit(Hit {
                             score,
-                            index: idx as u32,
+                            index: (start + i) as u32,
                         });
                     }
                 }
-            }
+            });
         }
-        hits
     }
 
     /// Reference threshold search that scans every fingerprint (no band pruning).
@@ -258,8 +330,7 @@ impl Arena {
         let nb = self.nbits() as i64;
         let ai = a as i64;
         // Size by min(k, len): `k` alone overflows for a huge `k`.
-        let mut heap: BinaryHeap<Reverse<HeapItem>> =
-            BinaryHeap::with_capacity(k.min(self.len()) + 1);
+        let mut heap: BinaryHeap<Reverse<HeapItem>> = BinaryHeap::with_capacity(k.min(self.len()));
 
         let mut d: i64 = 0;
         loop {
@@ -282,29 +353,37 @@ impl Arena {
                 if frac_lt(max_ub.0, max_ub.1, ub.0, ub.1) {
                     max_ub = ub;
                 }
-                // Skip only if the worst hit beats the bin's bound strictly: a bin
-                // at the bound can hold an equal score on a lower row.
-                if heap.len() == k {
+                let (start, end) = self.bin_range(bb as usize);
+                if start == end {
+                    continue;
+                }
+                // To tie or beat C/D, the intersection must satisfy
+                // c * (C + D) >= C * (a + b). The heap floor can only rise
+                // during this bin. Keep equality for ties on lower rows.
+                let min_c = if heap.len() == k {
                     let w = heap.peek().unwrap().0;
                     if frac_lt(ub.0, ub.1, w.c, w.d) {
                         continue;
                     }
-                }
-                let (start, end) = self.bin_range(bb as usize);
-                for idx in start..end {
-                    let c = intersection_popcount(query, self.row(idx));
+                    (w.c as u64 * (a + bb) as u64).div_ceil((w.c + w.d) as u64) as u32
+                } else {
+                    0
+                };
+                intersections(query, self.row_words(start, end), |i, c| {
+                    if c < min_c {
+                        return;
+                    }
                     let item = HeapItem {
                         c,
-                        d: a + bb - c, // > 0, as a > 0 and c <= min(a, b)
-                        index: idx as u32,
+                        d: a + bb - c,
+                        index: (start + i) as u32,
                     };
                     if heap.len() < k {
                         heap.push(Reverse(item));
                     } else if item > heap.peek().unwrap().0 {
-                        heap.pop();
-                        heap.push(Reverse(item));
+                        *heap.peek_mut().unwrap() = Reverse(item);
                     }
-                }
+                });
             }
 
             // Terminate: out of range on both sides, or the best possible bound

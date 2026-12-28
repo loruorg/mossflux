@@ -480,8 +480,8 @@ impl SubstructIndex {
         let mask_bits = mask.count_ones();
         // Bit screen, then census filter: both supersets, so no true match is
         // dropped. `mask_bits` reports the bit screen only.
-        let rows = self.screen.screen_contains(&mask);
-        let rows = self.census.filter(&query_min_census(&q), &rows);
+        let mut rows = self.screen.screen_contains(&mask);
+        self.census.retain(&query_min_census(&q), &mut rows);
         Ok(Screened {
             query: q,
             mask_bits,
@@ -723,8 +723,8 @@ impl SubstructIndex {
 
         // Screen, then census: both supersets of the matches.
         let mask = query_required_mask(&q);
-        let candidates = self.screen.screen_contains(&mask);
-        let candidates = self.census.filter(&query_min_census(&q), &candidates);
+        let mut candidates = self.screen.screen_contains(&mask);
+        self.census.retain(&query_min_census(&q), &mut candidates);
 
         // Census-exact query (see `census::is_census_exact`): census pass ⟺ match,
         // so the survivors are the answer.

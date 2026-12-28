@@ -1174,32 +1174,45 @@ impl CensusColumns {
     /// shortcut returns such an id unchecked, so pass only real row ids.
     #[must_use]
     pub fn filter(&self, min: &Census, candidates: &[u32]) -> Vec<u32> {
-        // The classes the query constrains.
-        let mut active: Vec<usize> = Vec::new();
-        for c in 0..NUM_CLASSES {
-            if min.counts[c] > 0 {
-                active.push(c);
-            }
-        }
-        if active.is_empty() {
-            return candidates.to_vec();
-        }
+        let mut rows = candidates.to_vec();
+        self.retain(min, &mut rows);
+        rows
+    }
 
-        let mut out = Vec::with_capacity(candidates.len());
-        for &row in candidates {
-            let r = row as usize;
-            let mut ok = true;
-            for &c in &active {
-                if self.class_counts[c][r] < min.counts[c] {
-                    ok = false;
-                    break;
-                }
-            }
-            if ok {
-                out.push(row);
+    /// Apply the same predicate in place when search owns the candidate list.
+    pub(crate) fn retain(&self, min: &Census, rows: &mut Vec<u32>) {
+        if rows.is_empty() {
+            return;
+        }
+        // Resolve each required column once per query. A zero minimum
+        // always passes, so it imposes no constraint.
+        let mut active = [(&[][..], 0); NUM_CLASSES];
+        let mut n = 0;
+        for (class, &need) in min.counts.iter().enumerate() {
+            if need > 0 {
+                active[n] = (self.class_counts[class].as_slice(), need);
+                n += 1;
             }
         }
-        out
+        match &active[..n] {
+            [] => {}
+            &[(column, need)] => {
+                // Write each candidate to the next free slot. Advance that
+                // slot only on a match. It never passes the read position.
+                let mut kept = 0;
+                for i in 0..rows.len() {
+                    let row = rows[i];
+                    rows[kept] = row;
+                    kept += usize::from(column[row as usize] >= need);
+                }
+                rows.truncate(kept);
+            }
+            columns => rows.retain(|&row| {
+                columns
+                    .iter()
+                    .all(|&(column, need)| column[row as usize] >= need)
+            }),
+        }
     }
 
     /// Approximate heap footprint in bytes, by reserved capacity.
@@ -1690,6 +1703,22 @@ mod tests {
             assert_eq!(
                 got, oracle,
                 "census column filter != per-row oracle for {qs:?}"
+            );
+
+            // Search owns the candidates. Keep their order and duplicates
+            // without replacing the allocation, even when no class is active.
+            let mut rows: Vec<_> = all.iter().rev().chain(&all).copied().collect();
+            let storage = rows.as_ptr();
+            cols.retain(&min, &mut rows);
+            assert_eq!(rows.as_ptr(), storage);
+            assert_eq!(
+                rows,
+                oracle
+                    .iter()
+                    .rev()
+                    .chain(&oracle)
+                    .copied()
+                    .collect::<Vec<_>>()
             );
 
             // No false negative: every true brute match survives the census filter.

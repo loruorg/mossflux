@@ -379,11 +379,22 @@ impl Database {
         let start = Instant::now();
         let fp = fingerprint::ecfp4(&parse_query_smiles(smiles)?);
         let qpop = mossflux_core::popcount(&fp);
-        let (mut hits, scanned) = match k {
+        let input_row = |row: u32| self.arena_rows[row as usize];
+        let (count, hits, scanned) = match k {
             Some(k) => {
-                let hits = self.arena.search_knn(&fp, k);
+                // kNN selects ties by arena row. The API displays the selected
+                // rows in input order for equal scores, so keep the full k here.
+                let mut hits = self.arena.search_knn(&fp, k);
                 let kth = hits.last().map_or(1.0, |h| h.score);
+                let count = hits.len();
+                hits.sort_by(|a, b| {
+                    b.score
+                        .total_cmp(&a.score)
+                        .then_with(|| input_row(a.index).cmp(&input_row(b.index)))
+                });
+                hits.truncate(limit);
                 (
+                    count,
                     hits,
                     self.arena
                         .band_candidate_count(qpop, kth.max(f64::MIN_POSITIVE)),
@@ -394,19 +405,13 @@ impl Database {
                 if !(t > 0.0 && t <= 1.0) {
                     return Err(ApiError::bad_request("threshold must be in (0, 1]"));
                 }
-                let hits = self.arena.search_threshold(&fp, t);
-                (hits, self.arena.band_candidate_count(qpop, t))
+                let (count, hits) = self.arena.search_threshold_top_by(&fp, t, limit, input_row);
+                (count, hits, self.arena.band_candidate_count(qpop, t))
             }
         };
-        hits.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then(self.arena_rows[a.index as usize].cmp(&self.arena_rows[b.index as usize]))
-        });
-        let count = hits.len() as u64;
+        let count = count as u64;
         let hits = hits
             .iter()
-            .take(limit)
             .map(|h| {
                 let (id, smiles) = self.molecule(self.arena_rows[h.index as usize]);
                 SimilarityHit {

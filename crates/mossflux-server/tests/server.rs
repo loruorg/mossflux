@@ -128,6 +128,56 @@ fn similarity_equals_brute_force() {
     }
 }
 
+#[test]
+fn similarity_limit_preserves_count_scan_and_input_order() {
+    let rows = CORPUS
+        .iter()
+        .cycle()
+        .take(CORPUS.len() * 5)
+        .enumerate()
+        .map(|(i, s)| (format!("M{i}"), (*s).to_string()));
+    let (db, _) = Database::build("ties", rows);
+    let fp = ecfp4(&parse_smiles("CCO").unwrap());
+    let mut ranked = Vec::new();
+    for row in 0..db.len() as u32 {
+        let (id, smiles) = db.molecule(row);
+        let bits = ecfp4(&parse_smiles(smiles).unwrap());
+        let pop: u32 = bits.iter().map(|w| w.count_ones()).sum();
+        ranked.push((id, tanimoto(&fp, &bits), pop, row));
+    }
+    for k in [None, Some(0), Some(17), Some(100)] {
+        let mut want = ranked.clone();
+        if let Some(k) = k {
+            want.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.2.cmp(&b.2)).then(a.3.cmp(&b.3)));
+            want.truncate(k);
+        } else {
+            want.retain(|r| r.1 >= 0.01);
+        }
+        want.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.3.cmp(&b.3)));
+        let scanned = db
+            .similarity("CCO", Some(0.01), k, usize::MAX)
+            .unwrap()
+            .scanned;
+        for limit in [0, 1, 3, 7, 17, usize::MAX] {
+            let result = db.similarity("CCO", Some(0.01), k, limit).unwrap();
+            assert_eq!(result.count, want.len() as u64);
+            assert_eq!(result.scanned, scanned);
+            let got: Vec<_> = result
+                .hits
+                .iter()
+                .map(|h| (h.id.as_str(), h.score))
+                .collect();
+            assert_eq!(
+                got,
+                want.iter()
+                    .take(limit)
+                    .map(|r| (r.0, r.1))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
 async fn call(
     engine: &Arc<Engine>,
     method: &str,

@@ -746,18 +746,20 @@ fn cmd_search(a: SearchArgs, out: &mut impl Write) -> Result<(), CliError> {
     };
 
     let t0 = Instant::now();
-    let mut hits = match a.knn {
-        Some(k) => arena.search_knn(&query, k),
-        None => {
-            let mut h = arena.search_threshold(&query, a.threshold);
-            // Same total order as kNN: score descending, then row ascending.
-            h.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.index.cmp(&y.index)));
-            h
+    let (total, hits) = match a.knn {
+        Some(k) => {
+            // A nonempty query fills the top k, even with zero-score rows.
+            // The displayed rows are the same prefix for every larger k.
+            let total = if query.iter().all(|&w| w == 0) {
+                0
+            } else {
+                k.min(arena.len())
+            };
+            (total, arena.search_knn(&query, total.min(a.limit)))
         }
+        None => arena.search_threshold_top_by(&query, a.threshold, a.limit, |row| row),
     };
     let elapsed = t0.elapsed();
-    let total = hits.len();
-    hits.truncate(a.limit);
     match a.format {
         OutputFormat::Text => {
             writeln!(
