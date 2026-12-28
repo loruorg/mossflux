@@ -263,12 +263,22 @@
   }
   var PRE = {
     sim: [['aspirin', 'CC(=O)Oc1ccccc1C(=O)O'], ['caffeine', 'CN1C=NC2=C1C(=O)N(C(=O)N2C)C'], ['imatinib', 'Cc1ccc(NC(=O)c2ccc(CN3CCN(C)CC3)cc2)cc1Nc1nccc(-c2cccnc2)n1'], ['ibuprofen', 'CC(C)Cc1ccc(cc1)C(C)C(=O)O']],
-    sub: [['indole', 'c1ccc2[nH]ccc2c1'], ['sulfonamide', 'S(=O)(=O)N'], ['steroid core', 'C1CCC2C(C1)CCC1C2CCC2CCCC12'], ['carboxylic acid', 'C(=O)[OH]']]
+    sub: [['indole', 'c1ccc2[nH]ccc2c1'], ['sulfonamide', 'S(=O)(=O)N'], ['steroid core', 'C1CCC2C(C1)CCC1C2CCC2CCCC12'], ['carboxylic acid', 'C(=O)[OH]']],
+    exact: [['aspirin, written backwards', 'OC(=O)c1ccccc1OC(C)=O'], ['caffeine, Kekule rings', 'CN1C=NC2=C1C(=O)N(C)C(=O)N2C'], ['paracetamol', 'CC(=O)Nc1ccc(O)cc1'], ['glucose', 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O']],
+    formula: [['aspirin formula', 'C9H8O4'], ['dihalobenzene', 'C6H4X2'], ['sugars', 'C6H12O6'], ['small and fluorinated', 'C5-9H*F>1R*']]
+  };
+  // What the box holds, and which endpoint reads it.
+  var KIND = {
+    sim: { field: 'smiles', path: '/v1/similarity', hint: 'A SMILES. Finds the molecules most like it.' },
+    sub: { field: 'smarts', path: '/v1/substructure', hint: 'A SMARTS or SMILES. Finds the molecules that contain it.' },
+    exact: { field: 'smiles', path: '/v1/exact', hint: 'A SMILES. Finds that one molecule, however it is written.' },
+    formula: { field: 'formula', path: '/v1/formula', hint: 'A formula. Ranges (O2-6) and classes (X, Q, M, R) work.' }
   };
   var mode = 'sim', busy = false, q = $('q'), modes = [].slice.call(doc.querySelectorAll('.modes button'));
   function setMode(m) {
     mode = m;
     modes.forEach(function (b) { b.setAttribute('aria-checked', b.dataset.mode === m); b.tabIndex = b.dataset.mode === m ? 0 : -1; });
+    q.placeholder = KIND[m].hint;
     $('chips').innerHTML = '';
     PRE[m].forEach(function (p) {
       var b = doc.createElement('button'); b.type = 'button'; b.textContent = p[0]; b.title = p[1];
@@ -292,7 +302,7 @@
   function link() {
     var u = new URLSearchParams(location.search);
     u.set('q', q.value.trim());
-    if (mode === 'sub') { u.set('mode', 'sub'); } else { u.delete('mode'); }
+    if (mode === 'sim') { u.delete('mode'); } else { u.set('mode', mode); }
     return location.origin + location.pathname + '?' + u + '#demo';
   }
   $('r-share').onclick = function () {
@@ -313,9 +323,14 @@
   function hash(i) { i = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); i ^= i >>> 13; i = Math.imul(i, 0xc2b2ae35); return ((i ^ (i >>> 16)) >>> 0) / 4294967296; }
   function animStrip(r) {
     cancelAnimationFrame(sraf);
+    // An exact-structure search reports no scan size, so there is nothing
+    // honest to draw: the strip stays hidden for it.
+    strip.hidden = r.mode === 'exact';
+    if (strip.hidden) { return; }
     var W = strip.clientWidth, H = strip.clientHeight;
     strip.width = W * DPR; strip.height = H * DPR; sx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var n = Math.floor(W / 3), keepF = (r.mode === 'sim' ? r.scanned : r.screened) / r.total, hitF = r.count / r.total;
+    var scanned = r.mode === 'sim' ? r.scanned : r.mode === 'sub' ? r.screened : r.total;
+    var n = Math.floor(W / 3), keepF = scanned / r.total, hitF = r.count / r.total;
     var keep = [], hits = [], order = [];
     var w = Math.max(1, Math.round(keepF * n)), a0 = Math.round(n * 0.5 - w / 2);
     for (var i = 0; i < n; i++) {
@@ -389,9 +404,11 @@
     if (!text || busy) { return; }
     busy = true; $('err').hidden = true;
     if (user) { history.replaceState(null, '', link()); }
-    var m = mode;
-    var p = m === 'sim' ? api('/v1/similarity', { smiles: text, threshold: 0.7, limit: 6 })
-      : api('/v1/substructure', { smarts: text, limit: 40, timeout_ms: 8000 });
+    var m = mode, kind = KIND[m], body = { limit: m === 'sub' ? 40 : 6 };
+    body[kind.field] = text;
+    if (m === 'sim') { body.threshold = 0.7; }
+    if (m === 'sub' || m === 'exact') { body.timeout_ms = 8000; }
+    var p = api(kind.path, body);
     p.then(function (r) {
       r.mode = m; r.seed = seedN++;
       tween($('r-hits'), r.count, fmt);
@@ -399,8 +416,10 @@
       var ms = r.took_us / 1000;
       tween($('r-ms'), ms, function (v) { return v.toFixed(ms < 10 ? 2 : ms < 100 ? 1 : 0); });
       $('r-of').textContent = 'across ' + fmt(r.total) + ' molecules';
+      // Only similarity and substructure report how much they skipped.
       var kept = m === 'sim' ? r.scanned : r.screened;
-      $('r-skip').textContent = (100 * (1 - kept / r.total)).toFixed(1) + '% ' + (m === 'sim' ? 'skipped by the bound' : 'ruled out before matching');
+      $('r-skip').textContent = kept == null ? (m === 'formula' ? 'every molecule counted' : 'exact structure match')
+        : (100 * (1 - kept / r.total)).toFixed(1) + '% ' + (m === 'sim' ? 'skipped by the bound' : 'ruled out before matching');
       $('r-rate').textContent = fmt(r.total / (r.took_us / 1e6) / 1e6) + ' M molecules/s on this demo box';
       $('r-say').textContent = fmt(r.count) + (r.count === 1 ? ' hit' : ' hits') + ' in ' + ms.toFixed(ms < 10 ? 2 : 1) + ' ms across ' + fmt(r.total) + ' molecules.';
       $('r-share').hidden = false;
@@ -414,8 +433,8 @@
     }).then(function () { busy = false; });
   }
   var given = new URLSearchParams(location.search);
-  setMode(given.get('mode') === 'sub' ? 'sub' : 'sim');
-  if (given.get('q')) { q.value = given.get('q').slice(0, 4096); } else if (mode === 'sub') { q.value = PRE.sub[0][1]; }
+  setMode(PRE[given.get('mode')] ? given.get('mode') : 'sim');
+  if (given.get('q')) { q.value = given.get('q').slice(0, 4096); } else if (mode !== 'sim') { q.value = PRE[mode][0][1]; }
   new IntersectionObserver(function (es, ob) {
     if (es[0].isIntersecting) { loadSD(); run(); ob.disconnect(); }
   }, { rootMargin: '0px 0px -30% 0px' }).observe($('demo'));

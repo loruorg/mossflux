@@ -76,8 +76,8 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 /* demo */
 .bar { display: grid; grid-template-columns: auto 1fr auto; border: 1px solid rgba(255,255,255,0.35); border-radius: 14px; overflow: hidden; background: rgba(0,0,0,0.7); transition: border-color 0.2s; }
 .bar:focus-within { border-color: #fff; }
-.modes { display: flex; border-right: 1px solid var(--line); }
-.modes button { background: none; border: 0; padding: 0 16px; font-size: 14px; color: var(--dim); }
+.modes { display: flex; border-right: 1px solid var(--line); flex-wrap: wrap; }
+.modes button { background: none; border: 0; padding: 0 13px; font-size: 14px; color: var(--dim); white-space: nowrap; }
 .modes button[aria-checked="true"] { color: #fff; }
 .bar input { background: none; border: 0; outline: 0; color: #fff; font: 500 18px var(--mono); padding: 16px 18px; min-width: 0; }
 .go { background: #fff; color: #000; border: 0; padding: 0 26px; font-weight: 700; }
@@ -91,6 +91,7 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 .r-big i { font-style: normal; color: var(--mute); font-size: 15px; margin-left: 6px; }
 .r-of { color: var(--mute); font: 13px var(--mono); }
 #strip { display: block; width: 100%; height: 44px; margin-top: 16px; }
+#strip[hidden] { display: none; }
 .r-leg { display: flex; justify-content: space-between; gap: 12px; font: 11px var(--mono); color: var(--dim); margin-top: 6px; }
 .mols { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 16px; }
 .mols a { display: block; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; text-decoration: none; background: rgba(0,0,0,0.75); opacity: 0; transform: translateY(8px); animation: up 0.5s var(--ease) forwards; animation-delay: calc(var(--i) * 60ms); }
@@ -120,7 +121,7 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
   .b .v { font-size: 12px; }
   .bar { grid-template-columns: 1fr auto; }
   .modes { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); }
-  .modes button { padding: 10px; flex: 1; }
+  .modes button { padding: 10px 8px; flex: 1 1 auto; font-size: 13px; }
   .bar input { font-size: 15px; padding: 14px; }
   .mols { grid-template-columns: repeat(3, 1fr); }
   .cmds pre { font-size: 12px; }

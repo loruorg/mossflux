@@ -10,6 +10,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to tag the manifest with, for a run that is not on a tag
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -46,10 +51,14 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+      # The artifact name is the digest without its `sha256:` prefix: an
+      # artifact path may not hold a colon.
       - name: Save the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          touch "/tmp/digests/${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${DIGEST#sha256:}"
       - uses: actions/upload-artifact@v4
         with:
           name: digest-${{ strategy.job-index }}
@@ -78,6 +87,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=semver,pattern={{version}}
+            type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
             type=sha
       - name: Join the images into one manifest
         working-directory: /tmp/digests

@@ -49,7 +49,7 @@
 <section class="sec" id="about">
   <div class="in">
     <h1>Exact similarity search at billions of molecules per&nbsp;second.</h1>
-    <p class="lede">mossflux searches molecular fingerprints by Tanimoto similarity and SMARTS substructure. It is written from scratch in Rust, and every result matches a brute-force scan.</p>
+    <p class="lede">mossflux searches a molecular library four ways: by similarity, by SMARTS substructure, by exact structure and by molecular formula. It is written from scratch in Rust, and every result matches a brute-force scan.</p>
     <div class="cta"><a class="btn hi" href="#demo">Try the demo</a><a class="btn" href="#get">Download</a></div>
     <dl class="stats">
       <div><dt>per thread</dt><dd>1.45 B/s</dd></div>
@@ -79,13 +79,15 @@
 <section class="sec" id="demo">
   <div class="in">
     <h2>Try it.</h2>
-    <p class="desc">This demo searches ChEMBL 37 (2.9 million molecules) on one small 4-thread server.</p>
+    <p class="desc">This demo searches ChEMBL 37 (2.9 million molecules) on one small 4-thread server. Four ways: by similarity, by substructure, by the molecule itself, and by molecular formula.</p>
     <form class="bar" id="q-form" autocomplete="off">
       <div class="modes" role="radiogroup" aria-label="Search type">
         <button type="button" role="radio" aria-checked="true" data-mode="sim">Similar to</button>
         <button type="button" role="radio" aria-checked="false" data-mode="sub">Contains</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="exact">Is exactly</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="formula">Formula</button>
       </div>
-      <label class="vh" for="q">SMILES or SMARTS</label>
+      <label class="vh" for="q">SMILES, SMARTS or molecular formula</label>
       <input id="q" spellcheck="false" autocapitalize="off" autocomplete="off" value="CC(=O)Oc1ccccc1C(=O)O">
       <button class="go" type="submit">Search</button>
     </form>
