@@ -23,13 +23,11 @@ tags:
 title: "Jaccard vs tanimoto coefficient: Are they equal?"
 ---
 
-**Jaccard vs Tanimoto coefficient: for binary vectors and sets they are [the same quantity](https://planetcalc.com/1664/), |A ∩ B| / |A ∪ B|, and the names come from different fields. Two things differ: the extended real-valued Tanimoto form and the Rogers-Tanimoto coefficient.**
+Jaccard vs Tanimoto coefficient: for binary vectors and sets they are [the same quantity](https://planetcalc.com/1664/), |A ∩ B| / |A ∪ B|, and the names come from different fields. The extended real-valued Tanimoto form and the Rogers-Tanimoto coefficient are different.
 
 Your general-purpose library says Jaccard, your chemistry tool says Tanimoto, and the numbers for the same pair of bit vectors look unrelated. `scipy.spatial.distance.jaccard` is documented as a [dissimilarity](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.jaccard.html), while RDKit's `DataStructs.TanimotoSimilarity` is documented as a [similarity](https://www.rdkit.org/docs/source/rdkit.DataStructs.cDataStructs.html).
 
-Afterwards you can tell when two tools must agree, and why a score from one toolkit's fingerprints can't be compared with another's.
-
-Key takeaways on the Jaccard vs Tanimoto coefficient question:
+Key takeaways:
 
 - For binary vectors, Tanimoto ≤ Dice ≤ cosine. Dice and Tanimoto rank hits identically but need different cut-offs.
 - Set the cut-off per fingerprint type, because 0.85 isn't universal. A distance of 0.15 is a similarity of 0.85.
@@ -51,7 +49,7 @@ Write a for the number of bits set in A, b for the number set in B, c for the nu
 | Two real-valued vectors | Extended Tanimoto | A·B / (\|A\|² + \|B\|² − A·B) | No, but it reduces to the binary form on 0/1 data |
 | Bit vectors that count shared zeros | Rogers-Tanimoto | (c + d) / (c + d + 2(a + b − 2c)) | No |
 
-Two names exist because separate fields use the same ratio. The Jaccard vs Tanimoto coefficient debate is about vocabulary, not arithmetic. A [BMC Bioinformatics paper on presence-absence data](https://link.springer.com/article/10.1186/s12859-019-3118-5) opens by noting that surveys of species presences and absences "are used in a broad area of biological studies from ecology to microbiology." Species co-occurrence is the same calculation as comparing two fingerprints.
+Two names exist because separate fields use the same ratio. A [BMC Bioinformatics paper on presence-absence data](https://link.springer.com/article/10.1186/s12859-019-3118-5) opens by noting that surveys of species presences and absences "are used in a broad area of biological studies from ecology to microbiology." Species co-occurrence is the same calculation as comparing two fingerprints.
 
 For chemistry, Bajusz, Rácz and Héberger ask ["Why is Tanimoto index an appropriate choice for fingerprint-based similarity calculations?"](https://jcheminf.biomedcentral.com/articles/10.1186/s13321-015-0069-3) (J. Cheminform., 2015). Their subject is the Tanimoto index on fingerprints, which is why chemistry tools use that name for the binary form.
 
@@ -70,15 +68,15 @@ The extended Tanimoto form matches the binary one only on 0/1 data, and the Roge
 2. Extended form: T = A·B / (|A|² + |B|² - A·B), for vectors with real-valued entries. For 0/1 vectors, A·B = c, |A|² = a and |B|² = b, so it reduces to the binary form. It equals Jaccard only when every entry is 0 or 1.
 3. [The Rogers-Tanimoto coefficient](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.rogerstanimoto.html): matches over matches plus twice the mismatches. Matches are c + d and mismatches are a + b - 2c, so the coefficient is (c + d) / (2a + 2b - 3c + d). It is not Jaccard, because d is in it.
 
-The d term sits in both the numerator and the denominator. In a sparse fingerprint almost every position is 0 in both vectors, so d is large and pushes the score towards 1. That is the wrong direction for fingerprints. Two unrelated molecules end up looking close.
+The d term sits in both the numerator and the denominator. In a sparse fingerprint almost every position is 0 in both vectors, so d is large and pushes the score towards 1, and two unrelated molecules look close.
 
 Take two 2,048-bit fingerprints with 50 bits set each and no bit in common. Jaccard is 0. Rogers-Tanimoto is 1,948 / 2,148, about 0.91, because d = 2,048 - 100 = 1,948.
 
-A tool that reports Rogers-Tanimoto will therefore disagree with one that reports Jaccard or binary Tanimoto on almost every fingerprint pair. Read the formula before you trust the label. A name that ends in Tanimoto doesn't prove that shared zeros are left out, so check whether the docs mention the d term.
+A tool that reports Rogers-Tanimoto will therefore disagree with one that reports Jaccard or binary Tanimoto on almost every fingerprint pair. A name that ends in Tanimoto doesn't prove that shared zeros are left out, so check whether the docs mention the d term.
 
 ## Jaccard vs Tanimoto coefficient by hand: how do you score one pair of bit vectors?
 
-To score one pair of bit vectors, count a (the 1 bits in A), b (the 1 bits in B) and c (the positions where both have a 1), then divide c by the union a + b - c. Take A = 10110110 and B = 10011100, with positions numbered 1 to 8.
+Count a (the 1 bits in A), b (the 1 bits in B) and c (the positions where both have a 1), then divide c by the union a + b - c. Take A = 10110110 and B = 10011100, with positions numbered 1 to 8.
 
 ```text
 1. Count a, the ones in A (positions 1,3,4,6,7):    a = 5
@@ -91,7 +89,7 @@ To score one pair of bit vectors, count a (the 1 bits in A), b (the 1 bits in B)
 8. Cosine = c / sqrt(a * b) = 3 / sqrt(20):         0.6708
 ```
 
-Steps 3 and 4 are where people slip. Positions 2 and 8 are 0 in both vectors, so d = 2, and Tanimoto ignores them.
+Take care with steps 3 and 4. Positions 2 and 8 are 0 in both vectors, so d = 2, and Tanimoto ignores them.
 
 Rogers-Tanimoto counts those two positions as matches, and the other 3 positions (3, 5 and 7) as mismatches. Adding d to the matches is the only change from the Jaccard calculation.
 
@@ -105,13 +103,13 @@ To check step 7, compute 2T / (1 + T) = 1 / 1.5 = 0.6667. Going the other way, T
 
 Because the two formulas are monotone transforms of each other, Dice and Tanimoto rank hits identically for one query. Their cut-offs differ: a Tanimoto cut-off of 0.5 is a Dice cut-off of 0.6667.
 
-Cosine depends on a and b separately, not only on T, so it can order hits differently. On binary data, the Jaccard vs Tanimoto coefficient name never changes a score. Switching to cosine can change which hits come first.
+Cosine depends on a and b separately as well as on T, so it can order hits differently.
 
 ## Which fingerprint scores count as similar, and what is the 0.85 myth?
 
 A Tanimoto score counts as similar only relative to the fingerprint that produced it. Each fingerprint type turns the same two molecules into a different pair of bit sets, and the [Daylight theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.finger.html) defines the Tanimoto coefficient over those fingerprint bits.
 
-The 0.85 myth is the belief that a score of 0.85 or above marks two molecules as similar, whatever fingerprint you used. Each fingerprint type gives the same pair different bits, and so a different score, so set the cut-off per fingerprint type.
+The 0.85 myth is the belief that a score of 0.85 or above marks two molecules as similar, whatever fingerprint you used. Set the cut-off per fingerprint type instead.
 
 A high score doesn't guarantee similar activity either. Martin, Kofron and Traphagen asked ["Do structurally similar molecules have similar biological activity?"](https://en.wikipedia.org/wiki/Chemical_similarity) (J. Med. Chem., 2002).
 
@@ -126,7 +124,7 @@ For a concrete query, take aspirin, `CC(=O)Oc1ccccc1C(=O)O`. The [mossflux API d
 }
 ```
 
-Tune the 0.5 for your fingerprint; it's a starting value, not a recommended cut-off. Start loose, look at the hits, then tighten it. Too low and weak matches swamp the list. Too high and you miss close analogues.
+The 0.5 is a starting value to tune for your fingerprint. Start loose, look at the hits, then tighten it. Too low and weak matches swamp the list. Too high and you miss close analogues.
 
 Each toolkit builds its own bits from a SMILES, so scores from different toolkits are not comparable, even for the same SMILES. Compare a score only with scores from the same fingerprint settings. If you change the radius or the bit length, rescore the whole set.
 
@@ -134,7 +132,7 @@ To run a similarity search over an FPS file from the shell, use the `mossflux se
 
 ## Jaccard vs Tanimoto in RDKit, SciPy and scikit-learn: which function?
 
-For binary input, RDKit's `DataStructs.TanimotoSimilarity`, chemfp's `threshold_tanimoto_search`, SciPy's `jaccard` and scikit-learn's `jaccard_score` compute the same quantity. SciPy's is the one that trips code reviews, because it returns a distance.
+For binary input, RDKit's `DataStructs.TanimotoSimilarity`, chemfp's `threshold_tanimoto_search`, SciPy's `jaccard` and scikit-learn's `jaccard_score` compute the same quantity. SciPy's returns a distance, which is easy to miss in a code review.
 
 | | RDKit | chemfp | SciPy | scikit-learn |
 | --- | --- | --- | --- | --- |
@@ -157,16 +155,11 @@ The two rules don't treat the empty pair the same way, so filter or special-case
 - A distance on one side: they match only after you convert it to a similarity with 1 minus the result.
 - Fingerprints from different toolkits: not comparable, even with identical formulas, because each toolkit turns a molecule into different bits.
 
-Each function fits a different job:
-
-- RDKit: scoring pairs in Python when the fingerprints are RDKit's own.
-- chemfp: threshold searches over a fingerprint collection.
-- SciPy: general boolean arrays, when you want a distance.
-- scikit-learn: comparing predicted and true label sets.
+Use RDKit to score pairs in Python when the fingerprints are RDKit's own, and chemfp for threshold searches over a fingerprint collection. SciPy suits general boolean arrays when you want a distance, and scikit-learn compares predicted and true label sets.
 
 ## How does a similarity threshold become a popcount bound?
 
-A Tanimoto threshold becomes a popcount bound because the shared bits can't outnumber the smaller of two popcounts, so the popcounts alone cap the best score a pair can reach.
+The shared bits can't outnumber the smaller of two popcounts, so the popcounts alone cap the best score a pair can reach.
 
 Call the on-bit counts a and b, and the shared on-bits c. Then T = c / (a + b − c). Since c ≤ min(a, b), the union is at least max(a, b), so T ≤ min(a, b) / max(a, b).
 
@@ -182,7 +175,7 @@ The prune is cheap when rows are sorted by popcount, because the qualifying rang
 
 Exact means the result matches a brute-force scan row for row, with neither missed hits nor extra rows. A prune rejects a row only when the bound proves it can't reach t, and every row that survives still gets its exact score.
 
-Floating point is where a bound can quietly fail. A product like t·a can land a hair off an integer and exclude a true hit. A safe implementation rounds the bound outward, so it can only keep extra rows. Those rows still get their exact score, and any that miss t drop out.
+Floating-point rounding can break a bound with no error. A product like t·a can land a hair off an integer and exclude a true hit. A safe implementation rounds the bound outward, so it can only keep extra rows. Those rows still get their exact score, and any that miss t drop out.
 
 The [correctness page](https://mossflux.com/docs/correctness) defines what "exact" means and lists the tests behind it.
 
@@ -215,9 +208,9 @@ It does, mainly in ecology and microbiology. The same [BMC Bioinformatics paper]
 
 ## Run an exact Tanimoto threshold search on your own library
 
-Before you compare scores from two tools, check whether each function returns a distance or a similarity, and which fingerprint produced the bits. Then check how each one handles empty fingerprints. Those three checks catch the usual causes of a mismatch.
+Before you compare scores from two tools, check whether each function returns a distance or a similarity, and which fingerprint produced the bits. Then check how each one handles empty fingerprints.
 
-Then take a fingerprinted library and a threshold, and get exactly the rows a brute-force scan would return. [Run mossflux on your library](https://mossflux.com/#get).
+[Run mossflux on your library](https://mossflux.com/#get).
 
 It's free and open source (`MIT OR Apache-2.0`), and it installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`. Run `mossflux search` over an FPS file, or post aspirin `CC(=O)Oc1ccccc1C(=O)O` and a threshold to `POST /v1/similarity`.
 

@@ -25,17 +25,17 @@ tags:
 title: "Mossflux arm64 docker: Build it natively"
 ---
 
-**The mossflux arm64 docker route is a local build: the `loruorg/mossflux` image on Docker Hub is x86-64 only (distroless, non-root), so on an arm64 host you build the image natively from the Dockerfile, as the [mossflux deploy docs](https://mossflux.com/docs/deploy) describe.
+On arm64, you run mossflux in Docker from a local build: the `loruorg/mossflux` image on Docker Hub is x86-64 only (distroless, non-root), so you build the image natively from the Dockerfile, as the [mossflux deploy docs](https://mossflux.com/docs/deploy) describe.
 
-This mossflux arm64 docker guide is for anyone running mossflux on a small arm64 server or an Apple silicon laptop, where `docker pull loruorg/mossflux` isn't the whole answer. Start by asking Docker Hub which platforms the tag publishes:
+This guide is for anyone running mossflux on a small arm64 server or an Apple silicon laptop, where `docker pull loruorg/mossflux` isn't enough. Start by asking Docker Hub which platforms the tag publishes:
 
 ```sh
 docker buildx imagetools inspect loruorg/mossflux
 ```
 
-You'll then be able to confirm the image platform, build a mossflux arm64 docker image, verify it with real SMILES and SMARTS queries, and size its memory for Compose or Kubernetes.
+The next steps are to build the image, verify it with real SMILES and SMARTS queries, and size its memory for Compose or Kubernetes.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Gate traffic on `GET /ready` returning 200, because a running container can still be loading its databases.
 > - Budget about 2.5 KB of RAM per molecule, summed across every database you serve.
 > - Publish port 8080 for REST and MCP, and port 50051 for gRPC.
@@ -43,23 +43,21 @@ You'll then be able to confirm the image platform, build a mossflux arm64 docker
 
 ## Does a mossflux arm64 docker image exist?
 
-There's no prebuilt mossflux arm64 docker image. On arm64, mossflux documents one route: build the image from the project's Dockerfile on an arm64 host, as the [deploy page](https://mossflux.com/docs/deploy) says.
-
-Whether mossflux "supports arm64" splits into three questions with different answers: the image, correctness and speed.
+No. mossflux documents one route on arm64: build the image from the project's Dockerfile on an arm64 host, as the [deploy page](https://mossflux.com/docs/deploy) says.
 
 The Docker Hub image is x86-64, so an arm64 host has no matching variant to pull. Release 0.1.0 is the initial release, as the [mossflux changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) records.
 
-On correctness, the [mossflux docs](https://mossflux.com/docs/) state that every answer is exactly what a brute-force scan returns. That rule belongs to the search design and carries no CPU architecture, so a similarity or substructure query must return the same rows as a brute-force scan on any host.
+The [mossflux docs](https://mossflux.com/docs/) state that every answer is exactly what a brute-force scan returns. That rule doesn't depend on the CPU architecture, so a similarity or substructure query must return the same rows as a brute-force scan on any host.
 
-On speed, the [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) publishes timings measured on x86 machines: AMD EPYC hardware, including an EPYC 9645 VM and an AVX2 `znver3` build.
+The [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) publishes timings measured on x86 machines: AMD EPYC hardware, including an EPYC 9645 VM and an AVX2 `znver3` build.
 
-Those timings also predate a code change. They were taken before the 2026-10-03 hardening pass and were not re-measured on the new code. The exactness gates do pass on it.
+Those timings were taken before the 2026-10-03 hardening pass and were not re-measured on the new code. The exactness gates do pass on it.
 
 ## How do you check which platform a Docker image and container use?
 
-You check a Docker image's platform in three places, in order: the registry, the engine and the running container. Each answers a different question.
+Check the registry, the engine and the running container, in that order.
 
-1. **Read the registry's platform list.** Ask the registry what a tag publishes:
+1. Read the registry's platform list. Ask the registry what a tag publishes:
 
 ```sh
 docker buildx imagetools inspect loruorg/mossflux
@@ -67,13 +65,13 @@ docker buildx imagetools inspect loruorg/mossflux
 
 Read the `os/arch` pairs in the manifest list, such as `linux/amd64` or `linux/arm64`. Entries that carry build attestations instead of an image are not platforms you can run, so they do not count as an arm64 variant.
 
-2. **Check the engine.** Run `docker info` and read the `Architecture` line. It shows what the host runs, which decides whether an image runs natively or under emulation.
+2. Check the engine. Run `docker info` and read the `Architecture` line. It shows what the host runs, which decides whether an image runs natively or under emulation.
 
 ```sh
 docker info
 ```
 
-3. **Check the container.** Start the container and run `uname -m` inside it.
+3. Check the container. Start the container and run `uname -m` inside it.
 
 ```sh
 docker run --rm --platform linux/arm64 IMAGE uname -m
@@ -82,15 +80,15 @@ docker image inspect --format '{{.Os}}/{{.Architecture}}' loruorg/mossflux
 
 The `--platform` flag asks for a specific variant.
 
-4. **Separate a real gap from a failed lookup.** A real "no arm64 variant" means step 1 printed a platform list without `linux/arm64` in it. A failed lookup prints an error and no list: an authorisation failure, a network or DNS error, or "not found" from a misspelt name or tag. An error doesn't tell you anything about supported architectures, so fix the name, tag, login or connection and run step 1 again.
+4. Separate a real gap from a failed lookup. A real "no arm64 variant" means step 1 printed a platform list without `linux/arm64` in it. A failed lookup prints an error and no list: an authorisation failure, a network or DNS error, or "not found" from a misspelt name or tag. An error says nothing about supported architectures, so fix the name, tag, login or connection and run step 1 again.
 
 If the list for `loruorg/mossflux` shows `linux/amd64` and no `linux/arm64`, build the image from the Dockerfile on the arm64 host, following the Docker route in the [mossflux deploy docs](https://mossflux.com/docs/deploy). Then run step 3's `docker image inspect` on your build to check that it reports `linux/arm64`.
 
 ## How do you build a mossflux arm64 docker image?
 
-You build the mossflux Docker image on arm64 by running the build from the repository's Dockerfile on an arm64 host, because the published `loruorg/mossflux` image is x86-64 only, as the [deploy page](https://mossflux.com/docs/deploy) says.
+Run the build from the repository's Dockerfile on an arm64 host, because the published `loruorg/mossflux` image is x86-64 only, as the [deploy page](https://mossflux.com/docs/deploy) says.
 
-1. **Confirm the platform list.** Ask the registry what the tag publishes.
+1. Confirm the platform list. Ask the registry what the tag publishes.
 
 ```sh
 docker buildx imagetools inspect loruorg/mossflux
@@ -98,16 +96,16 @@ docker buildx imagetools inspect loruorg/mossflux
 
 If the list shows only `linux/amd64`, the image has no arm64 variant. An error instead of a list is a failed lookup, so fix it first and run the command again.
 
-2. **Clone the repository on the arm64 host.** Build on the machine that'll run the container. A build on an amd64 machine needs emulation or cross-compilation, which this route doesn't use.
+2. Clone the repository on the arm64 host. Build on the machine that will run the container. A build on an amd64 machine needs emulation or cross-compilation, which this route doesn't use.
 
-3. **Run the documented build.** Copy the build command from the deploy page and keep the base images the Dockerfile names. The tag after `-t` is your choice.
+3. Run the documented build. Copy the build command from the deploy page and keep the base images the Dockerfile names. The tag after `-t` is your choice.
 
 ```sh
 git clone https://github.com/loruorg/mossflux && cd mossflux
 docker build -t mossflux .
 ```
 
-4. **Leave `--platform` off unless you need another target.** Docker's [multi-platform documentation](https://docs.docker.com/build/building/multi-platform/) defines a multi-platform build as "a single build invocation that targets multiple different operating system or CPU architecture combinations". A build on the arm64 host for that host needs no flag, so pass `--platform` only for a target other than the host's.
+4. Leave `--platform` off unless you need another target. Docker's [multi-platform documentation](https://docs.docker.com/build/building/multi-platform/) defines a multi-platform build as "a single build invocation that targets multiple different operating system or CPU architecture combinations". A build on the arm64 host for that host needs no flag, so pass `--platform` only for a target other than the host's.
 
 The [development page](https://mossflux.com/docs/development) covers the build and test steps.
 
@@ -121,7 +119,7 @@ A CLI installed this way on one arm64 server is tied to CPUs like that server's.
 
 ## Native build or QEMU emulation: which should you use on arm64?
 
-Use a native arm64 build for anything you will time, size or keep running, and use QEMU or Rosetta emulation of the x86-64 image only for a throwaway functional check. A native build gives you an arm64 image of mossflux; emulation runs the x86-64 image on an arm64 host through an emulator.
+Use a native arm64 build for anything you will time, size or keep running, and use QEMU or Rosetta emulation of the x86-64 image only for a throwaway functional check. A native build gives you an arm64 image of mossflux. Emulation runs the x86-64 image on an arm64 host through an emulator.
 
 | | Native arm64 build | Emulation (QEMU or Rosetta) |
 | --- | --- | --- |
@@ -133,33 +131,33 @@ Use a native arm64 build for anything you will time, size or keep running, and u
 
 Docker's [multi-platform documentation](https://docs.docker.com/build/building/multi-platform/) says QEMU emulation is slower than native builds, especially for compute-heavy tasks. That note is about building images and gives no multiplier for running a search service, and a ratio from another workload would not transfer. A mossflux query is compute-heavy work, so the note's direction applies to it.
 
-On Apple silicon, a [OneUptime guide to Docker on M-series Macs](https://oneuptime.com/blog/post/2026-01-16-docker-mac-apple-silicon/view) draws the same split: an arm64 image runs natively, and an amd64 image runs "AMD64 via Rosetta" and is labelled emulated. Rosetta changes which emulator does the work; the container is still not native.
+On Apple silicon, a [OneUptime guide to Docker on M-series Macs](https://oneuptime.com/blog/post/2026-01-16-docker-mac-apple-silicon/view) draws the same split: an arm64 image runs natively, and an amd64 image runs "AMD64 via Rosetta" and is labelled emulated. With Rosetta, the container is still not native.
 
 [mossflux's benchmarks page](https://mossflux.com/docs/benchmarks) records the machine, data and method of each run. A timing from your arm64 box, native or emulated, is a new measurement, separate from those results.
 
 For a functional check, pull the x86-64 image, start it, and confirm `GET /health` answers and `GET /ready` turns 200. Then send one `POST /v1/similarity` with aspirin (`CC(=O)Oc1ccccc1C(=O)O`) as a quick look at the API, and throw the container away afterwards.
 
-Keep emulation out of benchmarks, capacity plans and deployments. Any speed you read from an emulated container describes the emulator running the image, not mossflux on your CPU.
+Any speed you read from an emulated container describes the emulator running the image, not mossflux on your CPU.
 
-A native mossflux arm64 docker build suits a small arm64 server and a Compose or Kubernetes deployment. Emulation suits a first look at the REST API when you don't want to wait for a build.
+A native build suits a small arm64 server and a Compose or Kubernetes deployment. Emulation suits a first look at the REST API when you don't want to wait for a build.
 
 ## How do you verify a mossflux arm64 Docker container?
 
-You verify a mossflux arm64 Docker container by calling four endpoints in a fixed order: `/health`, `/ready`, then one similarity search and one substructure search. The steps assume the container you built is running with port 8080 published and a database passed as `--db chembl=PATH`. Publish 50051 as well if you use gRPC.
+Call `/health`, then `/ready`, then run one similarity search and one substructure search. The steps assume the container you built is running with port 8080 published and a database passed as `--db chembl=PATH`. Publish 50051 as well if you use gRPC.
 
-1. **Call `/health`.** It shows whether the process is up and the REST port is reachable. It says nothing about the data.
+1. Call `/health`. It shows whether the process is up and the REST port is reachable. It says nothing about the data.
 
 ```sh
 curl -i http://localhost:8080/health
 ```
 
-2. **Poll `/ready` until it returns 200.** The server builds its index in memory at start, and [mossflux's deploy docs](https://mossflux.com/docs/deploy) say `GET /ready` returns 503 until then. Wait for 200 before you send any search.
+2. Poll `/ready` until it returns 200. The server builds its index in memory at start, and [mossflux's deploy docs](https://mossflux.com/docs/deploy) say `GET /ready` returns 503 until then. Wait for 200 before you send any search.
 
 ```sh
 curl -i http://localhost:8080/ready
 ```
 
-3. **Send a similarity search for aspirin.** The server fingerprints the SMILES itself, so the body holds only the structure and the search settings. Replace `chembl` with the database name you passed to `--db`.
+3. Send a similarity search for aspirin. The server fingerprints the SMILES itself, so the body holds only the structure and the search settings. Replace `chembl` with the database name you passed to `--db`.
 
 ```sh
 curl -s -X POST http://localhost:8080/v1/similarity \
@@ -167,7 +165,7 @@ curl -s -X POST http://localhost:8080/v1/similarity \
   -d '{"smiles":"CC(=O)Oc1ccccc1C(=O)O","threshold":0.7,"limit":10,"db":"chembl"}'
 ```
 
-4. **Send a substructure search for the sulfonamide.** Set `timeout_ms` so a slow match returns an error instead of hanging your shell.
+4. Send a substructure search for the sulfonamide. Set `timeout_ms` so a slow match returns an error instead of hanging your shell.
 
 ```sh
 curl -s -X POST http://localhost:8080/v1/substructure \
@@ -179,29 +177,29 @@ Both calls use fields documented in the [API reference](https://mossflux.com/doc
 
 The [correctness page](https://mossflux.com/docs/correctness) explains the tests behind the exactness rule, which holds on every platform. A substructure search that passes its deadline returns an error and never a partial list, so treat an error as a failed query rather than a short answer.
 
-These four calls show that your mossflux arm64 docker container works. They aren't a benchmark and say nothing about speed on your arm64 CPU. To see the kind of answers to expect, run the same two queries on the [public demo](https://mossflux.com/#demo).
+These four calls show that your container works. They say nothing about speed on your arm64 CPU. To see the kind of answers to expect, run the same two queries on the [public demo](https://mossflux.com/#demo).
 
 ## How do you size and deploy mossflux on arm64 with Compose or Kubernetes?
 
-You size and deploy mossflux on arm64 by budgeting RAM for an index rebuilt on every start, publishing both ports, and gating traffic on `/ready`. The [mossflux deploy page](https://mossflux.com/docs/deploy) covers Docker, Compose and Kubernetes, and these checks apply on any platform.
+Budget RAM for an index rebuilt on every start, publish both ports, and gate traffic on `/ready`. The [mossflux deploy page](https://mossflux.com/docs/deploy) covers Docker, Compose and Kubernetes, and these checks apply on any platform.
 
-1. **Budget memory first.** mossflux builds the index in memory at start, does not save it to disk, and rebuilds it on every start. Plan about 2.5 KB of RAM per molecule. The worked example is ChEMBL 37 with 2,896,304 molecules: the build takes 33 to 41 s and the index is 5.1 GB.
+1. Budget memory first. mossflux builds the index in memory at start, does not save it to disk, and rebuilds it on every start. Plan about 2.5 KB of RAM per molecule. The worked example is ChEMBL 37 with 2,896,304 molecules: the build takes 33 to 41 s and the index is 5.1 GB.
 
-2. **Scale the figure to your library.** Multiply your molecule count by 2.5 KB: a library of 1,000,000 molecules needs about 2.5 GB.
+2. Scale the figure to your library. Multiply your molecule count by 2.5 KB: a library of 1,000,000 molecules needs about 2.5 GB.
 
-3. **Publish both ports.** If you map only 8080, gRPC clients can't connect.
+3. Publish both ports. If you map only 8080, gRPC clients can't connect.
 
-4. **Build the image locally on arm64.** Run the build on the arm64 host and tag it with a name of your choice:
+4. Build the image locally on arm64. Run the build on the arm64 host and tag it with a name of your choice:
 
 ```sh
 docker build -t mossflux:local .
 ```
 
-5. **Point the manifest at your image.** The repository's `deploy/` directory holds a Docker Compose file and Kubernetes manifests. Replace the image name in whichever you use with your local tag. On Kubernetes, a multi-node cluster needs the image on every arm64 node that can run the pod, or in a registry those nodes can pull from.
+5. Point the manifest at your image. The repository's `deploy/` directory holds a Docker Compose file and Kubernetes manifests. Replace the image name in whichever you use with your local tag. On Kubernetes, a multi-node cluster needs the image on every arm64 node that can run the pod, or in a registry those nodes can pull from.
 
-6. **Wire the probes.** Use `/health` for liveness and `/ready` for readiness, so the pod receives traffic only after every database has loaded.
+6. Set the probes. Use `/health` for liveness and `/ready` for readiness, so the pod receives traffic only after every database has loaded.
 
-7. **Check success.** Once `/ready` returns 200, the service accepts searches. Confirm it from the host:
+7. Check the service. Once `/ready` returns 200, the service accepts searches. Confirm it from the host:
 
 ```sh
 curl -i http://localhost:8080/ready
@@ -235,11 +233,11 @@ Plan about 2.5 KB of RAM per molecule, and the index is rebuilt on every start. 
 
 ## What to do next
 
-Today, run `docker buildx imagetools inspect loruorg/mossflux` and read the platform list. For a mossflux arm64 docker setup, that list tells you whether you need to build locally.
+Run `docker buildx imagetools inspect loruorg/mossflux` and read the platform list. It tells you whether you need to build locally.
 
-This week, build the image on your arm64 host, then call `/health`, `/ready`, one `POST /v1/similarity` with aspirin `CC(=O)Oc1ccccc1C(=O)O` and one `POST /v1/substructure` with `S(=O)(=O)N`. Multiply your molecule count by the per-molecule RAM figure on the [deploy page](https://mossflux.com/docs/deploy) to size memory.
+If so, build the image on your arm64 host, then call `/health`, `/ready`, one `POST /v1/similarity` with aspirin `CC(=O)Oc1ccccc1C(=O)O` and one `POST /v1/substructure` with `S(=O)(=O)N`. Multiply your molecule count by the per-molecule RAM figure on the [deploy page](https://mossflux.com/docs/deploy) to size memory.
 
-Later, put the server in Compose or Kubernetes with `/ready` as the readiness probe and ports 8080 and 50051 published. Then time your own queries on your own library, recording conditions the way the [benchmarks page](https://mossflux.com/docs/benchmarks) gives the machine, data and method of each published run.
+Then put the server in Compose or Kubernetes with `/ready` as the readiness probe and ports 8080 and 50051 published. Then time your own queries on your own library, recording conditions the way the [benchmarks page](https://mossflux.com/docs/benchmarks) gives the machine, data and method of each published run.
 
 [Run it on your library](https://mossflux.com/#get) and compare its rows with a brute-force scan of your own data.
 

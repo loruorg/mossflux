@@ -23,21 +23,21 @@ tags:
 title: Exact or approximate chemical similarity search?
 ---
 
-**Exact vs approximate chemical similarity search comes down to one guarantee: exact search returns the same rows as a brute-force scan, with no false negatives or false positives, while approximate search trades some true hits for speed. Exact search stays fast by pruning only on a proven popcount bound. To choose between them, measure an approximate method's recall over the full hit set against an exact scan.**
+Exact and approximate chemical similarity search differ in one guarantee: exact search returns the same rows as a brute-force scan, with no false negatives or false positives, while approximate search trades some true hits for speed. Exact search stays fast by pruning only on a proven popcount bound. To choose between them, measure an approximate method's recall over the full hit set against an exact scan.
 
 Cheminformatics engineers face this choice when they need every analogue of aspirin, `CC(=O)Oc1ccccc1C(=O)O`, in a ChEMBL-sized library. A missed hit can go unnoticed, because a shorter list shows no sign of what it left out.
 
-The test used throughout is simple: does every result match a brute-force scan? With it, you can define exactness, find where two tools' results diverge and score an approximate method against the full hit set. It's the yardstick for exact vs approximate chemical similarity search.
+The test is whether every result matches a brute-force scan. With it, you can find where two tools' results diverge and score an approximate method against the full hit set.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Results can differ in the fingerprint and in the search. Exact search can't repair a lossy fingerprint.
 > - Canonicalise salts, tautomers and stereo before ingestion, because mossflux does none of it.
-> - A substructure screen is a superset filter, so verification decides the answer; a timed-out search returns an error, never a partial list.
-> - A speed figure without machine, ISA, dataset, width, threshold, threads and trials isn't a result.
+> - A substructure screen is a superset filter, so verification decides the answer. A timed-out search returns an error, never a partial list.
+> - Quote a speed figure only with its machine, ISA, dataset, width, threshold, threads and trials.
 
 ## What is the difference between exact and approximate chemical similarity search?
 
-Exact chemical similarity search returns the same rows as a brute-force scan, while approximate search examines only part of the collection or a compressed index and can miss true hits. Both can run over a fingerprint that loses information; in exact vs approximate chemical similarity search, the guarantee on the hit set is what separates them.
+Exact chemical similarity search returns the same rows as a brute-force scan, while approximate search examines only part of the collection or a compressed index and can miss true hits. Both can run over a fingerprint that loses information.
 
 ![Illustration for What is the difference between exact and approximate chemical similarity search?](/blog/exact-approximate-chemical-similarity-search/image-1-b9b5049d674c.webp)
 
@@ -53,7 +53,7 @@ On binary fingerprints, the Tanimoto coefficient is c / (a + b - c). Here a and 
 
 According to its [design page](https://mossflux.com/docs/design), mossflux is exact only and has no approximate mode. The [correctness page](https://mossflux.com/docs/correctness) defines what "exact" means and the tests that prove it.
 
-A `POST /v1/similarity` request for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, carries `smiles`, `threshold`, `limit` and `db`. Replace `my_db` with your database name; the 0.7 threshold is an example value.
+A `POST /v1/similarity` request for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, carries `smiles`, `threshold`, `limit` and `db`. Replace `my_db` with your database name. The 0.7 threshold is an example value.
 
 ```json
 {
@@ -66,11 +66,11 @@ A `POST /v1/similarity` request for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, carries `s
 
 The [API page](https://mossflux.com/docs/api) lists the endpoints, their fields and the limits.
 
-In exact vs approximate chemical similarity search, exact fits audits, analogue sweeps and any workflow where a missed hit can't go unnoticed. Approximate fits collections where a measured recall loss is acceptable in return for speed.
+Exact search fits audits, analogue sweeps and any workflow where a missed hit can't go unnoticed. Approximate search fits collections where a measured recall loss is acceptable in return for speed.
 
 ## How can a Tanimoto search skip fingerprints and still lose no hits?
 
-A Tanimoto search can skip fingerprints and still lose no hits because it rejects a candidate only when a proven bound shows its score can't reach the threshold. Exact means the same rows as a brute-force scan; it doesn't require scoring every row.
+An exact Tanimoto search doesn't have to score every row. It rejects a candidate only when a proven bound shows its score can't reach the threshold.
 
 The general idea is lower-bounding. The authors of the [SOFA paper on exact data-series search](https://arxiv.org/pdf/2411.17483) say that summarisation techniques reduce the dimensionality of data series.
 
@@ -92,7 +92,7 @@ The inverted bitmap index returns the same rows as the linear scan, byte for byt
 
 ## Why can two tools return different hits for the same molecule query?
 
-Two tools return different hits for the same molecule query because results depend on two separate steps: the fingerprint that stands in for each molecule, and the search that runs over those fingerprints.
+Results depend on two separate steps: the fingerprint that stands in for each molecule, and the search that runs over those fingerprints.
 
 The fingerprint is a lossy summary that keeps some features of a structure and drops the rest. Its type, its width and the way the input was written all change the bits, so they change the hits.
 
@@ -112,7 +112,7 @@ Two different molecules can share a fingerprint, especially after folding.
 
 ## How does a SMARTS substructure search find every match, and why does it need a deadline?
 
-A SMARTS substructure search finds every match by running a screen that can only over-include, then verifying each survivor with graph matching. It needs a deadline because that verification can take exponential time.
+A SMARTS substructure search runs a screen that can only over-include, then verifies each survivor with graph matching. That verification can take exponential time, so the search needs a deadline.
 
 The [Daylight SMARTS theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html) defines the query syntax, and a SMILES is also a valid SMARTS.
 
@@ -132,7 +132,6 @@ On the shell, `mossflux substruct` takes a `--timeout` flag. Over REST, a substr
 {"smarts": "S(=O)(=O)N", "limit": 10, "offset": 0, "timeout_ms": 5000}
 ```
 
-If the search doesn't finish before the deadline, the response is an error, never a partial list.
 
 ## Exact vs approximate chemical similarity search: when is approximate justified?
 
@@ -156,11 +155,9 @@ When you read a published evaluation of approximate or hashing search on chemica
 
 Exact search fits teams searching up to million-molecule libraries who must show no hit was missed, and AI agents that need repeatable answers.
 
-Approximate search fits teams whose index no longer fits in memory, or whose measured latency misses its target, and whose recall over the full hit set clears their bar.
-
 ## Which conditions sit behind each speed figure?
 
-Each mossflux speed figure holds only under the conditions listed for it, and a multiplier with no machine, dataset or thread count isn't a result.
+Each mossflux speed figure holds only under the conditions listed for it.
 
 Against FPSim2 at 256 bits, mossflux is 2.64x to 2.77x faster, measured search only, with 1 mossflux thread against 1 FPSim2 worker.
 
@@ -183,10 +180,7 @@ mossflux states its limits as fixed numbers and refuses any request that crosses
 
 The [index is built in memory](https://mossflux.com/docs/deploy) at start and is not saved to disk. For ChEMBL 37 (2,896,304 molecules), the build takes 33 to 41 s and the index takes 5.1 GB, about 2.5 KB of RAM per molecule.
 
-The limits per request are:
-
-- 10,000 hits.
-- 4 concurrent searches by default; more wait.
+A request returns at most 10,000 hits, and 4 searches run at once by default while more wait.
 
 The [security page](https://mossflux.com/docs/security) allows queries up to 4,096 bytes and request bodies up to 64 KiB. The exact over-limit response is listed in the [API docs](https://mossflux.com/docs/api).
 
@@ -212,7 +206,7 @@ The [design page](https://mossflux.com/docs/design) says a SMILES is a valid SMA
 
 ## Test exact vs approximate chemical similarity search on your own library
 
-Test the guarantee on your own data. The [CLI docs](https://mossflux.com/docs/cli) say mossflux has no prebuilt binaries, so build it from source with Rust 1.95 or later:
+The [CLI docs](https://mossflux.com/docs/cli) say mossflux has no prebuilt binaries, so build it from source with Rust 1.95 or later:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli

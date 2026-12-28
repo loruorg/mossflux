@@ -21,16 +21,16 @@ tags:
 title: What morgan fingerprint radius 2 means, explained
 ---
 
-**Morgan fingerprint radius 2 encodes every atom's environment [out to two bonds](https://janiceto.github.io/ml-knowledge-base/02-data-preparation/feature-engineering/morgan.html), with radius 0, 1 and 2 all included, as bits in a [binary vector](https://sinembudak.com/posts/understanding-morgan-fingerprints/). It matches ECFP4 because the number in an ECFP name is a diameter, twice the Morgan radius. Bit meaning varies by toolkit, so check a radius 2 threshold against its width and toolkit before reusing it.**
+Morgan fingerprint radius 2 encodes every atom's environment [out to two bonds](https://janiceto.github.io/ml-knowledge-base/02-data-preparation/feature-engineering/morgan.html), with radius 0, 1 and 2 all included, as bits in a [binary vector](https://sinembudak.com/posts/understanding-morgan-fingerprints/). It matches ECFP4 because the number in an ECFP name is a diameter, twice the Morgan radius. Bit meaning varies by toolkit, so check a radius 2 threshold against its width and toolkit before reusing it.
 
 Papers, toolkits and colleagues use "radius 2", "ECFP4" and "2048 bits" as if they were interchangeable. Then two toolkits set to those values return different hit lists for the same query.
 
-With Morgan fingerprint radius 2 explained at the bit level, you can compute it with the current RDKit call, read a Tanimoto score at that radius, and tell which part of a search result comes from the fingerprint and which from the search engine.
+The sections below cover the bits, the current RDKit call, how to read a Tanimoto score at radius 2, and which part of a search result comes from the fingerprint and which from the search engine.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Folding 2,048 bits to 256 causes [collisions](https://mossflux.com/blog/morgan-fingerprint-bits), so one radius gives different scores per width.
 > - An [exact search](https://mossflux.com) returns brute-force rows, so hit errors come from the fingerprint.
-> - A cutoff from another toolkit's radius 2 bits doesn't transfer; [set one per fingerprint](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds) from random-pair scores.
+> - A cutoff from another toolkit's radius 2 bits doesn't transfer. [Set one per fingerprint](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds) from random-pair scores.
 
 ## Morgan fingerprint radius 2 explained: what does it mean?
 
@@ -42,11 +42,11 @@ In [Rogers and Hahn's naming](https://www.chemstitch.ai/blog/morgan-fingerprint-
 
 [RDKit discussion #5826](https://github.com/rdkit/rdkit/discussions/5826) shows the smaller environments in practice. The user set radius=2, visualised the bits and found that "some bits don't consider neighbors around 2", citing bits 33 and 356. Those bits aren't an error, because a radius 2 vector also holds the radius 0 and radius 1 environments.
 
-A bit isn't a named substructure; it's a hashed environment identifier. Folding 2,048 bits down to 256 maps eight original positions onto each new one, so unrelated environments can share a bit. The [256 versus 2,048 bit comparison](https://mossflux.com/blog/morgan-fingerprint-bits) covers the effect on hits.
+A bit is a hashed environment identifier, not a named substructure. Folding 2,048 bits down to 256 maps eight original positions onto each new one, so unrelated environments can share a bit. The [256 versus 2,048 bit comparison](https://mossflux.com/blog/morgan-fingerprint-bits) covers the effect on hits.
 
 ## Morgan fingerprint radius 2 explained in RDKit: how do you compute it?
 
-You compute a radius 2 Morgan fingerprint in RDKit by building a generator with `GetMorganGenerator(radius=2, fpSize=2048)` and calling it on each molecule.
+Build a generator with `GetMorganGenerator(radius=2, fpSize=2048)` and call it on each molecule.
 
 The [RDKit tutorial from the Schwaller group](https://schwallergroup.github.io/practical-programming-in-chemistry/tutorials/lecture_05/03_rdkit_fingerprints.html) notes that RDKit "provides a consistent interface for generating different types of fingerprints through the rdFingerprintGenerator module."
 
@@ -68,20 +68,13 @@ print(fp_a.GetNumOnBits(), fp_b.GetNumOnBits())
 print(DataStructs.TanimotoSimilarity(fp_a, fp_b))
 ```
 
-Older scripts call `AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=2048)`. Don't copy that into new code; write it against the generator.
+Older scripts call `AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=2048)`. Use the generator in new code.
 
 Tanimoto is c/(a+b-c), where a is the number of on-bits in the first fingerprint, b the number in the second, and c the number they share. Since a+b-c is the size of the union, this is the Jaccard index on two bit sets.
 
 The snippet prints a, b and the Tanimoto for aspirin against salicylic acid. Count c yourself with `(fp_a & fp_b).GetNumOnBits()`. Those numbers hold only for radius 2, 2,048 bits, bit mode and RDKit's own hashing.
 
-Record these settings next to any radius 2 cutoff:
-
-- radius
-- width (`fpSize`)
-- bits or counts
-- toolkit
-
-Radius changes the score, so a cutoff needs its radius, width and toolkit.
+Record the radius, the width (`fpSize`), bits or counts, and the toolkit next to any radius 2 cutoff.
 
  [Rogers and Hahn](https://www.chemstitch.ai/blog/morgan-fingerprint-radius-2-vs-3) define the number in an ECFP name as a diameter: "ECFP4 covers atom environments up to 4 bonds across, and ECFP6 covers environments up to 6 bonds across." The same page asks whether you can reuse a collaborator's ECFP6 cutoff on radius 2 fingerprints and answers: "Not without checking."
 
@@ -129,7 +122,7 @@ Use counts only if your search tool scores count vectors. [RDKit](https://schwal
 
 ## Morgan fingerprint radius 2 explained: check your threshold on your own library
 
-Fix the radius, width and toolkit first, then choose a threshold from [random-pair scores in your own library](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds). For a morgan fingerprint radius 2 cutoff, that order keeps the number meaningful.
+Fix the radius, width and toolkit first, then choose a threshold from [random-pair scores in your own library](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds).
 
 [Install mossflux and run it on your library](https://mossflux.com/#get). mossflux is free and open source (MIT OR Apache-2.0):
 

@@ -18,13 +18,11 @@ tags:
 title: Does a tanimoto 1.0 mean the same compound?
 ---
 
-**A Tanimoto of 1.0 doesn't make two records the same compound. The score [runs from 0 to 1](https://inferensys.com/glossary/biomarker-identification-systems/drug-target-interaction-prediction/tanimoto-similarity), and 1.0 means c = a = b with a non-empty union, so the two bit vectors are equal. Treat "Tanimoto 1.0 same compound" as a hypothesis, and confirm identity by comparing canonicalised structures or standard InChI.**
+A Tanimoto of 1.0 doesn't make two records the same compound. The score [runs from 0 to 1](https://inferensys.com/glossary/biomarker-identification-systems/drug-target-interaction-prediction/tanimoto-similarity), and 1.0 means c = a = b with a non-empty union, so the two bit vectors are equal. Treat identity as a hypothesis, and confirm it by comparing canonicalised structures or standard InChI.
 
-A duplicate check or a similarity search can return several rows with a score of 1.0. A pipeline that merges those rows as one compound can silently collapse distinct molecules.
+A duplicate check or a similarity search can return several rows with a score of 1.0. A pipeline that merges those rows as one compound can lose distinct molecules with no warning, so it needs an identity check that doesn't depend on fingerprints.
 
-Once you know the formula and its failure cases, you can explain any 1.0, spot where it misleads, and add an identity check to your pipeline that doesn't depend on fingerprints.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - T = 1 needs c = a = b, so the score never says which structural features the bits stand for.
 > - Hashed fingerprints can write several features to one bit, and folding a vector to fewer bits merges more.
 > - [A score or cutoff belongs](https://dev.to/_0a63a9baa4fb1573c27f8/molecular-fingerprints-and-tanimoto-similarity-worked-examples-317d) to one fingerprint, width, implementation and preprocessing.
@@ -32,9 +30,9 @@ Once you know the formula and its failure cases, you can explain any 1.0, spot w
 
 ## Does a Tanimoto of 1.0 mean the same compound?
 
-A Tanimoto of 1.0 means the two fingerprints have exactly the same set bits, and nothing more about the molecules behind them. The shared count c equals each bit count a and b, and the union is not empty.
+A Tanimoto of 1.0 means the two fingerprints have exactly the same set bits. It says nothing more about the molecules. The shared count c equals each bit count a and b, and the union is not empty.
 
-The [worked examples for SeqChem's public similarity API](https://dev.to/_0a63a9baa4fb1573c27f8/molecular-fingerprints-and-tanimoto-similarity-worked-examples-317d) say it plainly: "A high score is not a proof that two records are the same compound."
+The [worked examples for SeqChem's public similarity API](https://dev.to/_0a63a9baa4fb1573c27f8/molecular-fingerprints-and-tanimoto-similarity-worked-examples-317d) say: "A high score is not a proof that two records are the same compound."
 
 Let a be the bits set in fingerprint A, b the bits set in B, and c the bits set in both. Then T = c / (a + b - c). Inference Systems' glossary notes that on binary vectors this is [the Jaccard index](https://inferensys.com/glossary/molecular-informatics-and-bio-artificial-intelligence/virtual-screening-acceleration/tanimoto-similarity), the ratio of intersection to union. The two names are compared in [Jaccard vs Tanimoto coefficient](https://mossflux.com/blog/jaccard-tanimoto-coefficient).
 
@@ -53,7 +51,7 @@ If both fingerprints are empty, a = b = c = 0 and the formula reads 0/0. Each to
 
 ## Why can two different molecules share identical bits?
 
-Two different molecules share identical bits when the fingerprint can't tell them apart. There are three ways that happens:
+The fingerprint can fail to separate two molecules in three ways:
 
 - Bit collisions: two features land on the same bit position.
 - Coarse features: the fingerprint records too little to separate the molecules.
@@ -61,13 +59,13 @@ Two different molecules share identical bits when the fingerprint can't tell the
 
 A hashed fingerprint writes an open-ended set of structural features into a fixed number of bit positions. Once the features outnumber the positions, two features must land on one bit. A set bit then means "some feature mapped here", not which one.
 
-A fingerprint can also be too blunt. Suppose a fingerprint records only which elements occur. Ethanol `CCO` and propan-1-ol `CCCO` both contain only carbon and oxygen, so they get the same bits and T = 1.0 for two different compounds.
+A fingerprint can also be too coarse. Suppose a fingerprint records only which elements occur. Ethanol `CCO` and propan-1-ol `CCCO` both contain only carbon and oxygen, so they get the same bits and T = 1.0 for two different compounds.
 
 Salts, tautomers and stereo change the structure before any bit is set. Aspirin and its sodium salt `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]` are different records. If your pipeline strips the counter-ion first, both yield one fingerprint and T = 1.0. If it doesn't, the fingerprints differ.
 
-Stereo and tautomers follow the same logic: the result depends on whether the preprocessing and the fingerprint encode them.
+For stereo and tautomers too, the result depends on whether the preprocessing and the fingerprint encode them.
 
-A score means something only when four things are named: fingerprint type, width, implementation and preprocessing. A 0.8 from one setup says nothing about a 0.8 from another, and the same holds for any threshold you set; see [how to pick a Tanimoto cutoff for similar compounds](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds).
+State the fingerprint type, width, implementation and preprocessing with every score. A 0.8 from one setup says nothing about a 0.8 from another, and the same holds for any threshold you set (see [how to pick a Tanimoto cutoff for similar compounds](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds)).
 
 ## How do you read a Tanimoto 1.0 hit list and confirm identity?
 
@@ -77,7 +75,7 @@ A threshold search at t = 1.0 returns every row whose bits equal the query's, du
 
 A kNN search can show several rows at 1.0.
 
-The engine stops at bits. mossflux does not handle stereochemistry, salts or tautomers, so canonicalise them before ingestion.
+mossflux compares only bits. It does not handle stereochemistry, salts or tautomers, so canonicalise them before ingestion.
 
 The CLI `search` and `tanimoto` subcommands read chemfp FPS files.
 
@@ -106,7 +104,7 @@ It can, when the fingerprint doesn't encode the difference, and it can't when it
 
 1. Canonicalise and standardise your library before ingestion.
 2. Run an exact search at t = 1.0.
-3. Confirm each Tanimoto 1.0 candidate as the same compound on canonical structures or InChI under a stated standard.
+3. Confirm each candidate on canonical structures or InChI under a stated standard.
 
 To try a search first, use the [public demo](https://mossflux.com/#demo). Then install mossflux from source from [the mossflux repository on GitHub](https://github.com/loruorg/mossflux) and run it on your library.
 

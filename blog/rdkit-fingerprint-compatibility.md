@@ -23,13 +23,13 @@ tags:
 title: How to check RDKit fingerprints across toolkits
 ---
 
-**RDKit fingerprint compatibility between toolkits has three levels: identical bits, identical Tanimoto scores and identical hit sets. A shared name such as Morgan radius 2 or ECFP4 guarantees none of them. RDKit bits are reproducible only with the same toolkit and the same radius, fpSize, useChirality, useBondTypes and useFeatures.**
+RDKit fingerprint compatibility between toolkits has three levels: identical bits, identical Tanimoto scores and identical hit sets. A shared name such as Morgan radius 2 or ECFP4 guarantees none of them. RDKit bits are reproducible only with the same toolkit and the same radius, fpSize, useChirality, useBondTypes and useFeatures.
 
 The problem appears when a database built from RDKit Morgan fingerprints is queried at a fixed Tanimoto threshold with fingerprints from another toolkit or service. The hit lists disagree, and nothing raises an error.
 
-After reading, you can decide which level of agreement your work needs and trace why bits differ between toolkits. You can also search RDKit bits stored in an [FPS file with the mossflux CLI](https://mossflux.com/docs/cli) without mixing sources.
+First decide which level of agreement your work needs. You can search RDKit bits stored in an [FPS file with the mossflux CLI](https://mossflux.com/docs/cli) without mixing sources.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Encode the query with the toolkit and settings that built the database, and refuse a search when the FPS type lines differ.
 > - Folding merges features through bit collisions, so Tanimoto values shift and compounds near a threshold enter or leave the hit list.
 > - A score of 1.0 means equal bits, not the same compound.
@@ -37,7 +37,7 @@ After reading, you can decide which level of agreement your work needs and trace
 
 ## What does RDKit fingerprint compatibility between toolkits mean?
 
-RDKit fingerprint compatibility between toolkits means that two encodings of the same molecules agree at one of three levels, each testable on its own:
+Two encodings of the same molecules can agree at one of three levels, each testable on its own:
 
 ![Illustration for What does RDKit fingerprint compatibility between toolkits mean?](/blog/rdkit-fingerprint-compatibility/image-1-7c75efda3850.webp)
 
@@ -53,7 +53,7 @@ The Morgan fingerprint is a different algorithm with different parameters. A thr
 
 Aspirin, `CC(=O)Oc1ccccc1C(=O)O`, shows the naming problem. Encode it as "Morgan radius 2, 2048 bits" with RDKit's Morgan generator, then as ECFP4 with another toolkit. The names agree, but the two bit sets aren't guaranteed to be equal.
 
-Record the fingerprint type and every setting in your metadata. "RDKit" on its own does not identify the bits, and RDKit fingerprint compatibility between toolkits starts with that record.
+Record the fingerprint type and every setting in your metadata. "RDKit" on its own does not identify the bits.
 
 ## Why do Morgan radius 2 and ECFP4 bits differ?
 
@@ -61,9 +61,7 @@ Record the fingerprint type and every setting in your metadata. "RDKit" on its o
 
 A toolkit that picks other starting invariants or another hash function produces other identifiers at the same radius.
 
-- **Standardisation comes first.** Salt stripping, tautomer choice and stereo handling change the input molecule before any fingerprint exists, so every bit can change.
-
-- **Aromaticity perception follows.** If two toolkits disagree on whether a ring is aromatic, the same SMILES gives its atoms different invariants.
+Two earlier steps can change the bits as well. Salt stripping, tautomer choice and stereo handling change the input molecule before any fingerprint exists, so every bit can change. Then, if two toolkits disagree on whether a ring is aromatic, the same SMILES gives its atoms different invariants.
 
 Hashing comes last. [KNIME's fingerprint workflow](https://hub.knime.com/knime/spaces/Life%20Sciences/Collections/Chemistry%20with%20KNIME/03%20Analysis/Fingerprint%20Generation%20and%20Comparison~XYU63r1i1iNmzSvf/current-state) notes that "Both fingerprint types used here (Morgan and RDKit) are hashed fingerprints."
 
@@ -91,7 +89,7 @@ If the header says radius 2 and the query script encodes at radius 3, step 3 sto
 
 ## How do you search RDKit fingerprints with mossflux?
 
-To search RDKit fingerprints with mossflux, generate them in RDKit, write a chemfp FPS file and search that file with the mossflux CLI. The server cannot supply RDKit bits: `mossflux serve` computes its own 2048-bit ECFP4-style fingerprints, and those bits do not match RDKit or other toolkits, as the [mossflux API docs](https://mossflux.com/docs/api) and the [design page](https://mossflux.com/docs/design) state.
+Generate the fingerprints in RDKit, write a chemfp FPS file and search that file with the mossflux CLI. The server cannot supply RDKit bits: `mossflux serve` computes its own 2048-bit ECFP4-style fingerprints, and those bits do not match RDKit or other toolkits, as the [mossflux API docs](https://mossflux.com/docs/api) and the [design page](https://mossflux.com/docs/design) state.
 
 1. Generate fingerprints in RDKit with the Morgan generator, pinning radius, fpSize, useChirality, useBondTypes and useFeatures. [chemfp's `rdkit2fps`](https://chemfp.com/toolkits/) can "generate toolkit-specific fingerprints from SMILES file, SDF, or other chemistry structure format, and save the result to chemfp's FPS or FPB formats."
 2. Write an FPS file, plain or gzip. Keep the header, since it records the fingerprint type.
@@ -110,7 +108,7 @@ Fingerprints from different toolkits shouldn't be mixed in one search, even when
 
 ### Does mossflux return the same hits as RDKit over the same FPS file?
 
-Over the same FPS file, mossflux [returns what a brute-force scan](https://mossflux.com) over those bits returns. That guarantee covers the bits in the file; it makes no claim that mossflux's own server fingerprints match RDKit's.
+Over the same FPS file, mossflux [returns what a brute-force scan](https://mossflux.com) over those bits returns. That guarantee covers the bits in the file. mossflux's own server fingerprints don't match RDKit's.
 
 ### Do OpenEye, CDK or Open Babel ECFP4 names mean the same bits as RDKit Morgan radius 2?
 
@@ -122,7 +120,7 @@ Width changes scores because [hashed fingerprints are folded](https://hub.knime.
 
 ## Search your RDKit FPS file with mossflux
 
-Start with your current pipeline: compare the `#type=` line of each FPS database with the settings in the script that encodes your queries. Then pin radius, fpSize, useChirality, useBondTypes and useFeatures in that script and store them with the data.
+Compare the `#type=` line of each FPS database with the settings in the script that encodes your queries. Then pin radius, fpSize, useChirality, useBondTypes and useFeatures in that script and store them with the data.
 
 In mossflux, [every result matches a brute-force scan](https://mossflux.com). [Install it from source with Cargo](https://mossflux.com/#get), run it on your library and compare its hit set with your own scan.
 

@@ -21,13 +21,11 @@ tags:
 title: Run free molecular similarity search software
 ---
 
-**Free molecular similarity search software means an open licence, no account and no quota. A whole library needs a self-hosted tool such as [mossflux](https://mossflux.com), where every result matches a brute-force scan.**
+Free molecular similarity search software means an open licence, no account and no quota. A whole library needs a self-hosted tool such as [mossflux](https://mossflux.com), where every result matches a brute-force scan.
 
-The gap shows up for chemists and engineers with a few million SMILES and one query molecule. Free web forms stop at a pasted list or a small upload, and the library doesn't fit.
+Chemists and engineers with a few million SMILES and one query molecule soon outgrow free web forms, which stop at a pasted list or a small upload.
 
-By the end you can judge a tool's licence and limits, read a Tanimoto score, write a SMARTS query and work out what an in-memory index costs in RAM.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - `score == 1.0` means equal bits, not the same compound.
 > - Scores change with fingerprint type and width, so tools' numbers don't compare.
 > - ChEMBL 37 (2,896,304 molecules) needs a 5.1 GB in-memory index, about 2.5 KB of RAM per molecule.
@@ -38,7 +36,7 @@ Free molecular similarity search software has an open licence, needs no account 
 
 ![Illustration for What makes molecular similarity search software free?](/blog/free-molecular-similarity-search-software/image-1-4f4458f6d2c6.webp)
 
-Four checks make "free" testable for any free molecular similarity search software:
+Check four things in any tool that calls itself free:
 
 - Licence: the code is open source, so you can read and rebuild it.
 - Account: there is nothing to register for.
@@ -61,7 +59,7 @@ The [public mossflux demo](https://mossflux.com/#demo) searches that same set, a
 | In-memory index | Persisted index |
 | REST, gRPC, MCP, CLI | Python bindings, crates.io release, prebuilt binaries |
 
-A licence check has a second half. As [mossflux's guide to open source search licences](https://mossflux.com/blog/open-source-molecular-search-license) puts it, the code licence doesn't cover the data. Your compound library has its own terms.
+The code licence doesn't cover the data, as [mossflux's guide to open source search licences](https://mossflux.com/blog/open-source-molecular-search-license) explains. Your compound library has its own terms.
 
 ## How does Tanimoto similarity search score two molecules?
 
@@ -85,7 +83,7 @@ The [mossflux benchmark tables](https://mossflux.com/docs/benchmarks) report tha
 
 ## How does SMARTS substructure search find a match?
 
-SMARTS substructure search finds a match by sending a query pattern through a short pipeline that discards most molecules cheaply and checks the survivors atom by atom.
+A short pipeline discards most molecules cheaply and checks the survivors atom by atom.
 
 The sulfonamide pattern `S(=O)(=O)N` reads as a sulfur with two double-bonded oxygens and a nitrogen. Any SMILES is also a valid SMARTS.
 
@@ -135,9 +133,9 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 
 Run `mossflux search` on an FPS file and `mossflux substruct` on a SMILES file, or try the [ChEMBL 37 demo](https://mossflux.com/#demo) first.
 
-Compare the hit lists with a brute-force scan of the same file; the rows should match. The steps for that check are in [how to verify the exact similarity search guarantee](https://mossflux.com/blog/exact-similarity-search-guarantee).
+Compare the hit lists with a brute-force scan of the same file. The rows should match. The steps for that check are in [how to verify the exact similarity search guarantee](https://mossflux.com/blog/exact-similarity-search-guarantee).
 
-[Run it on your library](https://mossflux.com/#get) with this free molecular similarity search software.
+[Run it on your library](https://mossflux.com/#get).
 
 ## Sources
 

@@ -20,13 +20,13 @@ tags:
 title: How to do salt stripping before fingerprinting
 ---
 
-**Salt stripping before fingerprinting removes counterions and solvent fragments, such as `[Na+]` and `[Cl-]`, from a dot-disconnected SMILES so only the parent molecule is fingerprinted.** Run it before fingerprinting and before ingestion, using a toolkit such as [RDKit's rdMolStandardize](https://www.rdkit.org/docs/source/rdkit.Chem.MolStandardize.rdMolStandardize.html) or the [ChEMBL structure pipeline](https://github.com/chembl/ChEMBL_Structure_Pipeline).
+Salt stripping before fingerprinting removes counterions and solvent fragments, such as `[Na+]` and `[Cl-]`, from a dot-disconnected SMILES so only the parent molecule is fingerprinted. Run it before fingerprinting and before ingestion, using a toolkit such as [RDKit's rdMolStandardize](https://www.rdkit.org/docs/source/rdkit.Chem.MolStandardize.rdMolStandardize.html) or the [ChEMBL structure pipeline](https://github.com/chembl/ChEMBL_Structure_Pipeline).
 
-Salts and hydrates show up in a SMILES file as rows that contain a dot, and that's where salt stripping before fingerprinting starts. Similarity and substructure searches treat every fragment in such a row as part of the molecule, so the answer set depends on which salt form a supplier recorded.
+Salts and hydrates show up in a SMILES file as rows that contain a dot. Similarity and substructure searches treat every fragment in such a row as part of the molecule, so the answer set depends on which salt form a supplier recorded.
 
-After reading, you'll be able to name the routine that strips salts, place it before fingerprinting and ingestion, and spot the rows where it picks the wrong parent.
+The sections below name the routines that strip salts, show where to run them, and describe the rows where they pick the wrong parent.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Tanimoto compares bit overlap, so an extra fragment changes the score even when the parent compound is the same.
 > - "Largest fragment" is a heuristic, and a parent is a policy, so write down which rule you used.
 > - Strip first, neutralise charges second, fingerprint last.
@@ -34,7 +34,7 @@ After reading, you'll be able to name the routine that strips salts, place it be
 
 ## What is salt stripping before fingerprinting?
 
-Salt stripping before fingerprinting is the standardisation step that reduces a multi-component structure record to one parent, so every salt form of a compound yields the same bits.
+Salt stripping is the standardisation step that reduces a multi-component structure record to one parent, so every salt form of a compound yields the same bits.
 
 ![A stylized illustration showing complex laboratory machinery purifying crystals before digital analysis in a 16:9 frame.](/blog/salt-stripping-fingerprinting/image-1-e44cdfd290f5.webp)
 
@@ -61,7 +61,7 @@ The component that is kept is called the parent. Water and other solvent fragmen
 
 ## Why do salt forms of one compound score differently?
 
-Salt forms of one compound score differently because a fingerprint is a set of on-bits, and every extra atom or changed atom environment switches different bits on.
+A fingerprint is a set of on-bits, and every extra atom or changed atom environment switches different bits on.
 
 Tanimoto is the number of bits two fingerprints share, divided by the number of bits set in either one: `c / (a + b - c)`. Here `a` and `b` are the popcounts (the count of on-bits) of each fingerprint and `c` is the shared count. When the bits change, `a`, `b` or `c` change, and the score moves with them.
 
@@ -76,11 +76,11 @@ A hydrochloride follows the same pattern. Write the parent SMILES, add a `.Cl` c
 
 The [mossflux design page](https://mossflux.com/docs/design) states that `score == 1.0` means equal bits, not the same compound. A query written as a salt mostly matches salt rows, and an exact engine has no way to know that two rows share a parent.
 
-mossflux builds its own 2048-bit ECFP4-style fingerprints, and these bits are not RDKit-compatible bit for bit. The argument doesn't depend on that choice: it holds for any fingerprint type, because extra atoms add features.
+mossflux builds its own 2048-bit ECFP4-style fingerprints, and these bits are not RDKit-compatible bit for bit. Salt forms score differently with any fingerprint type, because extra atoms add features.
 
 ## Which toolkit routines remove salts and return the parent?
 
-RDKit's `SaltRemover`, its `rdMolStandardize` routines and the ChEMBL pipeline's parent step all remove salts or return a parent, and you choose by input: a known counterion list, a mixture of fragments, a charged parent, or a ChEMBL-style curation.
+RDKit's `SaltRemover`, its `rdMolStandardize` routines and the ChEMBL pipeline's parent step all remove salts or return a parent, and the right one depends on your input.
 
 | Routine | What the documentation says it does | When to pick it |
 | --- | --- | --- |
@@ -97,19 +97,16 @@ Largest-fragment choice takes no salt list, so it handles counterions you haven'
 
 The ChEMBL structure pipeline paper (Bento et al., J. Cheminform.) describes a `GetParent` component. Use it when you want your parent to match the one ChEMBL derives.
 
-Run the routine at two points:
-
-- after you read the SMILES and before you compute the fingerprint
-- before rows go into an FPS file or a SMILES file that mossflux loads
+Run the routine after you read the SMILES and before you compute the fingerprint, and before rows go into an FPS file or a SMILES file that mossflux loads.
  An unstripped `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]` stays two fragments in the answer set.
 
 ## Which fragment is the parent when a record has several large parts?
 
 The parent is whichever fragment your chosen rule says it is, and "keep the largest fragment" is only one such rule. [RDKit's MolStandardize documentation](https://www.rdkit.org/docs/source/rdkit.Chem.MolStandardize.rdMolStandardize.html) frames its own rule around the largest organic covalent unit, and the `preferOrganic` option covers records where an inorganic piece is bigger than the organic one.
 
-Four cases need a rule other than plain size.
+Some cases need a rule other than plain size.
 
-A mixture of two drug-sized molecules has no obvious winner, and a size rule keeps one and silently drops the other. The [ChEMBL structure pipeline paper](https://jcheminf.biomedcentral.com/articles/10.1186/s13321-020-00456-1), "An open source chemical structure curation pipeline using RDKit" (J. Cheminform.), describes a step that removes salts and solvents to reach a parent. That is a defined procedure you can state in your methods.
+A mixture of two drug-sized molecules has no obvious winner, and a size rule keeps one and drops the other without a warning. The [ChEMBL structure pipeline paper](https://jcheminf.biomedcentral.com/articles/10.1186/s13321-020-00456-1), "An open source chemical structure curation pipeline using RDKit" (J. Cheminform.), describes a step that removes salts and solvents to reach a parent. That is a defined procedure you can state in your methods.
 
 A large organic counterion can outweigh a small parent, so a size rule keeps the wrong piece. A list of known counterions and solvents decides by identity instead of size, which is how the ChEMBL pipeline removes salts and solvents.
 
@@ -119,16 +116,13 @@ Charge needs a second step after stripping. Neutralising is separate from choosi
 
 For a row with two organic fragments of similar size, record which rule picked the parent. Keep the original record id beside the cleaned SMILES so a later hit traces back to the full record.
 
-For some rows the right call is to flag or drop them rather than force a parent. The usual candidates are:
+Flag or drop some rows instead of forcing a parent. The usual candidates are co-crystals and unusual metal complexes.
 
-- co-crystals
-- unusual metal complexes
-
-In salt stripping before fingerprinting, stripping before neutralising means the neutraliser only works on the fragment you've kept.
+Strip before you neutralise, so that the neutraliser only works on the fragment you've kept.
 
 ## How do you do salt stripping before fingerprinting for a mossflux database?
 
-For a mossflux database, salt stripping before fingerprinting happens in your own toolkit script, and the cleaned file is what you load. The [mossflux design page](https://mossflux.com/docs/design) states that canonicalisation (salts, tautomers, stereo) is the user's job before ingestion.
+Strip salts in your own toolkit script, and load the cleaned file. The [mossflux design page](https://mossflux.com/docs/design) states that canonicalisation (salts, tautomers, stereo) is the user's job before ingestion.
 
 1. Find the multi-component rows. Select every row whose SMILES contains a dot, and keep the source id column beside it. Rows such as `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]` will appear in the list.
 
@@ -148,7 +142,7 @@ For a mossflux database, salt stripping before fingerprinting happens in your ow
        return Chem.MolToSmiles(uncharger.uncharge(parent))
    ```
 
-3. Write the cleaned file. For `mossflux substruct` and for `mossflux serve --db NAME=PATH`, write a SMILES file with the id column; the server computes its own fingerprints from it. For `mossflux search`, write an FPS file with a toolkit that writes the chemfp FPS format. No row in either file should contain a dot, and the two routes don't belong in one comparison, because an FPS file from another toolkit and the server's computed fingerprints are different bit sets.
+3. Write the cleaned file. For `mossflux substruct` and for `mossflux serve --db NAME=PATH`, write a SMILES file with the id column. The server computes its own fingerprints from it. For `mossflux search`, write an FPS file with a toolkit that writes the chemfp FPS format. No row in either file should contain a dot, and the two routes don't belong in one comparison, because an FPS file from another toolkit and the server's computed fingerprints are different bit sets.
 
 4. Run the search. Run `mossflux search` on the FPS file or `mossflux substruct` on the SMILES file. The [CLI documentation](https://mossflux.com/docs/cli) lists the arguments, `--limit` and `--timeout`. A served database answers over the [REST, MCP and gRPC endpoints](https://mossflux.com/docs/api).
 
@@ -164,7 +158,7 @@ After these steps the sodium salt, the free acid and the hydrochloride of one pa
 
 ## How do unstripped salts change similarity and SMARTS results?
 
-Unstripped salts change both search types, because each search reads a record exactly as it was loaded, but the effect differs between them.
+Unstripped salts change both search types, because each search reads a record exactly as it was loaded.
 
 In similarity search, the sodium salt `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]` is two fragments in one record, so its fingerprint and popcount differ from the free acid `CC(=O)Oc1ccccc1C(=O)O`. A threshold search that uses the salt as the query and one that uses the parent return different answer sets. Both are correct for the data given.
 
@@ -192,7 +186,7 @@ Look for a dot in the SMILES string, because in the [Daylight SMILES rules](http
 
 ## Clean the SMILES file, then search it with mossflux
 
-Start salt stripping before fingerprinting by filtering your file for rows that contain a dot, so you know how many records need a parent. Then pick the routine that fits your data:
+Filter your file for rows that contain a dot, so you know how many records need a parent. Then pick the routine that fits your data:
 
 - `FragmentParent` with `Uncharger` for mixed sources
 - `SaltRemover` for a known counterion list
@@ -200,7 +194,7 @@ Start salt stripping before fingerprinting by filtering your file for rows that 
 
 Write the parent policy you chose into your methods, such as largest fragment or a named salt list. Set aside co-crystals and metal complexes for review instead of forcing a parent.
 
-With the cleaned file ready, point `mossflux search` at your FPS file or `mossflux substruct` at your SMILES file. [Run mossflux on your library](https://mossflux.com/#get) and compare the hit counts with a run on the raw file. The [mossflux docs](https://mossflux.com/docs/) cover the CLI and the server next.
+With the cleaned file ready, point `mossflux search` at your FPS file or `mossflux substruct` at your SMILES file. [Run mossflux on your library](https://mossflux.com/#get) and compare the hit counts with a run on the raw file. The [mossflux docs](https://mossflux.com/docs/) cover the CLI and the server.
 
 ## Sources
 

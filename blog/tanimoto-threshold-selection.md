@@ -22,13 +22,13 @@ tags:
 title: "Tanimoto threshold selection: How to set t"
 ---
 
-**Tanimoto threshold selection is a measurement you repeat for each fingerprint: find the noise floor, decide the recall you accept, estimate result-set size, then set t. Tanimoto scores from different fingerprints [can differ very widely](https://greglandrum.github.io/rdkit-blog/posts/2025-07-17-naming-similarity-metrics.html), so 0.85 is not a general cut-off. Record the fingerprint type, radius and width beside every threshold you report.**
+Select a Tanimoto threshold separately for each fingerprint: find the noise floor, decide the recall you accept, estimate result-set size, then set t. Tanimoto scores from different fingerprints [can differ very widely](https://greglandrum.github.io/rdkit-blog/posts/2025-07-17-naming-similarity-metrics.html), so 0.85 is not a general cut-off. Record the fingerprint type, radius and width beside every threshold you report.
 
-Run a threshold search over ChEMBL 37 and the cut-off decides two things: which analogues you find and how many rows you must read. A loose cut-off can run into the [server's per-request hit cap](https://mossflux.com/docs/api), while a strict one returns few rows.
+Run a threshold search over ChEMBL 37 and the cut-off decides which analogues you find and how many rows you must read. A loose cut-off can run into the [server's per-request hit cap](https://mossflux.com/docs/api), while a strict one returns few rows.
 
-That trade is the heart of Tanimoto threshold selection, and you've got to make it for your own fingerprint. You'll need to pick t, estimate the result-set size before the query runs, and justify the value to whoever reads the hits.
+You make that trade for your own fingerprint. Pick t, estimate the result-set size before the query runs, and justify the value to whoever reads the hits.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A threshold chosen at 2048 bits must be re-chosen after folding to 256 bits, since [scores shift with the fingerprint](https://greglandrum.github.io/rdkit-blog/posts/2025-07-17-naming-similarity-metrics.html).
 > - In exact search, t decides which rows come back. Pruning changes only speed, and [the rows equal a brute-force scan](https://mossflux.com/docs/) at the same t.
 > - Hit rates per million molecules scale linearly with library size, so a sample predicts the full result set.
@@ -38,7 +38,7 @@ That trade is the heart of Tanimoto threshold selection, and you've got to make 
 
 A Tanimoto threshold is the minimum score a molecule needs to be returned, and its meaning depends on the fingerprint that produced the score. Tanimoto is the number of bits set in both fingerprints divided by the number of bits set in either.
 
-That's why the same cut-off selects different molecules under different fingerprints, radii, encodings and folded widths.
+The same cut-off therefore selects different molecules under different fingerprints, radii, encodings and folded widths.
 
 Dice is a separate coefficient in the [standard list of similarity metrics](https://chem.libretexts.org/Courses/Intercollegiate_Courses/Cheminformatics/06:_Molecular_Similarity/6.02:_Similarity_Coefficients). It divides twice the shared bits by the sum of the bits set in each fingerprint, so it scores the same pair higher than Tanimoto does.
 
@@ -59,7 +59,7 @@ Folding makes unrelated features share a bit (a collision), and that changes bot
 
 The 0.85 cut-off traces to Patterson et al., a paper on neighbourhood behaviour in the [*Journal of Medicinal Chemistry*](https://chem.libretexts.org/Courses/Intercollegiate_Courses/Cheminformatics/06:_Molecular_Similarity/6.02:_Similarity_Coefficients) (1996, 39:3049-3059). Its title describes the idea as a "useful concept for validation of 'molecular diversity' descriptors".
 
-Neighbourhood behaviour asks one narrow question: do molecules that sit close together under a descriptor tend to share biological activity? The paper used that test to judge descriptors. So 0.85 describes the score scale of the descriptors that paper measured, and it carries no meaning for Tanimoto in general.
+Neighbourhood behaviour asks whether molecules that sit close together under a descriptor tend to share biological activity. The paper used that test to judge descriptors. So 0.85 applies only to the score scale of the descriptors that paper measured.
 
 Greg Landrum, who maintains RDKit, makes the same point in [his post on naming similarity metrics](https://greglandrum.github.io/rdkit-blog/posts/2025-07-17-naming-similarity-metrics.html): "the Tanimoto similarities calculated using different fingerprints can be very, very different."
 
@@ -69,11 +69,11 @@ Jasial, Hu, Vogt and Bajorath addressed this directly in F1000Research in 2016. 
 
 Read the numbers from that paper for the fingerprint you use, and check that your settings match theirs before you apply one.
 
-The same rule shows up in code. RDKit's generator interface asks you to choose the fingerprint type, radius, bits or counts, and width before any score exists. A threshold belongs to that whole setup.
+RDKit's generator interface asks you to choose the fingerprint type, radius, bits or counts, and width before any score exists. A threshold belongs to that whole setup.
 
 ## How does Tanimoto threshold selection work step by step?
 
-Tanimoto threshold selection means measuring four things for one fingerprint, in order: the noise floor, the recall you accept, the expected result-set size, and then t.
+Measure the noise floor, the recall you accept and the expected result-set size for one fingerprint, then set t.
 
 1. Measure the noise floor. Score a few thousand random pairs from your own library with your fingerprint, then note the high end of the distribution (for example the 95th percentile). A t at or below that level returns unrelated molecules.
 
@@ -99,7 +99,7 @@ If the live query returns about that many, with every score at or above 0.55, th
 
 ## How many hits can you afford: lower t, kNN or a hit cap?
 
-The hits you can afford decide the control: lower t when a measured recall target allows the hit rate, kNN when you need a fixed count, and a hit cap when output must stay bounded.
+Lower t when a measured recall target allows the hit rate, use kNN when you need a fixed count, and use a hit cap when output must stay bounded.
 
 | Criterion | Lower t | kNN | Hit cap |
 | --- | --- | --- | --- |
@@ -117,13 +117,13 @@ kNN still returns k rows when the nearest molecules score poorly, so don't trust
 
 A hit cap bounds output and never changes which molecules qualify. The server accepts [at most 10,000 hits per request](https://mossflux.com/docs/api).
 
-In the [mossflux CLI](https://mossflux.com/docs/cli), `--limit` caps only the printed hits, and the counts stay exact. A limit refuses an oversized request; it never silently shortens the list.
+In the [mossflux CLI](https://mossflux.com/docs/cli), `--limit` caps only the printed hits, and the counts stay exact. A limit refuses an oversized request and never shortens the list without an error.
 
 If a threshold sized for 2.9 million molecules would return more than 10,000 hits, raise t or switch to kNN. Raising the cap doesn't help, because the server won't exceed it.
 
 ## How do you run a threshold query for aspirin?
 
-A threshold query for aspirin sends its SMILES, a minimum score and a hit cap to mossflux, which returns every database molecule whose Tanimoto score is at least that minimum.
+Send the SMILES, a minimum score and a hit cap to mossflux, which returns every database molecule whose Tanimoto score is at least that minimum.
 
 1. Install the CLI. The [mossflux docs](https://mossflux.com/docs/) install it from source with Rust 1.95 or later (release 0.1.0). There are no prebuilt binaries and no crates.io release. A `target-cpu=native` binary runs only on CPUs like the build machine, so build on the machine that will run it.
 
@@ -164,7 +164,7 @@ The two scores will differ, because the server computes its own 2048-bit ECFP4-s
 
 ## Does BitBound pruning change which rows a threshold returns?
 
-BitBound pruning never changes which rows a threshold returns. It changes only how many rows the engine must score to find them.
+No. It changes only how many rows the engine must score to find them.
 
 A query with `a` bits set and a row with `b` bits set can share at most `min(a, b)` bits, and the union is at least `max(a, b)`. So the score can never exceed `min(a, b) / max(a, b)`.
 
@@ -172,7 +172,7 @@ Sort the arena by popcount and the bound becomes a window. Take a query with 40 
 
 The mossflux [design docs](https://mossflux.com/docs/design) describe a rational bound rounded down, so a true hit sitting exactly on the boundary is never dropped. The [correctness docs](https://mossflux.com/docs/correctness) state the result: the rows equal a brute-force scan at the same t, and an inverted bitmap index returns the same rows as the linear scan.
 
-One speed result has stated conditions: 8 cores, EPYC native, ChEMBL 256-bit fingerprints, t = 0.85, which gave 21.4 billion molecules a second effective. The remaining conditions are on the [benchmarks page](https://mossflux.com/docs/benchmarks).
+On 8 cores, EPYC native, with ChEMBL 256-bit fingerprints and t = 0.85, mossflux reached 21.4 billion molecules a second effective. The remaining conditions are on the [benchmarks page](https://mossflux.com/docs/benchmarks).
 
 The timings were taken before the 2026-10-03 hardening pass and were not re-measured on the new code. The exactness gates pass on it. No aggregate win over any other tool is claimed, and no speed figure is given for other thresholds.
 
@@ -196,20 +196,15 @@ A score of 1.0 means the two fingerprints have equal bits. Different structures 
 
 ## Next steps for Tanimoto threshold selection
 
-The next step in Tanimoto threshold selection is to measure t on your own library, starting with the decisions that need no new tooling.
-
-**This week:**
+Measure t on your own library:
 
 - Decide the recall you accept: the share of known analogues you can afford to miss.
 - Estimate hits per million molecules at two or three candidate values of t.
 - Set t and a hit cap, so a low cut-off can't flood your results.
-
-**Next:**
-
 - Re-check t after any change of fingerprint or folded width, such as 2048 to 256 bits.
 - Run the threshold on your own library and compare the hit count with your estimate.
 
-[Run it on your library with mossflux](https://mossflux.com/#get). Start with a sample of a few thousand rows, so a wrong t costs you one query. Change it and run again until the hit count fits your budget.
+[Run it on your library with mossflux](https://mossflux.com/#get). Start with a sample of a few thousand rows, then change t and run again until the hit count fits your budget.
 
 ## Sources
 

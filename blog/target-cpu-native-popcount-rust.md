@@ -20,13 +20,11 @@ tags:
 title: How to enable target-cpu=native popcount in rust
 ---
 
-**For target-cpu native popcount in Rust, [build with `RUSTFLAGS='-C target-cpu=native'`](https://users.rust-lang.org/t/how-to-best-ensure-target-cpu-native/53167) (or `rustflags` in a Cargo config file) so `u64::count_ones()` compiles to the hardware `popcnt` instruction. [The default x86-64 target](https://stackoverflow.com/questions/74694890/what-is-the-target-when-i-use-native-with-rust-on-a-i7-1165g7-processor) emits code without it. The binary is tuned to the build CPU, so run it only on similar CPUs.**
+To get hardware popcount in Rust, [build with `RUSTFLAGS='-C target-cpu=native'`](https://users.rust-lang.org/t/how-to-best-ensure-target-cpu-native/53167) (or `rustflags` in a Cargo config file) so `u64::count_ones()` compiles to the hardware `popcnt` instruction. [The default x86-64 target](https://stackoverflow.com/questions/74694890/what-is-the-target-when-i-use-native-with-rust-on-a-i7-1165g7-processor) emits code without it. The binary is tuned to the build CPU, so run it only on similar CPUs.
 
-Tanimoto search over binary fingerprints spends its inner loop on popcounts, two per `u64` word. If that loop runs as generic code, a target-cpu native popcount Rust build changes it with one compiler flag.
+Tanimoto search over binary fingerprints spends its inner loop on popcounts, two per `u64` word. If that loop runs as generic code, one compiler flag changes it.
 
-You will be able to enable hardware popcount, confirm what `native` resolved to on your machine, and choose between a native build and runtime detection for the hosts that will run your service.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - In [mossflux's exact search](https://mossflux.com), hardware popcount changes speed, not answers: native and generic builds must return the same rows as a brute-force scan.
 > - `target-cpu` isn't a Cargo profile key: a `profile.dev` entry failed in [one bug report](https://github.com/rust-lang/rust/issues/147176), a project `.cargo` config worked.
 > - Build native when you know the CPU that will run the binary. Ship a baseline build with runtime detection for a mixed fleet.
@@ -71,7 +69,7 @@ Set `-C target-cpu=native` through `RUSTFLAGS` or a Cargo config file, then chec
    ```
 
  [The Cargo Book](https://doc.rust-lang.org/cargo/reference/config.html) notes that extensionless `.cargo/config` is the older name that Cargo still reads.
-3. Confirm it took effect. Run `rustc --print target-cpus` to list valid names, then run `rustc -C target-cpu=native --print cfg | grep popcnt`, which prints `target_feature="popcnt"` on success. The form is `-C target-cpu=native`; rustc and Cargo have no `--native` option.
+3. Confirm it took effect. Run `rustc --print target-cpus` to list valid names, then run `rustc -C target-cpu=native --print cfg | grep popcnt`, which prints `target_feature="popcnt"` on success. The form is `-C target-cpu=native`. rustc and Cargo have no `--native` option.
 
 If the flag seems ignored, check these causes:
 
@@ -84,7 +82,7 @@ mossflux builds from source with this flag. Build it on the host that will run i
 
 ## Build for the host or detect at runtime: which should a service ship?
 
-A service should build native when it knows the CPU that will run it, and ship a baseline build with runtime detection when it doesn't.
+Build native when you know the CPU that will run the service, and ship a baseline build with runtime detection when you don't.
 
 | | Native build | Baseline plus detection |
 | --- | --- | --- |
@@ -128,7 +126,7 @@ Yes. [RUSTFLAGS affects all compiled crates](https://rust-lang.github.io/packed_
 
 ## Build mossflux with native popcount on your search host
 
-For a target-cpu native popcount Rust build of mossflux, build on the machine that will serve the index, with the documented install line:
+Build on the machine that will serve the index, with the documented install line:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli

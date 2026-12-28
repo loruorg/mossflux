@@ -23,13 +23,13 @@ tags:
 title: How much RAM for a ChEMBL similarity index?
 ---
 
-**How much RAM for a ChEMBL similarity index comes down to the molecule count: the [mossflux deploy docs](https://mossflux.com/docs/deploy) plan on about 2.5 KB of RAM per molecule, and document a 5.1 GB index for ChEMBL 37 (2,896,304 molecules, 2048-bit ECFP4-style fingerprints). The index is built in memory at every start and isn't saved to disk, so it must fit in RAM, with headroom on top. A raw-bits estimate (256 bytes per fingerprint) is far lower than a working index.**
+How much RAM a ChEMBL similarity index needs depends on the molecule count: the [mossflux deploy docs](https://mossflux.com/docs/deploy) plan on about 2.5 KB of RAM per molecule, and document a 5.1 GB index for ChEMBL 37 (2,896,304 molecules, 2048-bit ECFP4-style fingerprints). The index is built in memory at every start and isn't saved to disk, so it must fit in RAM, with headroom on top. A raw-bits estimate (256 bytes per fingerprint) is far lower than a working index.
 
 Engineers who put a ChEMBL similarity index behind an API must set a container memory limit before any data is loaded. Molecule count and fingerprint width give a first estimate, and the server's documented figures give the planning number.
 
 Start with the input file. [Open Babel's tutorial](https://openbabel.org/docs/GUITutorial/Searching.html) starts from ChEMBL's 2D SDF download, while [mossflux's CLI](https://mossflux.com/docs/cli) reads SMILES files and ChEMBL chemreps, gzip included, but not SDF.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Size the host on the per-molecule rate rather than raw fingerprint bits, and leave headroom above it.
 > - A smaller budget only limits what you can host: [mossflux returns the same rows](https://mossflux.com/docs/correctness) as a brute-force scan.
 > - [4 searches run at once](https://mossflux.com/docs/api) by default, and more wait. `/ready` returns 503 until every database is loaded.
@@ -50,13 +50,13 @@ The [mossflux deploy docs](https://mossflux.com/docs/deploy) give two figures fo
 
 Every figure refers to 2048-bit ECFP4-style fingerprints, which the server computes itself. The [mossflux API reference](https://mossflux.com/docs/api) says these bits are mossflux's own and don't match RDKit.
 
-Multiplying the rate by the molecule count is arithmetic, not a measurement: 2,896,304 x 2.5 KB is about 7.2 GB. Size the host on the per-molecule rate to stay on the safe side, and leave headroom above that total.
+The rate times the molecule count is an estimate, not a measurement: 2,896,304 x 2.5 KB is about 7.2 GB. Size the host on the per-molecule rate to stay on the safe side, and leave headroom above that total.
 
 To see the index working, [try the ChEMBL 37 demo](https://mossflux.com/#demo), which runs on one small 4-thread server.
 
 ## How do you estimate RAM for a similarity index from molecule count?
 
-To work out how much RAM for ChEMBL similarity index hosting you need, multiply molecules by fingerprint bits and divide by 8 for a raw floor. Then plan on the documented per-molecule rate plus headroom.
+Multiply molecules by fingerprint bits and divide by 8 for a raw floor. Then plan on the documented per-molecule rate plus headroom.
 
 ```text
 raw bytes = molecules x fingerprint bits / 8
@@ -87,13 +87,9 @@ The [mossflux deploy docs](https://mossflux.com/docs/deploy) say the index is bu
 
 [Open Babel's documentation](https://openbabel.org/docs/GUITutorial/Searching.html) describes its fs fastsearch index as the format to use "when searching large datasets (like ChEMBL)". That index is a file you build once and reuse.
 
-Which tool suits which case:
+Use mossflux for a dataset that fits in RAM behind an always-on API, FPSim2 for data larger than RAM, and Open Babel for a reusable index file in command-line work.
 
-- mossflux: a dataset that fits in RAM behind an always-on API.
-- FPSim2: data larger than RAM.
-- Open Babel: a reusable index file for command-line work.
-
-mossflux returns the same rows as a brute-force scan, so a smaller memory budget never changes an answer; it only limits what you can host. The [mossflux correctness page](https://mossflux.com/docs/correctness) defines what "exact" means.
+mossflux returns the same rows as a brute-force scan, so a smaller memory budget never changes an answer. It only limits what you can host. The [mossflux correctness page](https://mossflux.com/docs/correctness) defines what "exact" means.
 
 ## Frequently asked questions
 

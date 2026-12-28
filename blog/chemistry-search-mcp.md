@@ -25,13 +25,13 @@ tags:
 title: "Chemistry search via MCP: Exact hits, your data"
 ---
 
-**An agent does chemistry search via MCP by calling search tools on a server that speaks the Model Context Protocol. [mossflux serve](https://mossflux.com/docs/api) answers exact Tanimoto similarity and SMARTS substructure searches over MCP, and [the mossflux docs](https://mossflux.com/docs/) say every answer is exactly what a brute-force scan returns, with no false negatives or false positives.**
+An agent does chemistry search via MCP by calling search tools on a server that speaks the Model Context Protocol. [mossflux serve](https://mossflux.com/docs/api) answers exact Tanimoto similarity and SMARTS substructure searches over MCP, and [the mossflux docs](https://mossflux.com/docs/) say every answer is exactly what a brute-force scan returns, with no false negatives or false positives.
 
-If an agent's chemistry search via MCP is a proxy to PubChem, it searches PubChem and nothing else. [The servers from cyanheads, JackKuo666 and BioContext](https://github.com/cyanheads/pubchem-mcp-server) each connect an agent to PubChem's chemical database. Your in-house library is invisible to them, and you can't check a result list against a brute-force scan.
+A chemistry MCP server that is a proxy to PubChem searches PubChem and nothing else. [The servers from cyanheads, JackKuo666 and BioContext](https://github.com/cyanheads/pubchem-mcp-server) each connect an agent to PubChem's chemical database. Your in-house library is invisible to them, and you can't check a result list against a brute-force scan.
 
-A question like which of your own compounds contain `S(=O)(=O)N` never reaches PubChem's data. With mossflux you can connect a client, run a first query, read the limits and point the agent at your own SMILES file.
+PubChem can't say which of your own compounds contain `S(=O)(=O)N`. With mossflux, you point the agent at your own SMILES file.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - [Substructure deadline](https://mossflux.com/docs/api): server default 10 s, maximum 60 s. Past it the search returns an error, never a partial list.
 > - Each request is capped at 10,000 hits, and 4 searches run at once by default.
 > - Similarity scores use mossflux's own ECFP4-style fingerprint bits, which are not RDKit-compatible.
@@ -45,19 +45,19 @@ Chemistry search via MCP means an AI agent calls molecular search tools through 
 
 Most servers for chemistry search via MCP are PubChem front ends. The [cyanheads README](https://github.com/cyanheads/pubchem-mcp-server) describes its server as one that lets you "Search the PubChem chemical database for compounds, properties, safety data, bioactivity, cross-references, and entity summaries via MCP."
 
-The server exposes tools such as similarity and substructure search over stdio or streamable HTTP. Every answer comes from PubChem's records, and it isn't your data.
+The server exposes tools such as similarity and substructure search over stdio or streamable HTTP. Every answer comes from PubChem's records.
 
-mossflux is different: it runs chemistry search via MCP itself. If you serve an in-house SMILES file, the agent's query runs inside the mossflux process against that file, not against a public database.
+mossflux runs the search itself. If you serve an in-house SMILES file, the agent's query runs inside the mossflux process against that file.
 
 Ask a PubChem server for compounds like aspirin (`CC(=O)Oc1ccccc1C(=O)O`) and the lookup reaches PubChem's compound records. Ask mossflux the same question and it scores your own rows by Tanimoto.
 
-It's one engine behind every transport. The [API docs](https://mossflux.com/docs/api) say that "mossflux serve answers the same searches over REST, MCP and gRPC." REST, gRPC and MCP call the same code, so an agent's answer cannot differ from the API's.
+The [API docs](https://mossflux.com/docs/api) say that "mossflux serve answers the same searches over REST, MCP and gRPC." REST, gRPC and MCP call the same code, so an agent's answer cannot differ from the API's.
 
 The [design page](https://mossflux.com/docs/design) describes the similarity and substructure engines behind it.
 
 ## How do you set up chemistry search via MCP with stdio or HTTP?
 
-You set up chemistry search via MCP by registering a mossflux server with your client over streamable HTTP (the public demo or your own server) or over stdio (a local binary). The [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) defines these two as its standard transports.
+Register a mossflux server with your client over streamable HTTP (the public demo or your own server) or over stdio (a local binary). The [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) defines these two as its standard transports.
 
 1. Try the public demo over HTTP. Run this in Claude Code:
 
@@ -100,7 +100,7 @@ You set up chemistry search via MCP by registering a mossflux server with your c
 
  Success is a JSON answer with at most 5 hits. The [API reference](https://mossflux.com/docs/api) lists each tool's arguments and result fields, and MCP returns the same hits as REST.
 
-[Try the demo](https://mossflux.com/#demo) first. It searches ChEMBL 37 on one small 4-thread server, so use it to try the tools, not for production load. Once the tools behave as you'd expect, move chemistry search via MCP to your own file.
+[Try the demo](https://mossflux.com/#demo) first. It searches ChEMBL 37 on one small 4-thread server, so don't put production load on it. Once the tools behave as you'd expect, move to your own file.
 
 ## Which tools does chemistry search via MCP expose?
 
@@ -179,7 +179,7 @@ The response lists matching molecules from the database, with `limit` and `offse
 
 ## What limits and errors will chemistry search via MCP hit?
 
-An agent on a mossflux server meets five limits, and each one refuses a request instead of changing an answer.
+An agent on a mossflux server meets these limits:
 
 1. Hit cap. One request returns at most 10,000 hits, and the `limit` field sets a lower cap. In the CLI, `--limit` caps only the printed hits, and the counts stay exact, per the [API reference](https://mossflux.com/docs/api).
 2. Offset pagination. `substructure_search` takes `offset` beside `limit`, so an agent reads a long hit list one page at a time.
@@ -187,13 +187,13 @@ An agent on a mossflux server meets five limits, and each one refuses a request 
 4. Concurrency. The server runs 4 searches at once by default. A fifth request waits for a free slot.
 5. Tool errors. The [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) says tool execution errors are reported inside the tool result, not as protocol errors. A deadline arrives that way.
 
-The exactness contract sits on top of these limits. A limit refuses and never changes an answer, and a timed-out search returns an error, never a partial list.
+A limit refuses a request and never changes an answer, and a timed-out search returns an error, never a partial list.
 
 The [correctness page](https://mossflux.com/docs/correctness) defines what "exact" means in mossflux and the tests behind it.
 
-PubChem proxies behave differently. The [cyanheads server](https://github.com/cyanheads/pubchem-mcp-server) documents `totalFoundAtLeast` saturation floors and an offset ceiling. Those are documented behaviours of a proxy for a hosted API, where a reported total can be a floor. A mossflux count is never a floor.
+PubChem proxies behave differently. The [cyanheads server](https://github.com/cyanheads/pubchem-mcp-server) documents `totalFoundAtLeast` saturation floors and an offset ceiling. So a total that a proxy reports can be a floor. A mossflux count is never a floor.
 
-Did a search fail on its deadline? Rather than resending it, retry in one of two ways. Tighten the SMARTS, for example by adding a ring or a heteroatom the target must contain. Or raise `timeout_ms`, up to the 60 s maximum.
+If a search fails on its deadline, tighten the SMARTS, for example by adding a ring or a heteroatom the target must contain, or raise `timeout_ms`, up to the 60 s maximum.
 
 ## Can you run chemistry search via MCP on your own library?
 
@@ -213,7 +213,7 @@ mossflux serve --db chembl=chembl_37_chemreps.txt.gz --db inhouse=inhouse.smi
 
 ChEMBL 37 shows the memory cost. Loaded as a database named `chembl`, its 2,896,304 molecules take 33 to 41 s to build and the index takes 5.1 GB, about 2.5 KB of RAM per molecule.
 
-Multiply 2.5 KB by your row count, and you've got a rough size for a smaller library. The deploy documentation also covers Docker, Compose and Kubernetes sizing.
+Multiply 2.5 KB by your row count for a rough size of a smaller library. The deploy documentation also covers Docker, Compose and Kubernetes sizing.
 
 There is no persisted index, no deletes and no sharding yet. Appending in memory through the segmented index changes no answer.
 
@@ -243,7 +243,7 @@ You need neither. mossflux is free and open source under [MIT OR Apache-2.0](htt
 
 ## What should you do next?
 
-Today, add the public demo to your client and try chemistry search via MCP with one similarity search and one substructure search. In Claude Code, one command adds it:
+Add the public demo to your client and try one similarity search and one substructure search. In Claude Code, one command adds it:
 
 ```sh
 claude mcp add --transport http mossflux https://api.mossflux.com/mcp
@@ -251,15 +251,15 @@ claude mcp add --transport http mossflux https://api.mossflux.com/mcp
 
 Send aspirin `CC(=O)Oc1ccccc1C(=O)O` as the similarity query and `S(=O)(=O)N` as the substructure query.
 
-This week, install the CLI (or pull the Docker image) and serve your own SMILES file with `mossflux serve`.
+Then install the CLI (or pull the Docker image) and serve your own SMILES file with `mossflux serve`.
 
 ```sh
 cargo install --git https://github.com/loruorg/mossflux mossflux-cli
 ```
 
-Next, give the agent a timeout and a hit cap, then read the [correctness page](https://mossflux.com/docs/correctness) to see what "exact" means. The [mossflux docs home](https://mossflux.com/docs/) holds the full reference.
+Give the agent a timeout and a hit cap, then read the [correctness page](https://mossflux.com/docs/correctness) to see what "exact" means. The [mossflux docs home](https://mossflux.com/docs/) holds the full reference.
 
-mossflux returns what a brute-force scan returns, so [run it on your library](https://mossflux.com/#get) and compare its hits with your own scan.
+[Run it on your library](https://mossflux.com/#get) and compare its hits with your own scan.
 
 ## Sources
 

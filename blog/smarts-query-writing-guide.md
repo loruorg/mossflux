@@ -25,13 +25,13 @@ tags:
 title: "SMARTS query writing guide: Avoid bad matches"
 ---
 
-**To write a SMARTS query, the core of any smarts query writing guide, describe each atom with primitives (`H`, `D`, `X`, `v`, ring, aromaticity) joined by `!`, `&`, `,` and `;`, and use recursive `$(...)` to constrain one atom by its surroundings. A SMILES is a valid SMARTS but a looser one, so test every query for hits that are too broad or too narrow. Matching is NP-complete, so untrusted queries need a deadline: in [mossflux's CLI](https://mossflux.com/docs/cli), past it you get an error, never a partial list.**
+To write a SMARTS query, describe each atom with primitives (`H`, `D`, `X`, `v`, ring, aromaticity) joined by `!`, `&`, `,` and `;`, and use recursive `$(...)` to constrain one atom by its surroundings. A SMILES is a valid SMARTS but a looser one, so test every query for hits that are too broad or too narrow. Matching is NP-complete, so untrusted queries need a deadline: in [mossflux's CLI](https://mossflux.com/docs/cli), past it you get an error, never a partial list.
 
-A `C(=O)O` query run over a SMILES library to find carboxylic acids also returns esters, and a tightened version misses carboxylates. Cheminformatics and platform engineers who run SMARTS over a SMILES file, or over a database behind an API, hit this early. That's why this SMARTS query writing guide checks every query by hand.
+A `C(=O)O` query run over a SMILES library to find carboxylic acids also returns esters, and a tightened version misses carboxylates. Cheminformatics and platform engineers who run SMARTS over a SMILES file, or over a database behind an API, hit this early.
 
-Every example here uses one test molecule: aspirin, `CC(=O)Oc1ccccc1C(=O)O`, which holds both an ester and an acid group. By the end you can write a query that means what you intend, check it by hand, and know how it runs and fails in mossflux (`mossflux substruct`, `POST /v1/substructure`).
+Every example here uses one test molecule: aspirin, `CC(=O)Oc1ccccc1C(=O)O`, which holds both an ester and an acid group. You can check each query by hand, then run it in mossflux (`mossflux substruct`, `POST /v1/substructure`).
 
-> **Key Takeaways**
+> **Key takeaways**
 > - In the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html), `&` binds tighter than `,` and `;` binds loosest, so `[c,n&H1]` and `[c,n;H1]` match different atoms.
 > - The server deadline defaults to 10 s and caps at 60 s.
 
@@ -108,11 +108,11 @@ Write recursive SMARTS one primitive at a time, and count the brackets on each l
 
 2. Add the hydrogen condition. Write `[NX3;H2,H1]`, so the nitrogen is primary or secondary. The `,` binds tighter than `;`, so this reads as three connections AND (two hydrogens OR one hydrogen).
 
- Count: 1 `[`, 1 `]`, no `$(`. It's balanced.
+ Count: 1 `[`, 1 `]`, no `$(`. Balanced.
 
 3. Add the recursive exclusion. Write `[NX3;H2,H1;!$(NC=O)]`, which removes amide nitrogens. Count: 1 `[` and 1 `]`. The `$(` after `!` opens one parenthesis and the `)` after `O` closes it. Balanced.
 
- Closing the bracket without closing the parenthesis, as in `[NX3;!$(NC=O]`, leaves one `$(` open, and that's invalid.
+ Closing the bracket without closing the parenthesis, as in `[NX3;!$(NC=O]`, leaves one `$(` open, which is invalid.
 
 4. Read the result as one atom. The `$(NC=O)` primitive asks only whether this nitrogen starts an `N-C=O` path. The carbon and oxygen inside it aren't part of the reported match, and they're never returned.
 
@@ -167,7 +167,7 @@ mossflux supports a defined subset of SMARTS, ignores chirality and atom maps, a
 | A SMILES used as a SMARTS | Supported | [API docs](https://mossflux.com/docs/api) |
 | Recursive `$(...)`, depth 10 | Supported | [API docs](https://mossflux.com/docs/api) |
 | `v<n>`, `X<n>`, `D`, `H` | Supported | [API docs](https://mossflux.com/docs/api) |
-| `h`, `R`, `r`, `x`, component-level grouping | Not listed in the docs; no support claimed | [API docs](https://mossflux.com/docs/api) |
+| `h`, `R`, `r`, `x`, component-level grouping | Not listed in the docs, no support claimed | [API docs](https://mossflux.com/docs/api) |
 | Stereo-aware matching, salt stripping, tautomer handling | Not done | [API docs](https://mossflux.com/docs/api) |
 | Reactions | Not searched | [API docs](https://mossflux.com/docs/api) |
 | More than 10,000 hits per request | Bounded | [API docs](https://mossflux.com/docs/api) |
@@ -176,7 +176,7 @@ Before you build a query on `h`, `R`, `r`, `x` or component-level grouping, chec
 
 Malformed or oversized input is an error with a byte position or line number. `limit` and `offset` page through hits without changing the answer set.
 
-A result matches a brute-force scan, with `brute.rs` as the oracle. In the RDKit differential, mossflux agrees on 114 of 114 queries. The [correctness page](https://mossflux.com/docs/correctness) gives the conditions of that run, which shows agreement on that query set rather than a proof for every possible SMARTS.
+A result matches a brute-force scan, with `brute.rs` as the oracle. In the RDKit differential, mossflux agrees on 114 of 114 queries. The [correctness page](https://mossflux.com/docs/correctness) gives the conditions of that run, which covers that query set only.
 
 ## How does mossflux run a substructure search, and what is the deadline?
 
@@ -228,9 +228,9 @@ One request returns up to 10,000 hits. To read a larger result set, page through
 
 ## Next steps after this SMARTS query writing guide
 
-**Today:** Rewrite one SMILES-style query, such as `C(=O)O`, with explicit primitives. Then remove constraints one at a time and compare hit counts to find the primitive that matches too much or too little.
+Rewrite one SMILES-style query, such as `C(=O)O`, with explicit primitives. Then remove constraints one at a time and compare hit counts to find the primitive that matches too much or too little.
 
-**This week:** Set `timeout_ms` on every query that a user controls. Then install the [mossflux CLI](https://mossflux.com/docs/cli) (Rust 1.95 or later) and run your queries against your own SMILES file:
+Set `timeout_ms` on every query that a user controls. Then install the [mossflux CLI](https://mossflux.com/docs/cli) (Rust 1.95 or later) and run your queries against your own SMILES file:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli

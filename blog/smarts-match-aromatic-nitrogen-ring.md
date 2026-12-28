@@ -23,16 +23,14 @@ tags:
 title: How to match an aromatic nitrogen ring in SMARTS
 ---
 
-**Every SMARTS match aromatic nitrogen ring query starts from `[n]` or `[#7;a]`, which match any aromatic nitrogen. Narrow it with `[nX2]` for pyridine-type nitrogen, `[nH]` for pyrrole-type, and `r5` or `r6` for ring size, as in `[nX2;r6]`. Capital `[N]` matches aliphatic nitrogen only, so it never hits an aromatic ring nitrogen.** The [Daylight SMARTS theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html) defines these primitives.
+To match an aromatic ring nitrogen in SMARTS, start from `[n]` or `[#7;a]`, which match any aromatic nitrogen. Narrow it with `[nX2]` for pyridine-type nitrogen, `[nH]` for pyrrole-type, and `r5` or `r6` for ring size, as in `[nX2;r6]`. Capital `[N]` matches aliphatic nitrogen only, so it never hits an aromatic ring nitrogen. The [Daylight SMARTS theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html) defines these primitives.
 
-Writing `N` to find pyridines or azoles in a compound library returns zero hits. Writing `c1ccncc1` returns hits that are hard to explain, such as quinolines and other fused rings when you wanted lone pyridines. Both results come from how SMARTS treats an aromatic ring nitrogen, and both have a fix.
+Writing `N` to find pyridines or azoles in a compound library returns zero hits. Writing `c1ccncc1` returns hits that are hard to explain, such as quinolines and other fused rings when you wanted lone pyridines. Both results come from how SMARTS treats an aromatic ring nitrogen. The patterns below separate pyridine-type, pyrrole-type and charged nitrogen, and you can predict their hits by hand on any SMILES.
 
-After reading, you can pick the right pattern for pyridine-type, pyrrole-type or charged nitrogen, predict its hits by hand on any SMILES you hold, and run it exactly over a whole SMILES file.
-
-> **Key Takeaways**
-> - `[#7;a]` behaves like `[n]`; plain `[#7]` also matches aliphatic nitrogen, such as the nitrogen in methylamine.
+> **Key takeaways**
+> - `[#7;a]` behaves like `[n]`. Plain `[#7]` also matches aliphatic nitrogen, such as the nitrogen in methylamine.
 > - Kekulé input such as `C1=CC=NC=C1` matches `[n]` after perception, but as a query it asks for aliphatic atoms.
-> - `cn` matches the single bond between the rings of N-phenylpyrrole; `c:n` requires an aromatic bond.
+> - `cn` matches the single bond between the rings of N-phenylpyrrole, and `c:n` requires an aromatic bond.
 > - Canonicalise salts and tautomers before ingestion, because mossflux stores each imidazole tautomer as a separate compound.
 
 ## Which SMARTS patterns match an aromatic nitrogen in a ring?
@@ -43,7 +41,7 @@ Seven SMARTS patterns cover an aromatic nitrogen in a ring, from the bare `[n]` 
 
 `X` includes implicit hydrogens. The nitrogen in pyrrole `c1cc[nH]c1` has two ring bonds plus one hydrogen, so it matches `[nX3]` as well as `[nH]`.
 
-Here's how the seven compare, with one molecule each pattern hits and one it misses:
+Each pattern is listed with one molecule it hits and one it misses:
 
 | Pattern | What it matches | Hits | Misses |
 |---|---|---|---|
@@ -55,17 +53,17 @@ Here's how the seven compare, with one molecule each pattern hits and one it mis
 | `[n;r5]` and `[n;r6]` | an aromatic nitrogen whose smallest ring has five or six members | `[n;r5]`: pyrrole, `[n;r6]`: pyridine | `[n;r5]`: pyridine, `[n;r6]`: pyrrole |
 | `[nR2]` | an aromatic nitrogen in two rings, at the junction of a fused system | indolizine `c1ccn2cccc2c1` | quinoline `c1ccc2ncccc2c1` |
 
-`[nH]` and `[nX3]` look alike but aren't the same: `[nH]` requires one hydrogen, while `[nX3]` requires three connections, so it also accepts a substituted nitrogen. In indolizine, `n2` opens one ring and closes into the other. In quinoline, the nitrogen sits in one ring only.
+`[nH]` requires one hydrogen, while `[nX3]` requires three connections, so it also accepts a substituted nitrogen. In indolizine, `n2` opens one ring and closes into the other. In quinoline, the nitrogen sits in one ring only.
 
-Combine primitives with `;` for a logical AND. It's the glue in almost every SMARTS match aromatic nitrogen ring query. `[nX2;r6]` means a pyridine-type nitrogen in a six-membered ring.
+Combine primitives with `;` for a logical AND. `[nX2;r6]` means a pyridine-type nitrogen in a six-membered ring.
 
 Applied to pyridine and pyrrole, `[nX2;r6]` hits pyridine and misses pyrrole on two tests at once: pyrrole's nitrogen carries a hydrogen, and it sits in a five-membered ring.
 
-That's the pattern to reach for first in a SMARTS match aromatic nitrogen ring query aimed at pyridines. It's strict on purpose. If you'd rather catch every aromatic nitrogen, fall back to `[n]`, and if you only care about six-membered rings, keep `r6` and drop `X2`.
+Use that pattern first when you want pyridines. If you'd rather catch every aromatic nitrogen, fall back to `[n]`, and if you only care about six-membered rings, keep `r6` and drop `X2`.
 
 ## Why does [N] miss pyridine while [#7] matches it?
 
-`[N]` misses pyridine because capital letters in SMARTS mean aliphatic, and the ring nitrogen in pyridine is aromatic. In the terms of the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html), `[#7]` tests atomic number only, so it matches aromatic and aliphatic nitrogen; `[n]` matches aromatic nitrogen alone.
+`[N]` misses pyridine because capital letters in SMARTS mean aliphatic, and the ring nitrogen in pyridine is aromatic. In the terms of the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html), `[#7]` tests atomic number only, so it matches aromatic and aliphatic nitrogen. `[n]` matches aromatic nitrogen alone.
 
 Lower-case `a` is any aromatic atom, `A` any aliphatic atom, `c` aromatic carbon and `n` aromatic nitrogen.
 
@@ -85,7 +83,7 @@ Testing each primitive against pyridine (`c1ccncc1`) and methylamine (`CN`) give
 
 `[#7]` says nothing about aromaticity, so it can't separate the two molecules. Adding `;a` or `;A` with the low-precedence AND restores that test, and `[#7;a]` then behaves like `[n]`.
 
-The same case rule applies to carbon. `C` never matches a pyridine ring carbon, while `c` matches each of them. Check the case of every atom symbol first when a SMARTS match aromatic nitrogen ring query comes back empty. It's a quick check, and it rules out the cause behind the zero-hit `N` query.
+The same case rule applies to carbon. `C` never matches a pyridine ring carbon, while `c` matches each of them. When an aromatic nitrogen query comes back empty, check the case of every atom symbol first.
 
 A SMILES string is also a valid SMARTS, so the case rule applies to it as well. Used as a query, `c1ccncc1` requires six aromatic atoms in a ring.
 
@@ -109,17 +107,17 @@ Toolkits don't share one definition. The RDKit Book describes RDKit, Simple and 
 
 mossflux uses its own Hückel model, written in its own perception code. Its [correctness page](https://mossflux.com/docs/correctness) reports the comparison with RDKit: 114 of 114 queries agree in the RDKit differential.
 
-When you compare SMARTS match aromatic nitrogen ring results across tools, run them on the same perceived input. If the hits differ, check the aromaticity model first and treat the difference as a model difference before suspecting the search.
+When you compare results across tools, run them on the same perceived input. If the hits differ, check the aromaticity model before you suspect the search.
 
-Don't assume a SMARTS match aromatic nitrogen ring result from one toolkit carries over unchanged to another. A short test set of known molecules, like the table further down, makes those differences easy to spot.
+A result from one toolkit may not carry over unchanged to another. A short test set of known molecules, like the table further down, shows those differences.
 
 ## How do you combine nitrogen with ring size and fusion?
 
-You combine an aromatic nitrogen with ring size and fusion in two ways: add `r<n>` or `R<n>` to the atom, or write the ring itself with ring-closure digits.
+Add `r<n>` or `R<n>` to the atom, or write the ring itself with ring-closure digits.
 
 For six-membered rings, `a1aaaaa1` is any aromatic six-ring, so benzene `c1ccccc1` and pyridine `c1ccncc1` both match. `n1ccccc1` needs one nitrogen and five aromatic carbons: pyridine matches and benzene does not.
 
-The pyridine ring inside quinoline `c1ccc2ncccc2c1` matches `n1ccccc1` too. Ring closure checks only the six ring atoms and ignores what's fused to them, which is why a pyridine query returns quinolines. That's the surprise from the opening. A ring-closure query doesn't mean this ring and nothing else; it means this ring, whatever's fused to it.
+The pyridine ring inside quinoline `c1ccc2ncccc2c1` matches `n1ccccc1` too. Ring closure checks only the six ring atoms and ignores what's fused to them, which is why a pyridine query returns quinolines.
 
 For five-membered azoles, `a1aaaa1` is any aromatic five-ring and `[n;r5]` is an aromatic nitrogen in a five-ring. Pyrrole `c1cc[nH]c1` and imidazole `c1c[nH]cn1` match both. Pyridine matches neither.
 
@@ -145,11 +143,11 @@ Each pattern hits a molecule when at least one ring nitrogen has the required ar
 | Quinoline | `c1ccc2ncccc2c1` | no hit | hit | hit | no hit | no hit | no hit | hit |
 | Pyridine N-oxide | `[O-][n+]1ccccc1` | no hit | hit | no hit | no hit | hit | no hit | hit |
 
-Read the table one column at a time. `[N]` hits none of these molecules because every nitrogen in them is aromatic. That column's worth remembering: it's the zero-hit result from the opening. In pyridine N-oxide, the ring nitrogen carries the oxygen as a third connection, so `[nX2]` misses it while `[n+]` hits.
+`[N]` hits none of these molecules because every nitrogen in them is aromatic. In pyridine N-oxide, the ring nitrogen carries the oxygen as a third connection, so `[nX2]` misses it while `[n+]` hits.
 
 Imidazole as written has one `[nH]` nitrogen and one `[nX2]` nitrogen. The other N-H tautomer, `c1cnc[nH]1`, swaps them.
 
-The yes or no for each pattern stays the same across the two imidazole forms. The ring atom a pattern anchors to changes, though, so a query that pins a position can answer differently for each form. That's why it's worth canonicalising tautomers before you rely on a SMARTS match aromatic nitrogen ring query that depends on position.
+The yes or no for each pattern stays the same across the two imidazole forms. The ring atom a pattern anchors to changes, though, so a query that pins a position can answer differently for each form. Canonicalise tautomers before you rely on such a query.
 
 ## How do you run a SMARTS match aromatic nitrogen ring query exactly in mossflux?
 
@@ -179,7 +177,7 @@ Chirality is parsed and ignored. Salts and tautomers, such as imidazole N-H, mus
 
 Subgraph matching is NP-complete, so a wildcard pattern such as `a~a~a~a` on large rings can be costly. The server's default deadline is 10 s and the maximum is 60 s. Past the deadline the answer is an error, never a partial list.
 
-Set `timeout_ms` (or `--timeout` in the CLI) for any query you don't control. That includes a SMARTS match aromatic nitrogen ring query that someone else wrote.
+Set `timeout_ms` (or `--timeout` in the CLI) for any query you don't control.
 
 [Try the demo](https://mossflux.com/#demo) to run `[nX2;r6]` against ChEMBL 37.
 
@@ -203,11 +201,7 @@ Send offset and limit in the POST /v1/substructure body, and raise offset by lim
 
 ## Run these patterns over your own compound library
 
-Start with `[nX2;r6]` on your own SMILES file and check its hits by hand against the pyridine, pyrimidine and quinoline rows. Then widen to `[n]` or `[nR2]` and check again. If a hit surprises you, don't guess. Check, in order:
-
-- the case of each atom symbol
-- the ring size
-- whether a fused ring is involved
+Start with `[nX2;r6]` on your own SMILES file and check its hits by hand against the pyridine, pyrimidine and quinoline rows. Then widen to `[n]` or `[nR2]` and check again. If a hit surprises you, check the case of each atom symbol, then the ring size, then whether a fused ring is involved.
 
 Before you load the library, canonicalise salts and N-H tautomers such as imidazole, and set a timeout for any pattern you didn't write.
 

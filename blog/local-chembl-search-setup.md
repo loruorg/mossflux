@@ -25,21 +25,21 @@ tags:
 title: "Local ChEMBL search setup: A step-by-step guide"
 ---
 
-**A local ChEMBL search setup takes three steps: download the chemreps SMILES file for the current release from the ChEMBL FTP release directory at EMBL-EBI, install mossflux with `cargo install --git`, and [run `mossflux serve --db chembl=PATH`](https://mossflux.com/docs/cli). The server [answers the same searches over REST, MCP and gRPC](https://mossflux.com/docs/api), and every similarity or substructure hit [equals what a brute-force scan returns](https://mossflux.com/docs/).**
+A local ChEMBL search setup takes three steps: download the chemreps SMILES file for the current release from the ChEMBL FTP release directory at EMBL-EBI, install mossflux with `cargo install --git`, and [run `mossflux serve --db chembl=PATH`](https://mossflux.com/docs/cli). The server [answers the same searches over REST, MCP and gRPC](https://mossflux.com/docs/api), and every similarity or substructure hit [equals what a brute-force scan returns](https://mossflux.com/docs/).
 
 If you reach ChEMBL only through a Python client or a hosted endpoint, someone else decides the data version and the timeouts. A local engine moves those decisions to you: you choose the release, keep the file and can check every hit against a brute-force scan.
 
-After setup you can load ChEMBL 37, run a similarity query and a SMARTS substructure query, state the limits of each plainly, and attach an AI agent to the same engine.
+This guide loads ChEMBL 37, runs a similarity query and a SMARTS substructure query, and attaches an AI agent to the same engine.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A substructure search that passes its deadline (server default 10 s, maximum 60 s) returns an error, never a partial list.
-> - `--limit` caps only the printed hits; the counts stay exact.
+> - `--limit` caps only the printed hits. The counts stay exact.
 > - The in-memory index is [rebuilt at every start](https://mossflux.com/docs/deploy): ChEMBL 37 (2,896,304 molecules) needs 5.1 GB, about 2.5 KB of RAM per molecule.
 > - The fingerprints are mossflux's own bits, not RDKit-compatible.
 
 ## Local ChEMBL search setup vs hosted services: which do you need?
 
-Hosted EBI services suit you when you want current data and don't want any setup. A local ChEMBL search setup suits you when you need a fixed release, offline use or your own concurrency limit.
+Hosted EBI services suit you when you want current data and don't want any setup. A local engine suits you when you need a fixed release, offline use or your own concurrency limit.
 
 | Criterion | Hosted EBI services | Local engine |
 | --- | --- | --- |
@@ -51,17 +51,17 @@ Hosted EBI services suit you when you want current data and don't want any setup
 
 EMBL-EBI runs ChEMBL and maintains the data. [The ChEMBL home page](https://www.ebi.ac.uk/chembl/) states that the current release is "Provided under a Creative Commons Attribution-ShareAlike 3.0 Unported license", which applies to a local copy too.
 
-A local ChEMBL search setup adds control. Pin the data to ChEMBL 37 and a query run next year sees the same molecules. The index sits in your own memory, so a search crosses no network and works offline.
+Pin the data to ChEMBL 37 and a query run next year sees the same molecules. The index sits in your own memory, so a search crosses no network and works offline.
 
 You also decide how many searches run at once, so a batch job doesn't compete with other users.
 
 The public demo shows the API shape before you install anything. The [mossflux API documentation](https://mossflux.com/docs/api) says the demo at `https://api.mossflux.com` (REST and MCP) searches ChEMBL 37 on one small 4-thread server.
 
-Send it a similarity query for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, or a SMARTS query for sulfonamides, `S(=O)(=O)N`, then run the same calls against your own machine. The demo's a shared server, so its response times don't tell you anything about your hardware.
+Send it a similarity query for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, or a SMARTS query for sulfonamides, `S(=O)(=O)N`, then run the same calls against your own machine. The demo is a shared server, so its response times say nothing about your hardware.
 
 ## How do you do a local ChEMBL search setup from the chemreps file?
 
-A local ChEMBL search setup from the chemreps file needs one gzip file, one binary built from source and one `mossflux serve` command. The [deploy documentation](https://mossflux.com/docs/deploy) reports that on mossflux's ChEMBL 37 load (2,896,304 molecules), the index build took 33 to 41 s.
+You need one gzip file, one binary built from source and one `mossflux serve` command. The [deploy documentation](https://mossflux.com/docs/deploy) reports that on mossflux's ChEMBL 37 load (2,896,304 molecules), the index build took 33 to 41 s.
 
 1. Download the chemreps file. Take the SMILES file for a named release from the ChEMBL FTP release directory at EMBL-EBI. Don't unzip it: the [CLI documentation](https://mossflux.com/docs/cli) says the loader reads gzip and detects the columns itself.
 
@@ -85,7 +85,7 @@ A local ChEMBL search setup from the chemreps file needs one gzip file, one bina
 
  The [API documentation](https://mossflux.com/docs/api) says REST and MCP listen on port 8080, gRPC on 50051.
 
-5. Wait for `/ready`. `curl -i localhost:8080/ready` returns 503 until every database is loaded, then 200. Don't send queries while it returns 503; `/health` is the liveness check.
+5. Wait for `/ready`. `curl -i localhost:8080/ready` returns 503 until every database is loaded, then 200. Don't send queries while it returns 503. `/health` is the liveness check.
 
 6. Run a similarity query. Send the aspirin SMILES, and the server computes the fingerprint itself.
 
@@ -101,13 +101,13 @@ A local ChEMBL search setup from the chemreps file needs one gzip file, one bina
      -d '{"smarts":"S(=O)(=O)N","limit":10,"timeout_ms":10000,"db":"chembl"}'
    ```
 
-Your local ChEMBL search setup works when `/ready` returns 200 and both queries return hits. You can [try the demo](https://mossflux.com/#demo) first to see the same queries run against ChEMBL 37.
+The setup works when `/ready` returns 200 and both queries return hits. You can [try the demo](https://mossflux.com/#demo) first to see the same queries run against ChEMBL 37.
 
 ## What is structure search: similarity or substructure?
 
-In a local ChEMBL search setup, structure search means one of two exact queries. Similarity search takes a SMILES and returns every molecule with a Tanimoto score at or above a threshold, or the k nearest. Substructure search takes a SMARTS and returns every molecule containing that pattern, as [mossflux's documentation](https://mossflux.com/docs/) describes.
+Structure search means one of two exact queries. Similarity search takes a SMILES and returns every molecule with a Tanimoto score at or above a threshold, or the k nearest. Substructure search takes a SMARTS and returns every molecule containing that pattern, as [mossflux's documentation](https://mossflux.com/docs/) describes.
 
-Both return exactly what a brute-force scan returns: no false negatives and no false positives. A prune rejects a molecule only on a proven bound. A limit refuses, and it never changes an answer.
+Both return exactly what a brute-force scan returns: no false negatives and no false positives. A prune rejects a molecule only on a proven bound. A limit refuses a request and never changes an answer.
 
 Similarity takes a SMILES such as aspirin, `CC(=O)Oc1ccccc1C(=O)O`, plus either a threshold (Tanimoto >= t) or k.
 
@@ -155,15 +155,13 @@ curl -s -X POST http://localhost:8080/v1/substructure \
 
 5. Check the deadline behaviour. Lower `timeout_ms` (or pass `--timeout` on the CLI) until a query overruns it, and the reply is an error that carries no hits.
 
- Treat any error as "no answer". It's never "fewer hits".
+ Treat any error as "no answer", never as "fewer hits".
 
 The `substruct` command and the `/v1/substructure` call run the same search over the same molecules. The gRPC service is `mossflux.v1.Search`, and an MCP agent calls the same engine.
 
 Run the aspirin and sulfonamide queries back to back. The aspirin query returns molecules ranked by exact score. The sulfonamide query returns every molecule containing `S(=O)(=O)N`, with the count a brute-force scan would give.
 
 ## What are the memory, time and request limits of a local ChEMBL search setup?
-
-A local ChEMBL search with mossflux runs inside fixed limits on memory, build time, hits, concurrency, deadline and input size.
 
 1. Memory: the [deploy documentation](https://mossflux.com/docs/deploy) says that on ChEMBL 37 (2,896,304 molecules) the index is 5.1 GB, about 2.5 KB of RAM per molecule. Size the machine from that per-molecule rate for the release you load.
 2. Build time. The same load builds in 33 to 41 s. Point your health check at `/ready`.
@@ -178,7 +176,7 @@ For deployment, the `deploy/` directory holds Docker Compose and Kubernetes mani
 
 ## How do you connect an AI agent to ChEMBL search over MCP?
 
-You connect an AI agent to ChEMBL search over MCP by pointing an MCP client at the `/mcp` endpoint of `mossflux serve`, or by launching `mossflux mcp` over stdio.
+Point an MCP client at the `/mcp` endpoint of `mossflux serve`, or launch `mossflux mcp` over stdio.
 
 1. Pick a transport. The [Model Context Protocol specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) defines two standard transports: stdio, "communication over standard in and standard out", and Streamable HTTP.
 2. Add the server to your client. For the public ChEMBL 37 demo in Claude Code, run:
@@ -208,7 +206,7 @@ You connect an AI agent to ChEMBL search over MCP by pointing an MCP client at t
 
  The result holds the hits with their exact Tanimoto scores, and the counts cover every molecule at or above the threshold. The [API reference](https://mossflux.com/docs/api) lists each response field.
 
-In a local ChEMBL search setup, the agent, a `curl` script and a gRPC service get the same hits because the three transports share one engine. The API page says "mossflux serve answers the same searches over REST, MCP and gRPC."
+The agent, a `curl` script and a gRPC service get the same hits because the three transports share one engine. The API page says "mossflux serve answers the same searches over REST, MCP and gRPC."
 
 To check, run the aspirin query over REST and compare the hit lists. A substructure call that passes its deadline returns an error over MCP too.
 
@@ -236,11 +234,9 @@ No. The [deploy documentation](https://mossflux.com/docs/deploy) says the index 
 
 ## Next steps for your local ChEMBL search setup
 
-A local ChEMBL search setup can be running in one sitting, and you're free to add agents and services later.
-
-- Today: download the chemreps SMILES file for a named ChEMBL release from the EMBL-EBI FTP site. Install the CLI with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, then start `mossflux serve --db chembl=PATH`.
-- This week: run the aspirin similarity query (`CC(=O)Oc1ccccc1C(=O)O`) and the sulfonamide substructure query (`S(=O)(=O)N`). Then check your hardware: [plan for about 2.5 KB of RAM per molecule](https://mossflux.com/docs/deploy), multiply your row count by that figure and compare it with free memory.
-- Later: point an MCP client at `/mcp`, or put the REST service in front of your scripts. [One engine answers REST, MCP and gRPC](https://mossflux.com/docs/api), so a script, a service and an agent get the same hits.
+1. Download the chemreps SMILES file for a named ChEMBL release from the EMBL-EBI FTP site. Install the CLI with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, then start `mossflux serve --db chembl=PATH`.
+2. Run the aspirin similarity query (`CC(=O)Oc1ccccc1C(=O)O`) and the sulfonamide substructure query (`S(=O)(=O)N`). Then check your hardware: [plan for about 2.5 KB of RAM per molecule](https://mossflux.com/docs/deploy), multiply your row count by that figure and compare it with free memory.
+3. Point an MCP client at `/mcp`, or put the REST service in front of your scripts. [One engine answers REST, MCP and gRPC](https://mossflux.com/docs/api), so a script, a service and an agent get the same hits.
 
 [Run it on your own library](https://mossflux.com/#get).
 

@@ -22,13 +22,11 @@ title: "RDKit vs chemfp similarity search: Which to pick"
 updatedDate: "2026-12-17"
 ---
 
-**For rdkit vs chemfp similarity search, pick [RDKit when you want similarity inside Python](https://www.rdkit.org/docs/source/rdkit.Chem.Fingerprints.SimilarityScreener.html) or PostgreSQL through its cartridge, and [chemfp when you search large fingerprint files](https://www.chemfp.com/) in FPS or FPB format. Whichever you choose, confirm on your own data that it returns the same rows as a brute-force scan before you trust it.**
+Pick [RDKit when you want similarity inside Python](https://www.rdkit.org/docs/source/rdkit.Chem.Fingerprints.SimilarityScreener.html) or PostgreSQL through its cartridge, and [chemfp when you search large fingerprint files](https://www.chemfp.com/) in FPS or FPB format. Whichever you choose, confirm on your own data that it returns the same rows as a brute-force scan before you trust it.
 
-This rdkit vs chemfp similarity search comparison is for teams searching ChEMBL or an in-house library with millions of rows. A tool that is fast but skips a molecule at the threshold edge costs more than a slow one.
+This comparison is for teams searching ChEMBL or an in-house library with millions of rows. A tool that is fast but skips a molecule at the threshold edge costs more than a slow one.
 
-You will be able to choose a tool by use case, read threshold and kNN output correctly, compare scores across tools, and test any tool for exactness.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Sort threshold hits by score yourself before comparing tools, because a threshold search returns a set, not a ranked list.
 > - Read chemfp's licence terms before you build a pipeline on its FPB data.
 > - mossflux's [published speed lead](https://mossflux.com/docs/benchmarks) is over FPSim2 only, with no RDKit or chemfp timing under matching conditions.
@@ -43,7 +41,7 @@ RDKit fits similarity searches run from Python code or SQL queries, and chemfp f
 | --- | --- | --- | --- |
 | In-process RDKit (bulk Tanimoto on Morgan fingerprints) | Fingerprints in a Python session | Scripts, notebooks, one-off screens | RDKit in your Python environment |
 | RDKit PostgreSQL cartridge (`%`, `rdkit.tanimoto_threshold`, GiST index) | Rows in a PostgreSQL table | Similarity next to your other SQL data | Cartridge installed in the database |
-| chemfp FPS/FPB search (arena, FPB) | FPS or FPB files | Searching large fingerprint files | Licence key for FPB data; `pip` from chemfp.com |
+| chemfp FPS/FPB search (arena, FPB) | FPS or FPB files | Searching large fingerprint files | Licence key for FPB data, `pip` from chemfp.com |
 
 The same query takes three forms. Aspirin, `CC(=O)Oc1ccccc1C(=O)O`, in RDKit Python:
 
@@ -72,17 +70,13 @@ The [chemfp site](https://www.chemfp.com/) says it is "perhaps best known for it
 
 [chemfp's 4.1 documentation](https://chemfp.readthedocs.io/en/latest/getting_started_api.html) says the ChEMBL 32 FPB file includes a chemfp licence key covering all chemfp functionality for that file, so licensing is part of the choice.
 
-Each route suits a different starting point:
-
-- In-process RDKit: fingerprints already in Python, and you want the fewest moving parts.
-- Cartridge: molecules already in PostgreSQL, and you want similarity inside SQL.
-- chemfp: a large fingerprint file you search repeatedly, with the licence terms accepted.
+Use in-process RDKit when the fingerprints are already in Python and you want the fewest moving parts. Use the cartridge when the molecules are already in PostgreSQL and you want similarity inside SQL. chemfp suits a large fingerprint file you search repeatedly, with the licence terms accepted.
 
 ## How do threshold and kNN similarity searches differ in RDKit and chemfp?
 
 A threshold search returns every molecule whose Tanimoto score is at or above a cut-off *t*, while a kNN search returns the *k* molecules nearest the query, however low their scores are.
 
-Pick the query type before you pick the tool. It shapes everything after. A threshold search suits a fixed similarity rule, while a kNN search suits a shortlist for review. The two queries also differ in result size and in order:
+Pick the query type before you pick the tool. A threshold search suits a fixed similarity rule, while a kNN search suits a shortlist for review. The two queries also differ in result size and in order:
 
 | Property | Threshold search (t = 0.8) | kNN search (k = 10) |
 | --- | --- | --- |
@@ -96,7 +90,7 @@ Ties decide which rows a kNN search keeps when several molecules share the k-th 
 
 ## Are Morgan fingerprint scores comparable across tools?
 
-Morgan fingerprint scores are comparable across tools only when both sides generate the bits with the same radius, fingerprint size and chirality setting. A Tanimoto score compares two bit sets, nothing more.
+Morgan fingerprint scores are comparable across tools only when both sides generate the bits with the same radius, fingerprint size and chirality setting. A Tanimoto score only compares two bit sets.
 
 [chemfp's rdkit2fps documentation](https://chemfp.com/docs/rdkit2fps_command.html) says the command "uses the RDKit toolkit to generate binary RDKit fingerprints from structure files," so RDKit and chemfp can share bits when the options match. A command of this shape fixes the Morgan options once and writes an FPS file (check the option names on that page):
 
@@ -104,7 +98,7 @@ Morgan fingerprint scores are comparable across tools only when both sides gener
 rdkit2fps --morgan2 --fpSize 2048 --includeChirality 0 library.smi -o library_m2.fps
 ```
 
-Rerun it with radius 3, a 1024-bit width or chirality on, and the same molecule pair gets different bits and a different score. Small changes matter. Write the options down next to every FPS file you keep. A score without its fingerprint settings can't be checked later.
+Rerun it with radius 3, a 1024-bit width or chirality on, and the same molecule pair gets different bits and a different score. Write the options down next to every FPS file you keep. A score without its fingerprint settings can't be checked later.
 
 Two different compounds can share every bit. One compound drawn as a salt, a tautomer or a stereoisomer can produce different bits. Standardise structures before you generate fingerprints, because mossflux doesn't strip salts or handle tautomers.
 
@@ -114,7 +108,7 @@ For ChEMBL's own Morgan FPS files, take the settings from the ChEMBL release not
 
 ## How do you tell whether a search tool is exact, and its speed claim fair?
 
-A search tool is exact when it returns the same rows as a brute-force scan, and its speed claim is fair when every number carries its conditions. Five checks cover both, and they apply to RDKit, chemfp, mossflux or any other tool.
+A search tool is exact when it returns the same rows as a brute-force scan, and its speed claim is fair when every number carries its conditions. These checks apply to RDKit, chemfp, mossflux or any other tool.
 
 1. Check how the pruning bound is rounded.  Two popcounts prove that a molecule can't reach the threshold, so a prune on a proven bound can't change a result. The bound must also be rounded so it never drops a true hit, and [mossflux's correctness notes](https://mossflux.com/docs/correctness) say it uses a rational bound rounded down.
 
@@ -125,29 +119,25 @@ A search tool is exact when it returns the same rows as a brute-force scan, and 
 4. Run the same queries through the index and through a brute-force scan, then diff the output. mossflux's inverted bitmap index gives the same rows as the linear scan, byte for byte.
 5. Ask every speed number for its dataset, fingerprint, width, threshold, threads, hardware and trials. Dalke's 2019 paper, [The chemfp project](https://jcheminf.biomedcentral.com/articles/10.1186/s13321-019-0398-8), is the place to read how chemfp performance is described.
 
-mossflux states its own benchmark with those conditions. mossflux ran 2.64x to 2.77x faster than FPSim2 at 256 bits, on an AMD EPYC 9645 VM with 256-bit Morgan r=2 fingerprints and ChEMBL 37 (2.9M molecules). It used 1 mossflux thread against 1 FPSim2 worker, timed search only, median of 11. The [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) has the full tables.
-
-Read the conditions first. The ratio means little without them.
+mossflux ran 2.64x to 2.77x faster than FPSim2 at 256 bits, on an AMD EPYC 9645 VM with 256-bit Morgan r=2 fingerprints and ChEMBL 37 (2.9M molecules). It used 1 mossflux thread against 1 FPSim2 worker, timed search only, median of 11. The [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) has the full tables.
 
 ## How do you run an exact search on ChEMBL 37 with mossflux?
 
-An exact search on ChEMBL 37 with mossflux takes four steps: install the CLI, search an FPS file, start the server, and query it over REST.
-
-1. **Install the CLI.** `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine. Build on the machine that will run it.
+1. Install the CLI. `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine. Build on the machine that will run it.
 
    ```sh
    RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
    ```
 
-2. **Run `mossflux search` on a ChEMBL 37 FPS file.** Take the exact flags from the [CLI documentation](https://mossflux.com/docs/cli), which says the binary "searches files from the shell and runs the server." `--limit` caps only the printed hits. The hit count stays exact.
+2. Run `mossflux search` on a ChEMBL 37 FPS file. Take the exact flags from the [CLI documentation](https://mossflux.com/docs/cli), which says the binary "searches files from the shell and runs the server." `--limit` caps only the printed hits. The hit count stays exact.
 
-3. **Start the server.**
+3. Start the server.
 
    ```sh
    mossflux serve --db chembl=chembl_37_chemreps.txt.gz
    ```
 
-4. **Send the aspirin query.** The fields are `smiles`, `threshold`, `k`, `limit` and `db`, listed on the [API page](https://mossflux.com/docs/api). Use `threshold` for a threshold search or `k` for kNN.
+4. Send the aspirin query. The fields are `smiles`, `threshold`, `k`, `limit` and `db`, listed on the [API page](https://mossflux.com/docs/api). Use `threshold` for a threshold search or `k` for kNN.
 
    ```sh
    curl -X POST http://localhost:8080/v1/similarity \
@@ -155,7 +145,7 @@ An exact search on ChEMBL 37 with mossflux takes four steps: install the CLI, se
      -d '{"smiles":"CC(=O)Oc1ccccc1C(=O)O","threshold":0.7,"limit":10,"db":"chembl"}'
    ```
 
-A successful call returns a JSON list of hits. The server computes its own fingerprints, so the query is just a SMILES.
+A successful call returns a JSON list of hits. The server computes its own fingerprints, so the query is a SMILES.
 
 The same server runs substructure search. `POST /v1/substructure` takes `smarts`, `limit`, `offset`, `timeout_ms` and `db`, for example `S(=O)(=O)N` for sulfonamides.
 
@@ -163,7 +153,7 @@ The [mossflux correctness docs](https://mossflux.com/docs/correctness) report th
 
 MCP exposes `similarity_search` and `substructure_search`, and gRPC is the `mossflux.v1.Search` service.
 
-The [deployment guide](https://mossflux.com/docs/deploy) covers Docker and Kubernetes and gives the sizing. The index lives in memory. ChEMBL 37 holds 2,896,304 molecules; it builds in 33 to 41 s, takes 5.1 GB, and needs about 2.5 KB of RAM per molecule. There are no Python bindings and no prebuilt binaries.
+The [deployment guide](https://mossflux.com/docs/deploy) covers Docker and Kubernetes and gives the sizing. The index lives in memory. ChEMBL 37 holds 2,896,304 molecules. It builds in 33 to 41 s, takes 5.1 GB, and needs about 2.5 KB of RAM per molecule. There are no Python bindings and no prebuilt binaries.
 
 To try it without installing anything, [try the demo](https://mossflux.com/#demo) on ChEMBL 37.
 
@@ -183,9 +173,9 @@ mossflux doesn't replace RDKit. An agent can call it over MCP, because [mossflux
 
 ## How do you check RDKit vs chemfp similarity search results against a scan?
 
-Take the tool you picked and run the same queries through it and through a brute-force scan of your own library, then diff the two outputs. Any difference is a missed or extra hit, and for rdkit vs chemfp similarity search that diff settles the question.
+Take the tool you picked and run the same queries through it and through a brute-force scan of your own library, then diff the two outputs. Any difference is a missed or extra hit.
 
-Before you scale up, put the five exactness checks to the tool's documentation: bound rounding, tie order, timeout behaviour, index against scan, and the conditions behind every speed number. Keep the diff script. It is cheap insurance. Rerun it after every upgrade, index rebuild or change of fingerprint settings, because any of them can change the rows.
+Before you scale up, put the five exactness checks to the tool's documentation: bound rounding, tie order, timeout behaviour, index against scan, and the conditions behind every speed number. Keep the diff script, and rerun it after every upgrade, index rebuild or change of fingerprint settings, because any of them can change the rows.
 
 [Run mossflux on your library](https://mossflux.com/#get) and diff its hits against your scan.
 

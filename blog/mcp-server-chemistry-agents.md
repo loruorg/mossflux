@@ -23,14 +23,14 @@ tags:
 title: How to connect an MCP server for chemistry agents
 ---
 
-**An MCP server for chemistry agents turns chemistry operations into named tools that an agent discovers and calls over stdio or Streamable HTTP. For library-scale work, [mossflux's five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) run exact Tanimoto similarity and SMARTS substructure search over your own SMILES file, with stated limits, and exact means the same rows as [a brute-force scan](https://mossflux.com/docs/).**
+An MCP server for chemistry agents turns chemistry operations into named tools that an agent discovers and calls over stdio or Streamable HTTP. For library-scale work, [mossflux's five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) run exact Tanimoto similarity and SMARTS substructure search over your own SMILES file, with stated limits, and exact means the same rows as [a brute-force scan](https://mossflux.com/docs/).
 
-You want a language model to find every molecule in ChEMBL or your own SMILES file that matches a query, and a recalled guess won't do. That job is library search, which differs from looking up public data. Many existing servers wrap a [public database such as PubChem](https://github.com/cyanheads/pubchem-mcp-server). Others wrap [toolkits of property and simulation calculators](https://github.com/ypotheto/compchem-mcp).
+An agent that must find every molecule in ChEMBL or your own SMILES file that matches a query needs library search, which differs from looking up public data. Many existing servers wrap a [public database such as PubChem](https://github.com/cyanheads/pubchem-mcp-server). Others wrap [toolkits of property and simulation calculators](https://github.com/ypotheto/compchem-mcp).
 
-Choosing an MCP server for chemistry agents means matching it to where the data lives, picking a transport, and knowing what each returned row guarantees.
+Choose a server by where the data lives, which transport you need and what each returned row guarantees.
 
-> **Key Takeaways**
-> - A request limit refuses the request; it never changes an answer.
+> **Key takeaways**
+> - A request limit refuses the request and never changes an answer.
 > - A timed-out substructure search returns an error, never a partial list. The default deadline is 10 s, the maximum 60 s.
 > - The index lives in memory: ChEMBL 37 (2,896,304 molecules) takes 5.1 GB, about 2.5 KB per molecule.
 
@@ -42,7 +42,7 @@ An MCP server for chemistry agents is a program that exposes chemistry operation
 
 A client lists the tools, calls one by name, reads a structured result, and handles a tool error if the call fails. [The MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) says: "To discover available tools, clients send a `tools/list` request."
 
-Each entry in the reply carries a tool name and an input schema, so an MCP server for chemistry agents doesn't need a human to write field names into a prompt.
+Each entry in the reply carries a tool name and an input schema, so nobody has to write field names into a prompt.
 
 mossflux runs one engine behind REST, gRPC and MCP, so the five tools mirror the REST endpoints. The [API reference](https://mossflux.com/docs/api) lists each field and limit.
 
@@ -75,7 +75,7 @@ Here is a `tools/call` request for a similarity search on aspirin, `CC(=O)Oc1ccc
 
 A request the server refuses, or a substructure search that passes `timeout_ms`, comes back as a tool error instead of a shortened list.
 
-A model's recalled structures can't be searched or verified against a library. That's why an MCP server for chemistry agents matters: a tool call returns rows you can check against the database.
+A model's recalled structures can't be verified against a library. A tool call returns rows you can check against the database.
 
 ## Lookup, property suite or your own library: which server fits?
 
@@ -83,26 +83,26 @@ The right server depends on the job: a lookup wrapper for public compounds, a pr
 
 | Criterion | Public-database wrapper | Property or simulation suite | Library search (mossflux) |
 | --- | --- | --- | --- |
-| Who holds the data | Database operator | Nobody; it computes from your input | You, as a SMILES file |
+| Who holds the data | Database operator | Nobody (it computes from your input) | You, as a SMILES file |
 | What a query is | Name, identifier or structure | A structure plus a calculation | SMILES, SMARTS, threshold or k |
 | What the agent gets back | Records and cross-references | Calculated values | Matching rows with scores |
 | Where it runs | Your machine or a public host | Local libraries | Your own host, self-hosted |
 
 The [`cyanheads` PubChem server](https://github.com/cyanheads/pubchem-mcp-server) describes itself as searching "the PubChem chemical database for compounds, properties, safety data, bioactivity, cross-references, and entity summaries via MCP." The data stays at PubChem, and the agent gets records back.
 
-The Ypotheto server sits at the other end. Its [README](https://github.com/ypotheto/compchem-mcp) says it gives AI assistants "access to computational chemistry, cheminformatics, molecular modeling" and more, so the work is calculation on a structure you supply.
+The Ypotheto server calculates instead. Its [README](https://github.com/ypotheto/compchem-mcp) says it gives AI assistants "access to computational chemistry, cheminformatics, molecular modeling" and more, so it works on a structure you supply.
 
-Similarity shows the split most clearly. A similarity query over a SMILES file you host runs on your compounds and nothing else.
+A similarity query over a SMILES file you host runs on your compounds and nothing else.
 
 [mossflux's repository](https://github.com/loruorg/mossflux) states that mossflux is free and open source under MIT OR Apache-2.0, and self-hosted.
 
 Your own library needs your own server, set up as the [deploy docs](https://mossflux.com/docs/deploy) describe.
 
-No single MCP server for chemistry agents fits every job: a wrapper's the wrong tool for private compounds, and a library server's the wrong tool for a safety data sheet. mossflux doesn't compute simulations.
+A wrapper is the wrong tool for private compounds, and a library server is the wrong tool for a safety data sheet. mossflux doesn't compute simulations.
 
 ## How do you connect an agent to an MCP server for chemistry?
 
-You connect an agent to mossflux by installing the CLI, then choosing stdio for a local file or Streamable HTTP for a running server. The [MCP transports specification](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports) defines these two transports, and Streamable HTTP replaced the earlier HTTP+SSE transport.
+Install the CLI, then choose stdio for a local file or Streamable HTTP for a running server. The [MCP transports specification](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports) defines these two transports, and Streamable HTTP replaced the earlier HTTP+SSE transport.
 
 1. Install from source. You need Rust 1.95 or later. The [CLI reference](https://mossflux.com/docs/cli) lists every subcommand.
 
@@ -133,14 +133,14 @@ If a step fails, check these in order:
 
 ## How do similarity and substructure search behave over MCP?
 
-Similarity search compares fingerprints with Tanimoto, and substructure search matches a SMARTS pattern against each molecule's atoms and bonds; in both cases the agent sends a plain string and the server does the rest.
+Similarity search compares fingerprints with Tanimoto, and substructure search matches a SMARTS pattern against each molecule's atoms and bonds. In both cases the agent sends a plain string.
 
 Tanimoto on binary fingerprints is the count of bits set in both molecules divided by the count set in either. The agent picks one of two modes:
 
 - Threshold search returns every molecule with Tanimoto >= t.
 - kNN search returns the k nearest.
 
-The server computes its own 2048-bit ECFP4-style fingerprints, so a similarity query is just a SMILES. The [design notes](https://mossflux.com/docs/design), which cover the engines in more detail, state that the bits mossflux sets are its own and don't match RDKit's.
+The server computes its own 2048-bit ECFP4-style fingerprints, so a similarity query is a SMILES. The [design notes](https://mossflux.com/docs/design), which cover the engines in more detail, state that the bits mossflux sets are its own and don't match RDKit's.
 
 BitBound pruning rests on popcount. If two molecules have A and B bits set, Tanimoto can't exceed min(A,B)/max(A,B). Molecules whose popcount is too far from the query's can't reach t, so the server skips them.
 
@@ -168,7 +168,7 @@ A prune rejects a molecule only on a proven bound.
 
 kNN ranks by exact fraction.
 
-A limit refuses; it never changes an answer. Each request is capped at 10,000 hits and 4 concurrent searches by default, and searches beyond four wait. The [API docs](https://mossflux.com/docs/api) list these limits with the endpoint fields.
+A limit refuses a request and never changes an answer. Each request is capped at 10,000 hits and 4 concurrent searches by default, and searches beyond four wait. The [API docs](https://mossflux.com/docs/api) list these limits with the endpoint fields.
 
 A substructure search under a deadline returns an error, never a partial list.
 
@@ -182,7 +182,7 @@ One engine sits behind REST, gRPC and MCP, so an agent and a service integration
 
 ## What are the limits, and what is not claimed?
 
-mossflux's limits sit in what it reads from your SMILES and in its in-memory index, and its docs list what it does not claim about search method and speed.
+Plan around these limits:
 
 1. Stereochemistry is ignored.
 2. Salts and tautomers are not handled.
@@ -194,7 +194,7 @@ mossflux's limits sit in what it reads from your SMILES and in its in-memory ind
 
 The one speed figure here is 2.64x to 2.77x faster than FPSim2, from the [benchmark tables](https://mossflux.com/docs/benchmarks), which list each run's conditions. The machine was an AMD EPYC 9645 VM, with 256-bit Morgan r=2 fingerprints on ChEMBL 37 (2.9M molecules), 1 mossflux thread against 1 FPSim2 worker, search only, median of 11.
 
-Those timings predate the 2026-10-03 hardening pass and were not re-measured; the exactness gates pass on the new code.
+Those timings predate the 2026-10-03 hardening pass and were not re-measured. The exactness gates pass on the new code.
 
 The docs also state what mossflux does not claim:
 

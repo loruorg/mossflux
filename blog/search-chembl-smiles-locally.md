@@ -21,21 +21,21 @@ tags:
 title: How to search ChEMBL by SMILES locally for free
 ---
 
-**To search ChEMBL by SMILES locally, download the chemreps file from the ChEMBL download page at EMBL-EBI, install [mossflux](https://mossflux.com/docs/) with `cargo`, load the file, and run a Tanimoto or substructure query. Every result equals a brute-force scan, with no false negatives and no false positives. Sizing figures on the [mossflux deploy page](https://mossflux.com/docs/deploy) and the public demo use ChEMBL 37 (2,896,304 molecules).**
+To search ChEMBL by SMILES locally, download the chemreps file from the ChEMBL download page at EMBL-EBI, install [mossflux](https://mossflux.com/docs/) with `cargo`, load the file, and run a Tanimoto or substructure query. Every result equals a brute-force scan, with no false negatives and no false positives. Sizing figures on the [mossflux deploy page](https://mossflux.com/docs/deploy) and the public demo use ChEMBL 37 (2,896,304 molecules).
 
 You want every sulfonamide in ChEMBL, or every close analogue of aspirin, and the hosted service wants the SMILES inside a URL. [ChEMBL documents](https://chembl.github.io/get-and-smiles-interference/) that some SMILES can't be sent that way on its old web services.
 
-A local copy takes the SMILES in a command or a JSON body instead. You'll be able to run both query types from a shell or over HTTP, and plan around fixed limits for memory and requests.
+A local copy takes the SMILES in a command or a JSON body instead, from a shell or over HTTP.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Budget RAM for the whole index and a rebuild at every restart, because nothing is saved to disk.
 > - Send SMILES and SMARTS in a JSON POST body, which avoids ChEMBL's documented GET problem.
-> - Set a deadline on substructure queries you don't control; a timeout returns an error, never a partial list.
+> - Set a deadline on substructure queries you don't control. A timeout returns an error, never a partial list.
 > - Compare similarity scores only with other mossflux scores, since its ECFP4-style bits differ from RDKit's.
 
 ## How do you search ChEMBL by SMILES locally?
 
-You can search ChEMBL by SMILES locally in five steps: download the chemreps file, install the mossflux CLI, run a substructure search, serve the file for similarity, and reach the same engine over MCP.
+Download the chemreps file, install the mossflux CLI, run a substructure search, serve the file for similarity, and reach the same engine over MCP.
 
 ![Illustration for How do you search ChEMBL by SMILES locally?](/blog/search-chembl-smiles-locally/image-1-b8ac16486811.webp)
 
@@ -46,7 +46,7 @@ You can search ChEMBL by SMILES locally in five steps: download the chemreps fil
    RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
    ```
 
- A `target-cpu=native` binary runs only on CPUs like the build machine. There aren't any prebuilt binaries or a Python package; after the build, run `mossflux --help` to check that the subcommands are listed.
+ A `target-cpu=native` binary runs only on CPUs like the build machine. There aren't any prebuilt binaries or a Python package. After the build, run `mossflux --help` to check that the subcommands are listed.
 3. Run a substructure search with `mossflux substruct`, `S(=O)(=O)N` as the query and the chemreps file as input. Take the exact flags from the [mossflux CLI reference](https://mossflux.com/docs/cli). The output gives an exact count, then the printed hits.
 4. Serve the file for similarity.
 
@@ -76,7 +76,7 @@ To see these queries run before you install anything, [try the demo](https://mos
 
 The query you need depends on the question: exact match for identical structure or bits, similarity search for close analogues, and substructure search for every molecule that contains a pattern. [RCSB's top-bar search](https://www.rcsb.org/news/5764422099cccf72e74ca2f0) offers the same three choices for a typed SMILES: substructure, exact structure or similar structure.
 
-Exact match finds molecules with identical structure or identical fingerprint bits. In a fingerprint engine the two differ, and the [mossflux docs](https://mossflux.com/docs/) put it plainly: `score == 1.0` means equal bits, not the same compound.
+Exact match finds molecules with identical structure or identical fingerprint bits. In a fingerprint engine the two differ. The [mossflux docs](https://mossflux.com/docs/) say `score == 1.0` means equal bits, not the same compound.
 
 Similarity search ranks molecules by Tanimoto score. Tanimoto is the number of bits set in both fingerprints divided by the number set in either.
 
@@ -89,12 +89,7 @@ The two similarity modes return different result sets:
 
 Substructure search reads the SMILES as a SMARTS pattern. Every SMILES is a valid SMARTS, so `S(=O)(=O)N` works as a pattern: `S` is aliphatic sulfur, `=O` a double-bonded oxygen, and `N` aliphatic nitrogen. It matches any molecule containing a sulfonamide group.
 
-mossflux also takes these SMARTS features:
-
-- recursive `$(...)`
-- `v<n>`, `X<n>`, `D` and `H`
-
-Atom maps and chirality parse and are ignored. Its [design notes](https://mossflux.com/docs/design) cover the parser and matcher.
+mossflux also takes recursive `$(...)`, `v<n>`, `X<n>`, `D` and `H`. Atom maps and chirality parse and are ignored. Its [design notes](https://mossflux.com/docs/design) cover the parser and matcher.
 
 ## What are the limits of searching ChEMBL by SMILES locally?
 
@@ -108,11 +103,7 @@ The input is a SMILES file:
 - Compression: plain or gzip.
 - Columns: detected automatically or set by flags.
 
-Salts, tautomers and stereochemistry must be canonicalised before ingestion, because mossflux:
-
-- parses chirality and ignores it
-- doesn't strip salts
-- doesn't handle tautomers
+Salts, tautomers and stereochemistry must be canonicalised before ingestion, because mossflux ignores chirality and doesn't strip salts or handle tautomers.
 
 The [API reference](https://mossflux.com/docs/api) sets the input limits, and the deploy page sets the request limits:
 

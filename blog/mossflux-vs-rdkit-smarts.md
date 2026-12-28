@@ -25,15 +25,15 @@ tags:
 title: "Mossflux vs RDKit SMARTS: Which tool when?"
 ---
 
-**mossflux vs RDKit SMARTS comes down to scope. Pick RDKit when the molecule is the unit of work, and mossflux when the library is.**
+Pick RDKit when you match SMARTS against one molecule at a time, and mossflux when you search a whole library.
 
 The choice comes up when a SMILES library of millions of rows, such as [ChEMBL 37 (2.9 million molecules)](https://mossflux.com/), has to return every true hit for a SMARTS query. A missed hit means a wrong answer downstream, in a screening cascade, a filter or an agent's tool call.
 
-After reading, you will be able to match your job to the right tool, compare how each one reads SMARTS, and plan around what each one leaves out.
+The sections below compare how each tool reads SMARTS and what each one leaves out.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - 114 of 114 queries agree with RDKit in [the mossflux differential](https://mossflux.com/docs/correctness), and `brute.rs` is a brute-force oracle.
-> - Chirality and atom maps are parsed and ignored; [recursive `$(...)` goes to depth 10](https://mossflux.com/docs/design).
+> - Chirality and atom maps are parsed and ignored. [Recursive `$(...)` goes to depth 10](https://mossflux.com/docs/design).
 > - A [timed-out search returns an error](https://mossflux.com/docs/api), never a partial list (server default 10 s, maximum 60 s).
 > - mossflux's 2048-bit ECFP4-style fingerprints are its own, so its similarity scores and RDKit's aren't interchangeable.
 
@@ -49,7 +49,7 @@ For collections, `rdSubstructLibrary.SubstructLibrary` holds the molecules.
 
 mossflux is written from scratch.
 
-Two different jobs share the name "substructure search". One SMARTS against millions of molecules is the job mossflux is built for. Many SMARTS patterns against one molecule is the job raised in [RDKit discussion 7277](https://github.com/rdkit/rdkit/discussions/7277), and RDKit's per-molecule matching serves it.
+mossflux is built to run one SMARTS against millions of molecules. Running many SMARTS patterns against one molecule is a different job, raised in [RDKit discussion 7277](https://github.com/rdkit/rdkit/discussions/7277), and RDKit's per-molecule matching serves it.
 
 The thread's author wanted "to build a fixed library of SMARTS patterns" to match against molecules, and took the substructure library to be "exactly the inverse case with one pattern and many molecules in a library."
 
@@ -62,7 +62,7 @@ mossflux and RDKit both read Daylight SMARTS, and they differ in chirality handl
 | Criterion | RDKit | mossflux |
 | --- | --- | --- |
 | Chirality in matching | `useChirality`, default `False` | Parsed, ignored |
-| Match count | `maxMatches` cap per molecule | Exact; `--limit` caps printed hits |
+| Match count | `maxMatches` cap per molecule | Exact (`--limit` caps printed hits) |
 | One call covers | One molecule | One SMILES file |
 
 [The Daylight SMARTS theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html) defines the primitives both tools read: `D<n>` is explicit connections, `X<n>` total connectivity, `H<n>` total hydrogen count, `v<n>` valence and `R<n>` ring membership. It also defines recursive SMARTS, written `$(...)`.
@@ -90,7 +90,7 @@ RDKit suits per-molecule work that needs `useChirality`, a raised or lowered `ma
 
 ## How does library-scale substructure search stay exact?
 
-Library-scale substructure search stays exact because each step before the last one rejects a molecule only on a proven condition, and the last step settles every molecule that remains. The [mossflux design page](https://mossflux.com/docs/design) lists the pipeline in five steps: parse, perceive (rings and aromaticity, using the project's own Huckel model), path screen, census and VF2 verify.
+Each step before the last one rejects a molecule only on a proven condition, and the last step settles every molecule that remains. The [mossflux design page](https://mossflux.com/docs/design) lists the pipeline in five steps: parse, perceive (rings and aromaticity, using the project's own Huckel model), path screen, census and VF2 verify.
 
 The path screen is a superset filter. The query `c1ccncc1` needs an aromatic carbon bonded to an aromatic nitrogen, so a molecule with no nitrogen cannot contain that path and is safe to reject.
 
@@ -106,11 +106,11 @@ RDKit documents `SubstructLibrary` for the case of one pattern against many mole
 
 ## How exact and how fast is mossflux SMARTS search?
 
-mossflux makes exactness the contract: a SMARTS search returns the same rows as a brute-force scan, or it returns an error.
+A mossflux SMARTS search returns the same rows as a brute-force scan, or it returns an error.
 
 The [correctness page](https://mossflux.com/docs/correctness) names two checks. `brute.rs` is a brute-force oracle that the matcher is tested against. In the RDKit differential, 114 of 114 queries agree.
 
-mossflux handles this with a deadline: the server default is 10 s and the maximum is 60 s, and past it the answer is an error, never a partial list.
+Every SMARTS search has a deadline: the server default is 10 s and the maximum is 60 s, and past it the answer is an error, never a partial list.
 
 [RDKit's closest control](https://www.rdkit.org/docs/source/rdkit.Chem.rdchem.html) is `maxMatches`, which caps the number of matches returned per molecule.
 
@@ -146,7 +146,7 @@ matches = mol.GetSubstructMatches(
 )
 ```
 
-2. Search a SMILES file from the shell. `mossflux substruct` runs the SMARTS over a SMILES file; take the argument order from [the CLI documentation](https://mossflux.com/docs/cli) rather than from memory. Its counts are exact, and `--limit` caps only the printed hits.
+2. Search a SMILES file from the shell. `mossflux substruct` runs the SMARTS over a SMILES file. Take the argument order from [the CLI documentation](https://mossflux.com/docs/cli). Its counts are exact, and `--limit` caps only the printed hits.
 
 3. Post the query to the server. The `db` field picks the database when the server holds several.
 
@@ -196,9 +196,9 @@ For similarity search, the [benchmarks page](https://mossflux.com/docs/benchmark
 
 The two tools also work together. RDKit can prepare and canonicalise structures, and mossflux can then search the prepared SMILES file.
 
-- **Best for RDKit:** Python workflows, SDF input, stereochemistry-aware matching, reactions, and many patterns against one molecule.
+Use RDKit for Python workflows, SDF input, stereochemistry-aware matching, reactions, and many patterns against one molecule.
 
-- **Best for mossflux:** exact search of a large SMILES library behind REST, gRPC or MCP.
+Use mossflux for exact search of a large SMILES library behind REST, gRPC or MCP.
 
 ## Frequently asked questions
 
@@ -220,13 +220,13 @@ No. Use [REST, gRPC, MCP or the CLI](https://mossflux.com/docs/api): `mossflux s
 
 ## Which should you set up first?
 
-Set up one SMARTS run through both tools on your own SMILES file first, because the counts settle the mossflux vs RDKit SMARTS choice for your data.
+Run one SMARTS through both tools on your own SMILES file first.
 
-- Today: write down your case, one pattern against a library or many patterns against one molecule. Check each primitive in your SMARTS against the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html).
-- This week: run the same SMARTS (for example `S(=O)(=O)N`) through RDKit `GetSubstructMatches` and through `mossflux substruct` on a SMILES file, then compare the counts. mossflux is [release 0.1.0](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md), and per [its API and install docs](https://mossflux.com/) it installs with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
-- This month: if the library case holds, put `mossflux serve` behind your service and send explicit `timeout_ms` and `limit` values with every substructure request.
+1. Write down your case, one pattern against a library or many patterns against one molecule. Check each primitive in your SMARTS against the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html).
+2. Run the same SMARTS (for example `S(=O)(=O)N`) through RDKit `GetSubstructMatches` and through `mossflux substruct` on a SMILES file, then compare the counts. mossflux is [release 0.1.0](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md), and per [its API and install docs](https://mossflux.com/) it installs with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
+3. If the library case holds, put `mossflux serve` behind your service and send explicit `timeout_ms` and `limit` values with every substructure request.
 
-The test costs one SMILES file and one install, and RDKit stays your reference throughout. [Run it on your library](https://mossflux.com/).
+RDKit stays your reference throughout. [Run it on your library](https://mossflux.com/).
 
 ## Sources
 

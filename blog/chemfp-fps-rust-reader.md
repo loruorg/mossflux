@@ -23,22 +23,20 @@ tags:
 title: "Chemfp FPS rust reader: Stop on bad lines"
 ---
 
-**A chemfp FPS Rust reader streams the file through a buffered line parser, skips the header lines, decodes each hex fingerprint to bytes and stops on a malformed line with its line number. mossflux loads FPS files this way, and the [mossflux docs](https://mossflux.com/docs/) state that `mossflux search` over them returns exactly what a brute-force scan returns.**
+A chemfp FPS Rust reader streams the file through a buffered line parser, skips the header lines, decodes each hex fingerprint to bytes and stops on a malformed line with its line number. mossflux loads FPS files this way, and the [mossflux docs](https://mossflux.com/docs/) state that `mossflux search` over them returns exactly what a brute-force scan returns.
 
-You have a chemfp FPS file from an upstream pipeline, and you need a chemfp FPS Rust reader that fails loudly instead of skipping bad lines.
+A reader for a chemfp FPS file from an upstream pipeline must fail on a bad line. If it drops the line, it searches fewer molecules than you think, and every score it returns still looks normal.
 
-A reader that drops a line quietly searches fewer molecules than you think, and every score it returns still looks normal.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - kNN ties go to lower popcount, then the earlier row, as the [mossflux design notes](https://mossflux.com/docs/design) set out.
 
 ## What does a chemfp FPS Rust reader have to parse?
 
-A chemfp FPS file is plain text: header lines that describe the fingerprints, then one record per line, a hex-encoded fingerprint followed by a tab and an identifier. One line is one molecule, and that's the unit a chemfp FPS Rust reader works through.
+A chemfp FPS file is plain text: header lines that describe the fingerprints, then one record per line, a hex-encoded fingerprint followed by a tab and an identifier. One line is one molecule.
 
 Andrew Dalke describes chemfp and its tools in ["The chemfp project"](https://doi.org/10.1186/s13321-019-0398-8) (J. Cheminformatics 11, 76, 2019, doi 10.1186/s13321-019-0398-8), the paper to cite for the format and the toolkit.
 
-This sample uses made-up 16-bit fingerprints so it's easy to see each field. Real files carry the widths and fingerprint types of the toolkit that wrote them.
+This sample uses made-up 16-bit fingerprints to keep each field short. Real files carry the widths and fingerprint types of the toolkit that wrote them.
 
 ```text
 #FPS1
@@ -54,7 +52,7 @@ a1f0	mol-0001
 - `#num_bits=16` gives the fingerprint size. A parser checks each hex string against it: 16 bits is 4 hex digits, or 2 bytes.
 - `#type=` and `#software=` record which fingerprint and which program produced the bits.
 - `a1f0` is a fingerprint in hex. Each pair of hex digits is one byte, so `a1f0` decodes to the bytes `a1` and `f0`.
-- A tab separates the fingerprint from the identifier (`mol-0001`). The identifiers in this sample are invented, so don't look them up.
+- A tab separates the fingerprint from the identifier (`mol-0001`). The identifiers in this sample are invented.
 
 chemfp's public entry point is `chemfp.open()`. The [`chemfp.fps_io` page](https://chemfp.readthedocs.io/en/latest/chemfp_fps_io.html) says that "The chemfp.open() function returns a FPSReader which reads from an FPS file."
 
@@ -64,7 +62,7 @@ That page also labels the module as internal: "This is an internal chemfp module
 
 ## How do you write a chemfp FPS Rust reader?
 
-A chemfp FPS Rust reader is a buffered line loop that separates header lines from records, decodes each hex field to bytes and returns an error carrying the line number the first time a line is malformed. This std-only sketch is illustrative; it isn't the mossflux source.
+A chemfp FPS Rust reader is a buffered line loop that separates header lines from records, decodes each hex field to bytes and returns an error carrying the line number the first time a line is malformed. This std-only sketch is an illustration and isn't the mossflux source.
 
 ```rust
 use std::io::{BufRead, BufReader, Read};
@@ -117,9 +115,9 @@ pub fn read_fps<R: Read>(input: R) -> Result<Vec<Record>, String> {
 4. Decode the hex pairwise. Odd length and non-hex characters both fail with the line number. Words of `u64` work the same way if your search loop wants them.
 5. Compare the decoded length with the header's size. A mismatch is an error.
 
-On success the chemfp FPS Rust reader returns one `Record` per molecule. On failure you get a message such as `line 4: odd-length hex`.
+On success the reader returns one `Record` per molecule. On failure you get a message such as `line 4: odd-length hex`.
 
-A chemfp FPS Rust reader should never skip a bad line and carry on. A skipped record is a false negative that no later search can recover, and every score afterwards describes a smaller library than you think.
+The reader should never skip a bad line and carry on, because a skipped record is a false negative that no later search can recover.
 
 For gzip, put a decompressing reader in front of the same loop. `read_fps` takes any `Read`, so nothing else changes. The [mossflux CLI](https://mossflux.com/docs/cli) loads plain and gzip FPS files this way.
 
@@ -147,7 +145,7 @@ To check a new build, run your own query over a small FPS file you can scan by h
 
 ## How is a loaded FPS file searched: threshold or kNN?
 
-A loaded FPS file is searched in one of two modes: threshold search returns every molecule with Tanimoto >= t, and kNN returns the k nearest molecules to the query.
+Threshold search returns every molecule with Tanimoto >= t, and kNN returns the k nearest molecules to the query.
 
 Tanimoto is shared set bits divided by the bits set in either fingerprint. kNN ranks by the exact fraction, so two scores that differ in the last digit never swap places because of rounding.
 
@@ -155,11 +153,11 @@ Ties follow a fixed rule: the row with the lower popcount (the count of set bits
 
 The [mossflux Correctness page](https://mossflux.com/docs/correctness) describes what "exact" means and the tests that prove it: threshold and kNN results must equal a brute-force scan, with no false negatives and no false positives.
 
-Speed comes from pruning, and every prune has to be provable. The arena is sorted by popcount. For a query with popcount a, a molecule with popcount b can reach Tanimoto t only if min(a, b) / max(a, b) >= t, so rows outside that popcount window are never scored.
+Speed comes from pruning. The arena is sorted by popcount. For a query with popcount a, a molecule with popcount b can reach Tanimoto t only if min(a, b) / max(a, b) >= t, so rows outside that popcount window are never scored.
 
 mossflux computes the window edge as a rational number rounded down, so floating-point rounding can never push a true hit outside it. A prune rejects a row only on a proven bound.
 
-An inverted bitmap index is the second route to the same answer. It returns the same rows as the linear scan, so the choice between them changes the time taken and never the hits.
+mossflux also has an inverted bitmap index. It returns the same rows as the linear scan, so the choice between them changes only the time taken.
 
 ## Where do FPS files come from, and what does a score of 1.0 mean?
 
@@ -167,21 +165,17 @@ An FPS file comes from whatever toolkit computed the fingerprints, and a score o
 
 chemfp is one source: its documentation says the [`open_fingerprint_writer()` function](https://chemfp.readthedocs.io/en/latest/chemfp_fps_io.html) "returns an FPSWriter to write to an FPS file". Other toolkits can export to the same layout, so the bits depend on the program and settings that wrote the file.
 
-A fingerprint works like a checklist of structural features, with one tick box per bit. Tanimoto divides the ticks two checklists share by the ticks either one has, so identical checklists score 1.0.
+A fingerprint is a checklist of structural features, with one tick box per bit. Tanimoto divides the ticks two checklists share by the ticks either one has, so identical checklists score 1.0.
 
-Two different molecules can tick exactly the same boxes. Folding many features into a small number of bits makes this more likely, and a fingerprint records which features exist, not how they connect.
+Two different molecules can tick the same boxes. Folding many features into a small number of bits makes this more likely, and a fingerprint records which features exist, not how they connect.
 
-Treat a 1.0 as "same bits, check the structures" and compare the SMILES before you call it a duplicate. A chemfp FPS Rust reader can't make that call for you.
+Treat a 1.0 as "same bits, check the structures" and compare the SMILES before you call it a duplicate.
 
-The reverse also holds. The sodium salt of aspirin, `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]`, and the free acid, `CC(=O)Oc1ccccc1C(=O)O`, are the same parent compound. Their bits will usually differ, so the pair scores below 1.0.
+One compound can also have two sets of bits. The sodium salt of aspirin, `CC(=O)Oc1ccccc1C(=O)[O-].[Na+]`, and the free acid, `CC(=O)Oc1ccccc1C(=O)O`, are the same parent compound. Their bits will usually differ, so the pair scores below 1.0.
 
-Canonicalise before you write the FPS file:
+Canonicalise before you write the FPS file: strip salts and keep the parent, pick one tautomer form, and decide how to treat stereo.
 
-- Strip salts and keep the parent.
-- Pick one tautomer form.
-- Decide how to treat stereo.
-
-A chemfp FPS Rust reader sees only hex digits and identifiers, so it can't tell which form you meant. mossflux reads the bits as they are and leaves this step to you.
+An FPS reader sees only hex digits and identifiers, so it can't tell which form you meant. mossflux reads the bits as they are and leaves this step to you.
 
 Fingerprints from different toolkits aren't interchangeable. Search a query against a database only when both were made by the same program with the same fingerprint type, radius and width.
 
@@ -209,7 +203,7 @@ Use the in-memory index for a library that stays loaded while queries arrive, ei
 
 ## What are the limits, and how fast is FPS search?
 
-mossflux has a few limits to know before you rely on it, and one measured speed comparison, against FPSim2 at 256 bits.
+mossflux has these limits:
 
 1. The index lives in memory. The [mossflux deploy docs](https://mossflux.com/docs/deploy) say the index is built in memory at start and is not saved to disk, so every start rebuilds it. Plan for about 2.5 KB of RAM per molecule.
 2. Row ids are u32. A database holds at most what a u32 can number.
@@ -249,13 +243,11 @@ mossflux returns exactly what a brute-force scan returns, with no false negative
 
 ## What should you do next with your FPS files?
 
-Check a chemfp FPS Rust reader in stages, starting with the file itself.
+Start with the file itself. Open one FPS file. Compare its `#` header lines with the format, then check a few records for a hex fingerprint, a tab and an identifier. Confirm the hex length matches the declared bit count.
 
-Today, open one FPS file. Compare its `#` header lines with the format, then check a few records for a hex fingerprint, a tab and an identifier. Confirm the hex length matches the declared bit count.
+Then write or adopt a reader that stops on a bad line and reports its line number. Build mossflux from source with `cargo install --git`, run `mossflux search` over a library, and compare the hits with a brute-force scan of the same file. The two lists should be identical, including the order of kNN ties.
 
-This week, write or adopt a reader that stops on a bad line and reports its line number. Build mossflux from source with `cargo install --git`, run `mossflux search` over a library, and compare the hits with a brute-force scan of the same file. The two lists should be identical, including the order of kNN ties.
-
-Later, once you know how many queries you run, choose whether your chemfp FPS Rust reader streams the file or feeds an in-memory index.
+Once you know how many queries you run, choose whether the reader streams the file or feeds an in-memory index.
 
 ## Sources
 

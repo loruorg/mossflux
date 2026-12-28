@@ -25,21 +25,19 @@ tags:
 title: "Rust chemistry search server: Exact answers"
 ---
 
-**A rust chemistry search server answers molecular queries over a network, and [mossflux](https://mossflux.com) is one: a Rust engine and server (`mossflux serve`) for exact Tanimoto similarity search and SMARTS substructure search. Every answer is exactly what a brute-force scan returns, as the [mossflux docs](https://mossflux.com/docs/) state, and one server answers the same searches over REST, MCP and gRPC. It uses no external chemistry library.**
+A Rust chemistry search server answers molecular queries over a network, and [mossflux](https://mossflux.com) is one: a Rust engine and server (`mossflux serve`) for exact Tanimoto similarity search and SMARTS substructure search. Every answer is exactly what a brute-force scan returns, as the [mossflux docs](https://mossflux.com/docs/) state, and one server answers the same searches over REST, MCP and gRPC. It uses no external chemistry library.
 
-You search ChEMBL, an in-house library or a make-on-demand space, and you want molecular search behind an API that returns every true hit. Or you build AI agents that need a chemistry tool over MCP. A Rust chemistry search server that's written for exact answers suits both jobs.
+It suits teams that search ChEMBL, an in-house library or a make-on-demand space through an API and need every true hit, and people who build AI agents that need a chemistry tool over MCP.
 
-After reading, you can install the server, start it on your own SMILES file, send it similarity and substructure queries, estimate the RAM it needs and judge whether its answers meet your standard for correctness.
-
-> **Key Takeaways**
-> - A limit refuses; it never changes an answer, and a substructure search past its deadline returns an error, never a partial list.
+> **Key takeaways**
+> - A limit refuses a request and never changes an answer, and a substructure search past its deadline returns an error, never a partial list.
 > - The index lives in memory: about 2.5 KB of RAM per molecule. ChEMBL 37 (2,896,304 molecules) needs a 5.1 GB index.
 > - The server's ECFP4-style fingerprints are mossflux's own and don't match RDKit bit for bit.
 > - Every speed figure carries its machine, dataset, width, threads and trials, and no aggregate win over Arthor is claimed.
 
 ## What is a Rust chemistry search server, and what does exact mean?
 
-In a Rust chemistry search server such as mossflux, exact means the server returns the same rows as a brute-force scan: no false negatives and no false positives. The [correctness page](https://mossflux.com/docs/correctness) covers the tests behind that rule.
+An exact server returns the same rows as a brute-force scan: no false negatives and no false positives. The [correctness page](https://mossflux.com/docs/correctness) covers the tests behind that rule.
 
 ![Illustration for What is a Rust chemistry search server, and what does exact mean?](/blog/rust-chemistry-search-server/image-1-4722c9e2ceab.webp)
 
@@ -53,7 +51,7 @@ Three rules keep the answers exact:
 - A limit refuses a request and never changes an answer.
 - A search that passes its deadline returns an error, never a partial list, as the [API documentation](https://mossflux.com/docs/api) states.
 
-Substructure search runs in stages: parse, perceive, path screen, census, then VF2 verify. The [design page](https://mossflux.com/docs/design) describes the path screen as a superset filter that never drops a match. There's no approximate search, no LSH and no ANN, so this Rust chemistry search server never trades recall for speed.
+Substructure search runs in stages: parse, perceive, path screen, census, then VF2 verify. The [design page](https://mossflux.com/docs/design) describes the path screen as a superset filter that never drops a match. There's no approximate search, no LSH and no ANN.
 
 The parsers, perception and matcher live in the project, with no external chemistry library and no `unsafe` code.
 
@@ -61,7 +59,7 @@ You can check this behaviour on [the public demo](https://mossflux.com/) at http
 
 ## How do you install and run a Rust chemistry search server?
 
-You install a Rust chemistry search server by building mossflux from source with `cargo install --git`, then starting it with `mossflux serve --db NAME=PATH`.
+Build mossflux from source with `cargo install --git`, then start it with `mossflux serve --db NAME=PATH`.
 
 1. Install the CLI from any directory:
 
@@ -95,7 +93,7 @@ Once `/ready` answers 200, the server accepts REST queries on port 8080. To [run
 
 ## How do you call the REST API for similarity and substructure search?
 
-You call the mossflux REST API by sending JSON with `curl` to `POST /v1/similarity` or `POST /v1/substructure` on port 8080. The [API documentation](https://mossflux.com/docs/api) lists the endpoints, their fields and the limits.
+Send JSON with `curl` to `POST /v1/similarity` or `POST /v1/substructure` on port 8080. The [API documentation](https://mossflux.com/docs/api) lists the endpoints, their fields and the limits.
 
 Both requests assume a server started with `mossflux serve --db chembl=chembl.smi`.
 
@@ -129,7 +127,7 @@ Two other endpoints are useful when you're checking results. `POST /v1/molecule`
 
 ## How do REST, gRPC and MCP share one search engine?
 
-REST, gRPC and MCP share one search engine because `mossflux serve` sends all three transports into the same code, so a REST answer, a gRPC answer and an MCP answer are the same rows. The [API documentation](https://mossflux.com/docs/api) describes it this way: "mossflux serve answers the same searches over REST, MCP and gRPC."
+`mossflux serve` sends all three transports into the same code, so a REST answer, a gRPC answer and an MCP answer are the same rows. The [API documentation](https://mossflux.com/docs/api) describes it this way: "mossflux serve answers the same searches over REST, MCP and gRPC."
 
 Each transport takes requests in its own format:
 
@@ -153,9 +151,9 @@ An agent calling `similarity_search` gets the same hits as a `curl` call to `/v1
 
 ## What are the limits of a Rust chemistry search server?
 
-A Rust chemistry search server such as mossflux has four operating limits (memory, startup, request size and concurrency), and each one refuses or delays a request without changing an answer.
+mossflux has limits on memory, startup, request size and concurrency. Each one refuses or delays a request without changing an answer.
 
-Memory comes first, because it's what you'll size a Rust chemistry search server around. The [deploy documentation](https://mossflux.com/docs/deploy) gives the ChEMBL 37 case: 2,896,304 molecules, a build of 33 to 41 s, an index of 5.1 GB and about 2.5 KB of RAM per molecule.
+Size the server by memory. The [deploy documentation](https://mossflux.com/docs/deploy) gives the ChEMBL 37 case: 2,896,304 molecules, a build of 33 to 41 s, an index of 5.1 GB and about 2.5 KB of RAM per molecule.
 
 If a library holds 10 million molecules, 2.5 KB each comes to roughly 25 GB.
 
@@ -175,7 +173,7 @@ curl -s localhost:8080/v1/substructure \
   -d '{"smarts":"S(=O)(=O)N","timeout_ms":2000,"db":"chembl"}'
 ```
 
-Past the deadline the answer is an error, never a partial list. A response that carries hits carries every hit the brute-force scan finds.
+Past the deadline the answer is an error, never a partial list.
 
 ## How fast is this Rust chemistry search server, and under what conditions?
 
@@ -194,16 +192,13 @@ On the same ISA class, Arthor's published rate is 0.9 to 1.2 billion molecules a
 
 The 256-bit figures are benchmark configurations.
 
-The benchmarks page states two things it does not claim:
-
-- No aggregate win over Arthor's 96-thread figure.
-- No billion-scale substructure rate.
+The benchmarks page claims no aggregate win over Arthor's 96-thread figure and no billion-scale substructure rate.
 
 The timings were taken before the 2026-10-03 hardening pass and were not re-measured on the new code. The exactness gates pass on it.
 
 ## What doesn't this Rust chemistry search server do?
 
-The mossflux server leaves out eight things, from RDKit-compatible fingerprints to a hosted service. Release 0.1.0 is the initial release, as the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) records.
+Release 0.1.0 is the initial release, as the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) records.
 
 1. Its fingerprints are not RDKit's. The server computes its own 2048-bit ECFP4-style bits, according to the [API documentation](https://mossflux.com/docs/api), so compare scores from mossflux with scores from mossflux.
 2. Stereochemistry, salts and tautomers are not handled.
@@ -226,7 +221,7 @@ Plan for about 2.5 KB of RAM per molecule, because the server builds the index i
 
 ### Does it use RDKit fingerprints?
 
-mossflux computes its own 2048-bit ECFP4-style fingerprints, which don't match RDKit bit for bit. Don't compare raw bit vectors across the two toolkits. A similarity query is just a SMILES, and the server fingerprints it for you.
+mossflux computes its own 2048-bit ECFP4-style fingerprints, which don't match RDKit bit for bit. Don't compare raw bit vectors across the two toolkits. A similarity query is a SMILES, and the server fingerprints it for you.
 
 ### Can an AI agent call it?
 
@@ -238,13 +233,11 @@ The search returns an error, never a partial list. The server's default deadline
 
 ## Next steps: run mossflux on your own library
 
-Run mossflux on your own library in stages: clean and serve the data first, then size and bound it, then wire it in and check it against a brute-force scan.
+First, clean the data, run `cargo install --git` and `mossflux serve --db NAME=PATH`, and wait for `/ready` to return 200.
 
-First, run `cargo install --git` and `mossflux serve --db NAME=PATH`, and wait for `/ready` to return 200.
+Size the host at about 2.5 KB of RAM per molecule. The [deploy documentation](https://mossflux.com/docs/deploy) covers sizing and configuration.
 
-This week, size the host at about 2.5 KB of RAM per molecule. The [deploy documentation](https://mossflux.com/docs/deploy) covers sizing and configuration.
-
-Later, wire your application to REST, gRPC or MCP using the [API documentation](https://mossflux.com/docs/api). Run a brute-force scan over your own data and compare its rows with mossflux's answers for the same queries; they should match exactly.
+Then connect your application to REST, gRPC or MCP using the [API documentation](https://mossflux.com/docs/api). Run a brute-force scan over your own data and compare its rows with mossflux's answers for the same queries. They should match exactly.
 
 [Run it on your library](https://mossflux.com/#get) and keep it if your brute-force check agrees.
 

@@ -23,13 +23,11 @@ tags:
 title: Call a REST API for compound similarity search
 ---
 
-**A rest api for compound similarity search is one JSON POST to `/v1/similarity` with a `smiles`, a Tanimoto `threshold` or `k`, a `limit` and a `db` name, as the [mossflux API docs](https://mossflux.com/docs/api) define it. [mossflux](https://mossflux.com) returns exactly the rows a brute-force scan returns, with no false negatives and no false positives. The public demo at `https://api.mossflux.com` searches ChEMBL 37.**
+A REST API for compound similarity search is one JSON POST to `/v1/similarity` with a `smiles`, a Tanimoto `threshold` or `k`, a `limit` and a `db` name, as the [mossflux API docs](https://mossflux.com/docs/api) define it. [mossflux](https://mossflux.com) returns exactly the rows a brute-force scan returns, with no false negatives and no false positives. The public demo at `https://api.mossflux.com` searches ChEMBL 37.
 
-Public chemistry wrappers such as [PubChemPy](https://github.com/mcs07/PubChemPy) name similarity as a search type. Putting search behind a tool or an agent also needs a full request, a score definition and the server's limits.
+Public chemistry wrappers such as [PubChemPy](https://github.com/mcs07/PubChemPy) name similarity as a search type. Putting search behind a tool or an agent also needs a full request, a score definition and the server's limits, which follow here.
 
-With those in hand, you can send a working request, read the score as a number you can check, and choose between a public API and your own server.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Poll `/ready` and read the `db` name from `GET /v1/databases` before the first query.
 > - Compare scores only between mossflux runs, because its fingerprint bits are its own.
 > - Size RAM for the whole library, since the index is rebuilt in memory on every start.
@@ -90,14 +88,7 @@ kNN ranks by the exact fraction. Ties go to the lower popcount, then to the earl
 
 The [mossflux API docs](https://mossflux.com/docs/api) state that the server computes its own 2048-bit ECFP4-style fingerprints, which don't match RDKit or other toolkits. It builds them from each SMILES in the database.
 
-`score == 1.0` means equal bits. It doesn't mean the same compound. Several things are out of scope:
-
-- Stereochemistry isn't handled.
-- Salts aren't handled.
-- Tautomers aren't handled.
-- Chirality is parsed and ignored.
-
-Canonicalise your SMILES before loading them.
+`score == 1.0` means equal bits, not the same compound. mossflux doesn't handle stereochemistry, salts or tautomers, and it parses chirality and ignores it. Canonicalise your SMILES before loading them.
 
 Nothing in the search is approximate:
 
@@ -138,7 +129,7 @@ The CLI docs also set the per-request limits:
 
 The deploy docs give the sizing. The index is built in memory at start and isn't saved to disk, so plan for about 2.5 KB of RAM per molecule. ChEMBL 37 (2,896,304 molecules) needs about 5.1 GB of index.
 
-Here's what each side can call:
+REST clients and agents can call:
 
 | Caller | Endpoints or tools |
 |---|---|
@@ -165,7 +156,7 @@ The [mossflux benchmarks](https://mossflux.com/docs/benchmarks) give each figure
 
 ## Start the server on your own library
 
-To run a rest api for compound similarity search on your own library, start the Docker image or install the CLI, point `mossflux serve` at a canonicalised SMILES file, and check `/ready`. Then send the aspirin request (`CC(=O)Oc1ccccc1C(=O)O`) from the first section against your own `db` name.
+Start the Docker image or install the CLI, point `mossflux serve` at a canonicalised SMILES file, and check `/ready`. Then send the aspirin request (`CC(=O)Oc1ccccc1C(=O)O`) from the first section against your own `db` name.
 
 [Run it on your library](https://mossflux.com/#get). The project is free and open source under MIT OR Apache-2.0, with no paid plan or account, and the [mossflux docs](https://mossflux.com/docs/) hold the full reference.
 

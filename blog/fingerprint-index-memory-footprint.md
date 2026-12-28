@@ -23,13 +23,13 @@ tags:
 title: "Fingerprint index memory footprint: Sizing"
 ---
 
-**A fingerprint index for molecular search stores one binary fingerprint per molecule, such as an ECFP4-style fingerprint of aspirin, `CC(=O)Oc1ccccc1C(=O)O`. For the fingerprint index memory footprint, the [mossflux Deploy docs](https://mossflux.com/docs/deploy) say to plan about 2.5 KB of RAM per molecule for the server index, which is built in memory at every start and not saved to disk.**
+A fingerprint index for molecular search stores one binary fingerprint per molecule, such as an ECFP4-style fingerprint of aspirin, `CC(=O)Oc1ccccc1C(=O)O`. The [mossflux Deploy docs](https://mossflux.com/docs/deploy) say to plan about 2.5 KB of RAM per molecule for the server index, which is built in memory at every start and not saved to disk.
 
 Anyone putting ChEMBL, an in-house collection or a make-on-demand space behind a search API has to decide how much RAM the service gets. Too little and loading fails. Too much and you pay for memory the service never uses.
 
-With the steps here, you can estimate RAM for your own library, check it against mossflux's limits and set up a readiness check for the rebuild that happens at every start.
+The steps here estimate RAM for your own library, check it against mossflux's limits and set up a readiness check for the rebuild at every start.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Raw fingerprint bits cost width ÷ 8 bytes per molecule: 256 bytes at 2,048 bits, 32 at 256 bits.
 > - [BitBound pruning and the inverted bitmap](https://mossflux.com/docs/design) return the same rows as a brute-force scan, so a larger index never gives approximate answers.
 > - Every `--db NAME=PATH` database sits in memory at the same time, so size the host for their sum.
@@ -43,7 +43,7 @@ A molecular fingerprint is a fixed-length string of bits recording which structu
 
 Aspirin's SMILES goes in, and one bit string of a set width comes out. Every other molecule in the library gets a string of the same width. A query is compared with each of them by Tanimoto similarity, which gives one score per pair.
 
-The comparison doesn't read anything but the bit strings. Their width therefore sets how much memory the raw data needs.
+The comparison reads only the bit strings, so their width sets how much memory the raw data needs.
 
 The term has other meanings outside chemistry.
 
@@ -53,7 +53,7 @@ In mossflux, the server builds the bits itself, as the [mossflux API documentati
 
 ## What makes up the fingerprint index memory footprint per molecule?
 
-The fingerprint index memory footprint per molecule is the raw fingerprint bits plus the structures the index keeps to prune the search. The bits are the smallest and most predictable part.
+Each molecule costs its raw fingerprint bits plus the structures the index keeps to prune the search. The bits are the smallest and most predictable part.
 
 Each molecule stores one bit per fingerprint position, so raw bits cost width ÷ 8 bytes. Doubling the width doubles this part:
 
@@ -71,7 +71,7 @@ BitBound pruning uses that range. With rows held in an arena sorted by popcount,
 
 An inverted bitmap lists, for each bit position, which molecules have that bit set. It's a second view of the same fingerprints, so it adds memory on top of the raw bits.
 
-The fingerprint index memory footprint grows linearly with the number of molecules. At 2,048 bits the raw bits come to 256 bytes per molecule, a fraction of the documented per-molecule figure, so sizing from raw bits alone would under-provision the server.
+The footprint grows linearly with the number of molecules. At 2,048 bits the raw bits come to 256 bytes per molecule, a fraction of the documented per-molecule figure, so sizing from raw bits alone would under-provision the server.
 
 For a real plan, take the per-molecule figure that mossflux measured on a named server, width and database, and multiply it by your molecule count. Label the result an estimate, since a different SMILES mix or width changes the per-molecule cost.
 
@@ -79,14 +79,14 @@ For a real plan, take the per-molecule figure that mossflux measured on a named 
 
 The fingerprint index for ChEMBL 37 is built in memory when mossflux starts, and mossflux's [Deploy docs](https://mossflux.com/docs/deploy) list its measured molecule count, build time, index size and RAM per molecule. Those figures are the base for your own sizing.
 
-1. Read the per-molecule figure, not the total. The RAM-per-molecule value is the one that scales; the index size alone says nothing about a library of a different length.
+1. Read the per-molecule figure, not the total. Only the RAM-per-molecule value applies to a library of a different length.
 2. Count the molecules in each SMILES file you plan to load. Each database is one file, and the [CLI docs](https://mossflux.com/docs/cli) describe serving several with `--db NAME=PATH`.
 3. Multiply. Required RAM is the molecule count times the per-molecule figure, summed over every `--db` entry. Time your own start rather than scaling the ChEMBL 37 build time.
 4. Check the fingerprint width. The per-molecule figure applies to the server's 2,048-bit fingerprints, so measure RAM yourself before relying on another width.
 5. Check the row limit. In the [mossflux design docs](https://mossflux.com/docs/design), row ids are u32, so one index holds at most 4,294,967,296 rows. There's no sharding to go beyond that.
 6. Point your health check at `/ready`. The mossflux docs say that `GET /ready` returns 503 until the index is ready, then 200.
 
-With two databases, `mossflux serve --db chembl=chembl37.smi --db inhouse=inhouse.smi`, the arithmetic is short. Call the molecule counts N1 and N2 and the per-molecule figure from the Deploy page c. Plan for (N1 + N2) × c bytes of RAM.
+With two databases, `mossflux serve --db chembl=chembl37.smi --db inhouse=inhouse.smi`, call the molecule counts N1 and N2 and the per-molecule figure from the Deploy page c. Plan for (N1 + N2) × c bytes of RAM.
 
 The estimate holds only for libraries below the row limit, at the same width, on a single index. mossflux makes no claim for libraries larger than ChEMBL.
 
@@ -114,11 +114,7 @@ Choose the width before you build the index. If the difference matters for your 
 
 Timings at 256 bits, with machine, data and method, are on the [mossflux benchmarks page](https://mossflux.com/docs/benchmarks).
 
-Each width suits a different case:
-
-- 256 bits: the smallest raw footprint, when you accept scores computed on folded bits.
-- 1,024 bits: a middle width from an FPS file.
-- 2,048 bits: served databases, where the width is fixed.
+Use 256 bits for the smallest raw footprint, when you accept scores computed on folded bits. An FPS file can also hold a middle width of 1,024 bits. Served databases always use 2,048 bits.
 
 ## Should a fingerprint index live in memory or on disk?
 
@@ -131,17 +127,17 @@ mossflux holds its fingerprint index in memory, builds it at every start and has
 | Cost paid | RAM and startup time | Disk space and a file format |
 | Readiness signal | `GET /ready` returns 503 until loaded | Not needed for the build |
 
-mossflux sits on the in-memory side. Its [Deploy docs](https://mossflux.com/docs/deploy) state that the index is built in memory at start and is not saved to disk. A restart therefore means a rebuild, and the measured ChEMBL 37 build time is listed in those docs.
+Every restart of mossflux means a rebuild, and the measured ChEMBL 37 build time is listed in the [Deploy docs](https://mossflux.com/docs/deploy).
 
-The RAM pays for pruning structures that skip work without changing results. The cost is RAM plus the wait at startup.
+The RAM pays for pruning structures that skip work without changing results.
 
-This article doesn't claim that in-memory beats on-disk in general. Compare the documented features of each tool, since numbers measured on different setups aren't comparable.
+Compare the documented features of each tool, since numbers measured on different setups aren't comparable.
 
-An in-memory index rebuilt at start suits a service that restarts rarely and can spend RAM on exact pruning. A persisted on-disk index suits workflows with frequent restarts, where a saved file would skip the rebuild; mossflux doesn't offer one yet.
+An in-memory index rebuilt at start suits a service that restarts rarely and can spend RAM on exact pruning. A persisted on-disk index suits workflows with frequent restarts, where a saved file would skip the rebuild. mossflux doesn't offer one yet.
 
 ## Can a smaller fingerprint index still return every true hit?
 
-A smaller fingerprint index still returns every true hit when the saving comes from the bits you chose to search, because mossflux's pruning structures never drop a hit over those bits. Footprint sets how much RAM you pay, while exactness is a property of the search code.
+Yes, when the saving comes from the bits you chose to search, because mossflux's pruning structures never drop a hit over those bits.
 
 The [mossflux design docs](https://mossflux.com/docs/design) describe BitBound pruning with a rational bound rounded down, "so rounding can never drop a true hit".
 
@@ -149,15 +145,15 @@ A prune rejects a row only on a proven bound. For a given Tanimoto threshold, wh
 
 Appending rows follows the same rule.
 
-A lossy compact filter saves memory by allowing false positives or false negatives, so the rows it returns can differ from a brute-force scan. Exact search skips that trade and accepts a larger footprint, because its extra structures exist only to skip work.
+A lossy compact filter saves memory by allowing false positives or false negatives, so the rows it returns can differ from a brute-force scan. Exact search accepts a larger footprint instead.
 
-Limits follow the same logic. The [CLI docs](https://mossflux.com/docs/cli) say counts are always exact and `--limit` caps only the printed hits. A substructure search that runs past its deadline returns an error, never a partial list.
+Limits never change an answer. The [CLI docs](https://mossflux.com/docs/cli) say counts are always exact and `--limit` caps only the printed hits. A substructure search that runs past its deadline returns an error, never a partial list.
 
-The width you pick (for example 2,048 bits, or 256 after folding) decides which bits are searched. Over those bits, the pruning structures never change the result, and RAM is the price of that guarantee.
+The width you pick (for example 2,048 bits, or 256 after folding) decides which bits are searched.
 
 ## How do you estimate the fingerprint index memory footprint for your own library?
 
-You size fingerprint index memory for your own library by multiplying molecule counts by the documented per-molecule RAM cost, then checking six limits before you deploy.
+Multiply molecule counts by the documented per-molecule RAM cost, then check the limits before you deploy.
 
 1. Count the molecules in each database file. `mossflux info` is the CLI's inspection subcommand, and the [CLI docs](https://mossflux.com/docs/cli) list its arguments.
 2. Note the fingerprint width.
@@ -200,11 +196,9 @@ Poll `GET /ready`. The [mossflux API docs](https://mossflux.com/docs/api) say it
 
 ## What should you do next to size your fingerprint index?
 
-Three steps turn the sizing checklist into a plan for your fingerprint index memory footprint.
+Count the molecules in each database file you intend to serve.
 
-Today, count the molecules in each database file you intend to serve.
-
-This week, multiply each count by the per-molecule RAM cost in the [Deploy docs](https://mossflux.com/docs/deploy) and confirm that no database reaches the u32 row-id ceiling. Then run `mossflux info` on a sample file.
+Then multiply each count by the per-molecule RAM cost in the [Deploy docs](https://mossflux.com/docs/deploy) and confirm that no database reaches the u32 row-id ceiling. Then run `mossflux info` on a sample file.
 
 Before production, wire your readiness probe to `GET /ready` and size the host for the sum of all `--db NAME=PATH` databases, because they share one machine's memory.
 

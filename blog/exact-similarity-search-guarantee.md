@@ -25,15 +25,15 @@ tags:
 title: "Exact similarity search guarantee: How to verify"
 ---
 
-**An exact similarity search guarantee means the result set equals a brute-force scan for the stated fingerprints and metric: every qualifying row is returned and every returned row qualifies. Pruning keeps that true while skipping work, because it rejects a row only on a proven bound. You check the guarantee by comparing every query's output with a brute-force oracle and failing on any difference.**
+An exact similarity search guarantee means the result set equals a brute-force scan for the stated fingerprints and metric: every qualifying row is returned and every returned row qualifies. Pruning keeps that true while skipping work, because it rejects a row only on a proven bound. You check the guarantee by comparing every query's output with a brute-force oracle and failing on any difference.
 
-The exact similarity search guarantee matters to anyone who runs a Tanimoto threshold search over ChEMBL or an in-house library and can't afford to miss a true hit. An index can turn a search approximate and drop rows without raising an error, and that's what an exact similarity search guarantee rules out.
+Anyone who runs a Tanimoto threshold search over ChEMBL or an in-house library and can't miss a true hit needs this guarantee, because an index can turn a search approximate and drop rows without raising an error.
 
-After reading, you can write the guarantee as a testable contract, check it against a brute-force scan and see where it stops. mossflux, an open-source Rust engine, is the worked example throughout.
+You can write the guarantee as a testable contract and check it against a brute-force scan. mossflux, an open-source Rust engine, is the worked example here.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - BitBound skips a row only when a rational bound, rounded down, proves it can't reach the threshold, so rounding never drops a true hit.
-> - An exact similarity search guarantee for kNN also needs a stated order for equal scores, or two runs can disagree at rank k.
+> - A guarantee for kNN also needs a stated order for equal scores, or two runs can disagree at rank k.
 > - A limit caps the rows returned and never changes which rows qualify.
 > - REST, gRPC and MCP share one engine in mossflux, so the three transports can't disagree.
 
@@ -64,11 +64,11 @@ That set is the exact answer. A search that skips a row scoring 0.71 has a false
 
 Run the same query as kNN with k = 10 and the answer is the ten highest scores. If a row outside the returned ten scores above the tenth hit, the search has dropped a true neighbour.
 
-The exact similarity search guarantee covers the fingerprint and metric you named. Whether that fingerprint separates two compounds a chemist would call different is a separate question.
+The guarantee covers the fingerprint and metric you named. Whether that fingerprint separates two compounds a chemist would call different is a separate question.
 
 ## How does exact search skip rows without losing a hit?
 
-Exact search skips a row only when a proven bound shows that the row cannot qualify, so skipping never costs a hit. A full scan is one way to be exact, but it isn't the only one: a bound lets the search reach the same answer while scoring fewer rows.
+Exact search skips a row only when a proven bound shows that the row cannot qualify, so skipping never costs a hit.
 
 Shared bits cannot outnumber the smaller popcount, so a Tanimoto score can never exceed `min(a, b) / max(a, b)`. The bound reads popcounts only, never the bits themselves.
 
@@ -87,13 +87,11 @@ The [mossflux design page](https://mossflux.com/docs/design) applies this in thr
 - The arena is sorted by popcount, so the candidate window is one contiguous slice of rows.
 - The bound is a rational number, rounded down, so rounding cannot drop a true hit.
 
-Written as a contract, a prune rejects a row only on a proven bound, and any shortcut that can't show that proof isn't allowed. Every allowed shortcut can then be checked against a brute-force scan.
+A shortcut that can't show a proven bound isn't allowed, and every allowed shortcut can be checked against a brute-force scan.
 
 ## How do you test an exact similarity search guarantee?
 
-You test an exact similarity search guarantee by running a brute-force oracle next to the fast path on every query and failing the run on any difference. Recall isn't the right metric for an exact similarity search guarantee.
-
-An approximate index can be useful at a recall below 100%. An exact system has one passing result: a set difference of zero.
+Run a brute-force oracle next to the fast path on every query, and fail the run on any difference. Recall is the metric for an approximate index, which can be useful below 100%. An exact system has one passing result: a set difference of zero.
 
 1. Choose query sets. Include threshold searches at several thresholds (for example 0.3, 0.5, 0.7 and 0.9) and kNN searches at several values of k. Repeat them at several fingerprint widths, because folding changes popcounts and so changes what a prune sees. Add queries that produce ties.
 2. Compute the oracle result. Score every row with no index and no pruning, using exact arithmetic or an f64 reference. Keep this code separate from the fast path, or one bug will pass both.
@@ -111,19 +109,19 @@ mossflux also runs a differential against RDKit, in which 114 of 114 queries agr
 
 ## Does the exact similarity search guarantee hold for ties, limits and timeouts?
 
-Exact search stays exact at the edges when equal scores have a stated order, a limit never changes an answer, and a substructure search that runs past its deadline returns an error instead of a partial list.
+The guarantee holds for ties, limits and timeouts only when the engine handles each one by a stated rule.
 
 A kNN result is reproducible only if equal scores have a stated order. Without one, two runs over the same data can put different molecules at rank k.
 
-A limit refuses; it never changes an answer. In the [mossflux CLI](https://mossflux.com/docs/cli), `--limit` caps only the printed hits, and the counts stay exact, so the count still covers every qualifying row.
+A limit refuses a request and never changes an answer. In the [mossflux CLI](https://mossflux.com/docs/cli), `--limit` caps only the printed hits, and the counts stay exact, so the count still covers every qualifying row.
 
 Substructure search needs a deadline because subgraph matching is NP-complete, so a short query can take exponential time. The sulfonamide SMARTS `S(=O)(=O)N` is cheap, but a query you don't control may not be.
 
-Past the deadline, the answer is an error, never a partial list. A partial list would look complete while missing rows, which breaks the exact similarity search guarantee with no warning. An error tells you to raise the deadline or tighten the query.
+Past the deadline, the answer is an error, never a partial list. A partial list would look complete while missing rows, which breaks the guarantee with no warning. An error tells you to raise the deadline or tighten the query.
 
 ## Exact vs approximate similarity search: what does the guarantee cost?
 
-Exact similarity search costs the shortcuts an approximate index takes: it keeps recall at 100% and can cut work only where a bound proves a row cannot qualify.
+Exact search keeps recall at 100%, so it can cut work only where a bound proves a row cannot qualify.
 
 | Criterion | Brute-force scan | Approximate index | mossflux |
 | --- | --- | --- | --- |
@@ -136,11 +134,11 @@ Exact similarity search costs the shortcuts an approximate index takes: it keeps
 
 The exact guarantee can also be lost without any error. [Oracle's page on exact similarity search](https://docs.oracle.com/en/database/oracle/oracle-database/23/vecse/perform-exact-similarity-search.html) documents the `FETCH EXACT` clause.
 
-On a table that has a vector index, a top-10 query that leaves out `EXACT` can be answered from the approximate index. The query looks the same, and nothing in the result marks it as approximate, so you'd never see that the exact similarity search guarantee was lost.
+On a table that has a vector index, a top-10 query that leaves out `EXACT` can be answered from the approximate index. The query looks the same, and nothing in the result marks it as approximate.
 
 mossflux avoids this by having no approximate mode, so there is no keyword to forget, as its [design documentation](https://mossflux.com/docs/design) states.
 
-Speed is the other half of the cost, and a speed figure means something only with its conditions. The [benchmarks page](https://mossflux.com/docs/benchmarks) lists the measured comparisons with FPSim2 and with Arthor's published per-thread figure.
+The [benchmarks page](https://mossflux.com/docs/benchmarks) lists the measured comparisons with FPSim2 and with Arthor's published per-thread figure.
 
 No aggregate win over Arthor's 96-thread figure is claimed. Quote a speed from that page only together with those conditions.
 
@@ -182,7 +180,7 @@ The fingerprint scheme also decides which rows count as hits. The [mossflux API 
 
 If you load an FPS file made by another toolkit, the search is exact over those bits. The same library searched under two schemes can return two different sets, and each set is correct for its own scheme.
 
-Canonicalisation is your job before ingestion, and it's outside the exact similarity search guarantee. Aspirin `CC(=O)Oc1ccccc1C(=O)O` and its sodium salt are separate rows unless you strip the salt first.
+Canonicalisation is your job before ingestion. Aspirin `CC(=O)Oc1ccccc1C(=O)O` and its sodium salt are separate rows unless you strip the salt first.
 
 The index lives in memory and is rebuilt at every start. The [deploy docs](https://mossflux.com/docs/deploy) give ChEMBL 37 (2,896,304 molecules) as a 33 to 41 s build, a 5.1 GB index and about 2.5 KB of RAM per molecule.
 
@@ -196,7 +194,7 @@ Exact means the result set equals what a brute-force scan returns, not that ever
 
 ### Is exact search always slower than approximate search?
 
-Exact search isn't slower by definition, because pruning cuts comparisons without changing the answer. Any speed claim needs its conditions: machine, dataset, fingerprint width, threshold, threads and trials. The [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) lists each run with them.
+No, because pruning cuts comparisons without changing the answer. Any speed claim needs its conditions: machine, dataset, fingerprint width, threshold, threads and trials. The [mossflux benchmarks page](https://mossflux.com/docs/benchmarks) lists each run with them.
 
 ### How do I check that my similarity search is really exact?
 
@@ -212,11 +210,11 @@ A limit never changes the answer. It caps how many hits you receive, so a capped
 
 ## What to do next with an exact search guarantee
 
-Today, write your exact similarity search guarantee as one testable sentence: "Every search returns the same rows, with the same scores, as a brute-force scan." Then list where it could be lost, such as a fallback to an approximate index or a limit that changes which rows qualify.
+Write your guarantee as one testable sentence: "Every search returns the same rows, with the same scores, as a brute-force scan." Then list where it could be lost, such as a fallback to an approximate index or a limit that changes which rows qualify.
 
-This week, add a brute-force oracle that runs beside the fast path on every query and fails on any difference. Cover threshold and kNN queries, ties included.
+Then add a brute-force oracle that runs beside the fast path on every query and fails on any difference. Cover threshold and kNN queries, ties included.
 
-Later, check your fingerprint scheme and your canonicalisation of salts, tautomers and stereo before ingestion.
+Also check your fingerprint scheme and your canonicalisation of salts, tautomers and stereo before ingestion.
 
 [Run mossflux on your own library](https://mossflux.com/#get).
 

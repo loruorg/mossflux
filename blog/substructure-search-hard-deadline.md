@@ -25,20 +25,20 @@ tags:
 title: "Substructure search hard deadline: How to set"
 ---
 
-**A substructure search hard deadline is required because the search is [subgraph isomorphism](https://en.wikipedia.org/wiki/Substructure_search) (a query graph inside a target graph), which is NP-complete, so a short query can take exponential time. Past the deadline, mossflux returns an error, never a partial list, as the [mossflux CLI docs](https://mossflux.com/docs/cli) state, because a truncated list looks like a complete answer.**
+Substructure search needs a hard deadline because it is [subgraph isomorphism](https://en.wikipedia.org/wiki/Substructure_search) (a query graph inside a target graph), which is NP-complete, so a short query can take exponential time. Past the deadline, mossflux returns an error, never a partial list, as the [mossflux CLI docs](https://mossflux.com/docs/cli) state, because a truncated list looks like a complete answer.
 
-The problem belongs to cheminformatics engineers, platform engineers who serve SMARTS search over an API, and builders of AI agents with a chemistry tool. One caller sends a query that never finishes, and it occupies the service.
+Anyone who serves SMARTS search over an API or gives an AI agent a chemistry tool meets this problem. One caller sends a query that never finishes, and it occupies the service.
 
-After reading, you can choose a deadline, read a timeout correctly, and keep result limits, deadlines and input-size limits apart. The examples use mossflux, documented in the [mossflux docs](https://mossflux.com/docs/).
+This article covers how to choose a deadline, how to read a timeout, and how deadlines differ from result limits and input-size limits. The examples use mossflux, documented in the [mossflux docs](https://mossflux.com/docs/).
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A result limit caps hits, a deadline bounds work, and size limits reject oversized queries.
 > - The server deadline defaults to 10 s, with a 60 s maximum.
 > - After a deadline error, an agent can retry with a narrower SMARTS.
 
 ## Why does substructure search need a hard deadline?
 
-Substructure search needs a hard deadline because subgraph matching is NP-complete. A short query graph can force a matcher to try exponentially many atom mappings against one target molecule, and a deadline bounds that work.
+Subgraph matching is NP-complete. A short query graph can force a matcher to try exponentially many atom mappings against one target molecule, and a deadline bounds that work.
 
 ![An illustration of a geometric machine analyzing a molecular structure with data labels and gears.](/blog/substructure-search-hard-deadline/image-1-349f82672f0c.webp)
 
@@ -46,7 +46,7 @@ Substructure search needs a hard deadline because subgraph matching is NP-comple
 
 Query length alone doesn't predict cost. The sulfonamide pattern `S(=O)(=O)N` has four atoms, but NP-completeness is a worst-case statement about the problem, not about the length of the query.
 
-If you accept SMARTS from callers you don't control, a short string is no safer than a long one. Each query needs a bound on its work: a substructure search hard deadline.
+If you accept SMARTS from callers you don't control, a short string is no safer than a long one. Each query needs a bound on its work.
 
 [Open Babel's indexing page](https://openbabel.org/docs/Cheminf101/search.html) describes indexing as "pre-computing the answers to portions of expected questions before they’re asked, so that when the question comes, it can be answered quickly." In substructure search, the screen fills that role.
 
@@ -58,11 +58,9 @@ When a substructure search reaches its deadline, mossflux returns an error and n
 
 If a matcher stopped partway through a database, every row it had returned would still be a true match, so the list would pass any spot check. The caller couldn't tell a molecule that truly fails to match from one the matcher never reached.
 
-A script that reads absence as "no match here" would then draw a wrong conclusion without any warning. The only safe answer is an error.
+A script that reads absence as "no match here" would then draw a wrong conclusion without any warning. With an error, the caller learns that the search didn't finish and holds no list to mistake for a complete one.
 
-The caller learns that the search didn't finish and holds no list to mistake for a complete one.
-
-The error rule for a substructure search hard deadline follows from exactness. The [correctness docs](https://mossflux.com/docs/correctness) describe what "exact" means in mossflux and the tests that prove it.
+The [correctness docs](https://mossflux.com/docs/correctness) describe what "exact" means in mossflux and the tests that prove it.
 
 The [mossflux API docs](https://mossflux.com/docs/api) say "mossflux serve answers the same searches over REST, MCP and gRPC," and one engine sits behind all three, so the deadline error cannot differ between them. An AI agent never receives a truncated list on any transport.
 
@@ -70,7 +68,7 @@ On that error, the agent can narrow the SMARTS and retry. Moving from `S(=O)(=O)
 
 ## Result limit, deadline or input-size limit: what does each control?
 
-A result limit, a deadline and an input-size limit each bound a different thing, and none can stand in for another.
+Set each of these controls separately, because none can stand in for another.
 
 | Control | What it bounds | What it never changes | What the caller sees |
 | --- | --- | --- | --- |
@@ -84,7 +82,7 @@ The result limit controls output only. The [mossflux API docs](https://mossflux.
 
 On `POST /v1/substructure`, `limit` and `offset` page through the hits. Each request is capped at 10,000 hits.
 
-The deadline controls work, and it's the substructure search hard deadline that each caller sets. `timeout_ms` on `POST /v1/substructure` and `--timeout` on the CLI set it, and the server default is 10 s with a maximum of 60 s.
+The deadline controls work, and each caller sets it. `timeout_ms` on `POST /v1/substructure` and `--timeout` on the CLI set it, and the server default is 10 s with a maximum of 60 s.
 
 Input-size limits act before matching starts. The [mossflux security docs](https://mossflux.com/docs/security) set them: SMARTS may have up to 2,048 atoms, a query may be up to 4,096 bytes, and a request body may be up to 64 KiB. SMILES may have up to 65,534 atoms.
 
@@ -92,13 +90,13 @@ The API docs list each field and limit.
 
 The server also runs 4 concurrent searches by default, and more requests wait. That cap protects the machine and changes no result.
 
-Use the result limit to keep output readable while the count stays exact. Put a substructure search hard deadline on any query you don't control, such as public API or agent traffic.
+Use the result limit to keep output readable while the count stays exact. Put a deadline on any query you don't control, such as public API or agent traffic.
 
 Input-size limits refuse malformed or oversized queries before they cost any matching time. The concurrency cap keeps one shared server responsive under parallel callers.
 
 ## How does screen-then-verify keep queries away from the deadline?
 
-Screen-then-verify keeps queries away from the deadline because four cheap stages shrink the candidate set before the one exponential stage, VF2 verify, runs. The [mossflux design docs](https://mossflux.com/docs/design) list the pipeline in order:
+Four cheap stages shrink the candidate set before the one exponential stage, VF2 verify, runs. The [mossflux design docs](https://mossflux.com/docs/design) list the pipeline in order:
 
 1. Parse the SMARTS or SMILES.
 2. Perceive rings and aromaticity, using the project's own Huckel model.
@@ -116,7 +114,7 @@ The query language is [Daylight SMARTS](https://www.daylight.com/dayhtml/doc/the
 
 The [deploy docs](https://mossflux.com/docs/deploy) say the demo loads ChEMBL 37 as 2,896,304 molecules. Against that set, a molecule without a sulfur atom can't contain `S(=O)(=O)N`, so the earlier stages can discard it without running VF2.
 
-The queries that hit a substructure search hard deadline are the ones where many molecules survive and the matcher still has a large search to do.
+The queries that hit the deadline are the ones where many molecules survive and the matcher still has a large search to do.
 
 The [correctness docs](https://mossflux.com/docs/correctness) describe two tests of exactness. One is a brute-force oracle (`brute.rs`). The other is a differential against RDKit, where 114 of 114 queries agree.
 
@@ -126,7 +124,7 @@ Those timings were taken before the 2026-10-03 hardening pass and were not re-me
 
 ## How do you run a SMARTS substructure search with a deadline?
 
-You run a SMARTS substructure search with a deadline by setting a timeout on the CLI, in the REST body or through the MCP tool, and reading a timeout error as "answer unknown". The target here is aspirin `CC(=O)Oc1ccccc1C(=O)O` and the query is the sulfonamide `S(=O)(=O)N`.
+Set a timeout on the CLI, in the REST body or through the MCP tool, and read a timeout error as "answer unknown". The target here is aspirin `CC(=O)Oc1ccccc1C(=O)O` and the query is the sulfonamide `S(=O)(=O)N`.
 
 1. Install the CLI from source with Rust 1.95 or later.
 
@@ -164,15 +162,15 @@ claude mcp add --transport http mossflux https://api.mossflux.com/mcp
 
 Aspirin has no sulfonamide, so `S(=O)(=O)N` against `aspirin.smi` returns zero hits. That zero is exact: the search finished and found nothing.
 
-A deadline error means something different: the answer's unknown, and a caller mustn't read it as zero.
+After a deadline error the answer is unknown, and a caller mustn't read it as zero.
 
-Three limits apply to every search. mossflux does no stereochemistry-aware matching, no salt stripping and no tautomer handling, so canonicalise your SMILES before ingestion.
+mossflux does no stereochemistry-aware matching, no salt stripping and no tautomer handling, so canonicalise your SMILES before ingestion.
 
 To run the REST and MCP steps without installing anything, [try the demo](https://mossflux.com/#demo).
 
 ## How long should a substructure search hard deadline be?
 
-The substructure search deadline should follow who controls the query: long for your own scripts, short for every caller you don't control.
+The deadline should follow who controls the query: long for your own scripts, short for every caller you don't control.
 
 The [mossflux API docs](https://mossflux.com/docs/api) list `timeout_ms` as a field on `POST /v1/substructure`, with a server default of 10 s and a maximum of 60 s.
 
@@ -187,7 +185,7 @@ The [mossflux API docs](https://mossflux.com/docs/api) list `timeout_ms` as a fi
 
  On the command line, the [CLI docs](https://mossflux.com/docs/cli) say to set `--timeout` for queries you do not control.
 3. Bound the input as well. The API docs list 4,096 bytes per query, so a deadline never has to stop an oversized pattern.
-4. Treat a deadline error as unknown, not empty. The search didn't finish, so zero hits and "no match" are different answers. Narrow the SMARTS by adding atoms or constraints such as `X3` or `D2`, then retry, and don't raise the deadline first for a caller you can't trust.
+4. Treat a deadline error as unknown, not empty, because the search didn't finish. Narrow the SMARTS by adding atoms or constraints such as `X3` or `D2`, then retry, and don't raise the deadline first for a caller you can't trust.
 
 ## Frequently asked questions
 
@@ -213,15 +211,13 @@ mossflux is exact only, with no machine learning and no approximation. Every ans
 
 ## Next steps: set a deadline on every substructure search
 
-Setting a substructure search hard deadline takes three steps, in this order.
+Open the [mossflux docs](https://mossflux.com/docs/), read the API and CLI pages, and set `timeout_ms` (REST) or `--timeout` (CLI) on every query you don't control.
 
-**Today:** Open the [mossflux docs](https://mossflux.com/docs/), read the API and CLI pages, and set `timeout_ms` (REST) or `--timeout` (CLI) on every query you don't control.
+Handle the result limit, the deadline and the input-size check as three separate settings in your service. Make every client read a deadline error as "unknown", never "empty", and let agents retry with a narrower SMARTS.
 
-**This week:** Handle the result limit, the deadline and the input-size check as three separate settings in your service. Make every client read a deadline error as "unknown", never "empty", and let agents retry with a narrower SMARTS.
+Read the [correctness invariants](https://mossflux.com/docs/correctness) and check your own queries against them.
 
-**Later:** Read the [correctness invariants](https://mossflux.com/docs/correctness) and check your own queries against them.
-
-Run it on your own library: [install mossflux](https://mossflux.com/#get) and point `mossflux substruct` at your SMILES file with `S(=O)(=O)N`. It's free and open source under MIT OR Apache-2.0, so a trial costs you nothing.
+Run it on your own library: [install mossflux](https://mossflux.com/#get) and point `mossflux substruct` at your SMILES file with `S(=O)(=O)N`. It's free and open source under MIT OR Apache-2.0.
 
 ## Sources
 

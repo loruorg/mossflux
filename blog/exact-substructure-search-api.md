@@ -24,26 +24,26 @@ tags:
 title: "Exact substructure search API: How to call it"
 ---
 
-**An [exact substructure search API](https://mossflux.com/docs/) takes a SMARTS query and returns the same rows as a brute-force scan, with no false negatives and no false positives. mossflux exposes this as `POST /v1/substructure`, and a search that passes [its deadline](https://mossflux.com/docs/cli) returns an error, never a partial list.
+An [exact substructure search API](https://mossflux.com/docs/) takes a SMARTS query and returns the same rows as a brute-force scan, with no false negatives and no false positives. mossflux exposes this as `POST /v1/substructure`, and a search that passes [its deadline](https://mossflux.com/docs/cli) returns an error, never a partial list.
 
-This guide is for anyone who has put a compound library behind an exact substructure search API, with users sending SMARTS queries that need every true hit, however long the result list runs.
+This guide is for anyone who has put a compound library behind an API, with users sending SMARTS queries that need every true hit, however long the result list runs.
 
-Every field and limit here comes from the [mossflux API docs](https://mossflux.com/docs/api) for the open-source mossflux engine. You'll be able to send a SMARTS query, page through the reply and know what the engine ignores.
+Every field and limit here comes from the [mossflux API docs](https://mossflux.com/docs/api) for the open-source mossflux engine.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - In the RDKit differential, 114 of 114 queries agree, under the conditions the [correctness docs](https://mossflux.com/docs/correctness) state.
 > - [The index](https://mossflux.com/docs/deploy) costs about 2.5 KB of RAM per molecule and is not persisted to disk, so every start rebuilds it.
-> - The server deadline defaults to 10 s and tops out at 60 s; past it the answer is an error.
+> - The server deadline defaults to 10 s and tops out at 60 s. Past it the answer is an error.
 
 ## What does 'exact' mean in an exact substructure search API?
 
-In an exact substructure search API, exact means the result equals what a brute-force scan returns after testing every molecule against the query: no false negatives and no false positives. Speed-ups such as a screen may only discard molecules that provably cannot match, so the fast path and the slow path give identical answers.
+Exact means the result equals what a brute-force scan returns after testing every molecule against the query: no false negatives and no false positives. Speed-ups such as a screen may only discard molecules that provably cannot match, so the fast path and the slow path give identical answers.
 
 ![Illustration for What does 'exact' mean in an exact substructure search API?](/blog/exact-substructure-search-api/image-1-a5ee17d167b8.webp)
 
 Take aspirin, `CC(=O)Oc1ccccc1C(=O)O`, as the query. A brute-force scan runs the matcher on every row of the database and keeps each hit. An exact engine must return that identical set of rows, however many shortcuts it takes on the way.
 
-In an exact substructure search API, a screen is a cheap filter that runs before the matcher. If it drops one molecule that would have matched, that molecule is a false negative. Nothing in the result shows that the row's missing.
+A screen is a cheap filter that runs before the matcher. If it drops one molecule that would have matched, that molecule is a false negative, and nothing in the result shows that the row is missing.
 
 mossflux makes the claim checkable in three ways:
 
@@ -51,11 +51,11 @@ mossflux makes the claim checkable in three ways:
 - The test file `brute.rs` is a brute-force oracle: the slow reference that the fast path is compared with.
 - A differential against RDKit compares the two tools query by query, under the conditions the correctness page states.
 
-Agreement with RDKit on these queries doesn't tell you anything about shared fingerprint bits. [mossflux's fingerprints](https://mossflux.com/docs/api) are its own and are not RDKit-compatible bit for bit.
+Agreement with RDKit on these queries says nothing about fingerprint bits. [mossflux's fingerprints](https://mossflux.com/docs/api) are its own and are not RDKit-compatible bit for bit.
 
 ## How do you call an exact substructure search API?
 
-You call an exact substructure search API by sending a POST request with a SMARTS string and paging fields, and the sulfonamide query `S(=O)(=O)N` against the public mossflux demo shows each step.
+Send a POST request with a SMARTS string and paging fields. These steps run the sulfonamide query `S(=O)(=O)N` against the public mossflux demo.
 
 1. Check the databases. Run `curl -s https://api.mossflux.com/v1/databases`. The reply names each database the server holds, and the request body's `db` field picks one by that name.
 
@@ -80,7 +80,7 @@ curl -s -X POST https://api.mossflux.com/v1/substructure \
 
 4. Read the reply. The response is JSON, and `jq .` prints it indented. Check its field names against the API reference before you write a parser. A malformed SMARTS comes back as an error, so fix the query string and send it again.
 
-5. Page through the results. Send the same body with `"offset": 5`, then `10`, raising `offset` by the value of `limit` each time. Keep `smarts` identical across pages, because `offset` and `limit` slice one result set; a changed query gives you pages of different searches.
+5. Page through the results. Send the same body with `"offset": 5`, then `10`, raising `offset` by the value of `limit` each time. Keep `smarts` identical across pages, because `offset` and `limit` slice one result set. A changed query gives you pages of different searches.
 
 6. Set a deadline for queries you don't control. `timeout_ms` bounds the search time in milliseconds, and some queries take exponential time to match.
 
@@ -95,7 +95,7 @@ An exact substructure search answers a query in five stages (parse, perceive, pa
 | Parse | Reads the SMARTS (a SMILES is also valid SMARTS) into a query graph | No |
 | Perceive | Finds rings and aromaticity with the project's own Hückel model | No |
 | Path screen | Discards molecules that cannot contain the query's paths | No |
-| Census | Compares 32 count classes; exact classes answer without the matcher | No |
+| Census | Compares 32 count classes, and exact classes answer without the matcher | No |
 | VF2 verify | Tests the survivors for a true subgraph match | No |
 
 The naive approach runs a matcher over every molecule in turn. Subgraph isomorphism is [NP-complete](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem), so one hard pair can cost exponential time, and a loop pays that risk on millions of rows.
@@ -136,17 +136,17 @@ A request to `POST /v1/substructure` can carry a [`timeout_ms` field](https://mo
 
 A partial list is unsafe because the caller can't tell a complete answer from a truncated one: a list of any length might be everything, or only what was found before the clock ran out. After an error, the caller can narrow the SMARTS, or raise `timeout_ms` (up to 60 s) and ask again.
 
-The other limits work the same way: they refuse a request or make it wait, and never change an answer. Per request, mossflux returns at most 10,000 hits and runs 4 concurrent searches by default; more wait. A search that waits for a free slot returns the same rows it would have returned at once.
+The other limits also refuse a request or make it wait, and never change an answer. mossflux returns at most 10,000 hits per request and runs 4 concurrent searches by default. A search that waits for a free slot returns the same rows it would have returned at once.
 
-Because the index lives in memory, sizing is a memory question. The [deployment guide](https://mossflux.com/docs/deploy) covers Docker, Compose and Kubernetes setup and sizing: ChEMBL 37 (2,896,304 molecules) builds in 33 to 41 s into a 5.1 GB index.
+Size the server by memory, because the index lives there. The [deployment guide](https://mossflux.com/docs/deploy) covers Docker, Compose and Kubernetes setup and sizing: ChEMBL 37 (2,896,304 molecules) builds in 33 to 41 s into a 5.1 GB index.
 
 `GET /ready` returns 503 until every database is loaded, so point your health check there.
 
-Some things aren't offered: a persisted index, deletes and sharding. Row ids are u32. Because every start rebuilds the index, each restart costs that build time again.
+mossflux has no persisted index, no deletes and no sharding. Row ids are u32. Because every start rebuilds the index, each restart costs that build time again.
 
 ## What does substructure search not do with stereochemistry, salts and tautomers?
 
-mossflux's substructure search does not match on stereochemistry, strip salts or normalise tautomers, so the library has to be cleaned before ingestion. Here's what you do about each gap.
+mossflux's substructure search does not match on stereochemistry, strip salts or normalise tautomers, so the library has to be cleaned before ingestion.
 
 1. Chirality is read and ignored. The [mossflux design notes](https://mossflux.com/docs/design) say that atom maps and chirality parse and are ignored. A query written with `@` or `@@` is accepted, and both enantiomers in a row set match it. If you need one enantiomer, filter the returned rows in your own code.
 
@@ -200,7 +200,7 @@ The demo over ChEMBL 37 runs at api.mossflux.com, over REST and MCP. The [API do
 
 ## Next steps: try the call today, then run it on your library
 
-**Today:** send the sulfonamide query `S(=O)(=O)N` to the demo at `https://api.mossflux.com`, with the [API reference](https://mossflux.com/docs/api) open for the request fields.
+Send the sulfonamide query `S(=O)(=O)N` to the demo at `https://api.mossflux.com`, with the [API reference](https://mossflux.com/docs/api) open for the request fields.
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
@@ -210,9 +210,9 @@ The [Docker image](https://mossflux.com/docs/deploy) `loruorg/mossflux` is x86-6
 
 Then run `mossflux serve --db NAME=PATH`, with PATH set to your SMILES file.
 
-**Then:** set `timeout_ms` for queries you don't control. [Past the deadline](https://mossflux.com/docs/design) the answer is an error, never a partial list.
+Set `timeout_ms` for queries you don't control. [Past the deadline](https://mossflux.com/docs/design) the answer is an error, never a partial list.
 
-[Run it on your library](https://mossflux.com/#get). mossflux is free and open source under MIT OR Apache-2.0, with no paid plan, account or hosted service, so a trial costs you nothing.
+[Run it on your library](https://mossflux.com/#get). mossflux is free and open source under MIT OR Apache-2.0, with no paid plan, account or hosted service.
 
 ## Sources
 

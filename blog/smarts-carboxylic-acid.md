@@ -20,13 +20,13 @@ tags:
 title: Write a SMARTS pattern for carboxylic acid
 ---
 
-**The SMARTS pattern for carboxylic acid is `[CX3](=O)[OX2H1]`, which matches the neutral group only: a carbon with three connections, a double-bonded oxygen and a hydroxyl oxygen carrying one hydrogen. To catch carboxylates too, use `[CX3](=O)[OX1H0-,OX2H1]`. A bare `C(=O)O` isn't enough because nothing constrains the hydrogen on the single-bonded oxygen, so it also matches esters.**
+The SMARTS pattern for carboxylic acid is `[CX3](=O)[OX2H1]`, which matches the neutral group only: a carbon with three connections, a double-bonded oxygen and a hydroxyl oxygen carrying one hydrogen. To catch carboxylates too, use `[CX3](=O)[OX1H0-,OX2H1]`. A bare `C(=O)O` also matches esters, because nothing constrains the hydrogen on the single-bonded oxygen.
 
 A loose acid filter on a compound library pulls in carbamates along with the real hits. A strict one drops carboxylate salts.
 
-After reading, you'll be able to build the acid pattern from its primitives, test it on single molecules and run it exactly over a whole library.
+This article builds the acid pattern from its primitives, tests it on single molecules and runs it over a whole library.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Sodium acetate fails the protonated pattern, and only the charge-aware pattern finds its acetate oxygen.
 > - Carbamic and carbonic acids pass `[CX3](=O)[OX2H1]`, but a recursive `$(...)` exclusion removes them.
 > - The [mossflux docs](https://mossflux.com/docs/) state that mossflux returns the same rows as a brute-force scan, so its counts have no false negatives or false positives.
@@ -34,7 +34,7 @@ After reading, you'll be able to build the acid pattern from its primitives, tes
 
 ## What is the SMARTS pattern for carboxylic acid?
 
-The SMARTS pattern for a protonated carboxylic acid is `[CX3](=O)[OX2H1]`, and each primitive does one job:
+The SMARTS pattern for a protonated carboxylic acid is `[CX3](=O)[OX2H1]`:
 
 - `C` is an aliphatic carbon. The acid carbon is aliphatic even in benzoic acid, where only the ring carbons are aromatic.
 - `X3` fixes the total connections at three, implicit hydrogens included: the two oxygens and one substituent. In formic acid that substituent is a hydrogen, so the carbon still counts three.
@@ -121,7 +121,7 @@ No. mossflux doesn't handle tautomers or strip salts, so prepare your SMILES fil
 
 ## Run the acid query over your SMILES file
 
-Run the smarts pattern for carboxylic acid against your own SMILES file. Canonicalise salts first, then run `[CX3]=O`, `[CX3](=O)[OX2H1]` and the acid query with the carbamic exclusion, and compare the exact count each one returns. Add `[CX3](=O)[OX1H0-,OX2H1]` if carboxylates belong in your count.
+Canonicalise salts first, then run `[CX3]=O`, `[CX3](=O)[OX2H1]` and the acid query with the carbamic exclusion, and compare the exact count each one returns. Add `[CX3](=O)[OX1H0-,OX2H1]` if carboxylates belong in your count.
 
 mossflux is free and open source, and it installs from source with `cargo install --git`. The [mossflux docs](https://mossflux.com/docs/) list the `substruct` options. [Run it on your library](https://mossflux.com/#get).
 

@@ -21,20 +21,18 @@ tags:
 title: Is substructure search NP-complete in practice?
 ---
 
-**Is substructure search NP-complete? Yes: deciding whether a query graph [embeds in a molecule graph](https://en.wikipedia.org/wiki/Substructure_search) is subgraph isomorphism, [which is NP-complete](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem). The hardness is worst-case only, so engines screen first, verify survivors with VF2 and run under a deadline. In an exact engine, a timed-out search is an error, never a shortened hit list.**
+Yes: deciding whether a query graph [embeds in a molecule graph](https://en.wikipedia.org/wiki/Substructure_search) is subgraph isomorphism, [which is NP-complete](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem). The hardness is worst-case only, so engines screen first, verify survivors with VF2 and run under a deadline. In an exact engine, a timed-out search is an error, never a shortened hit list.
 
-Engineers who put SMARTS search behind an API ask "is substructure search NP-complete?" because they need to know whether that hardness threatens correctness, latency or both.
+Engineers who put SMARTS search behind an API need to know whether that hardness threatens correctness, latency or both. They must decide what to expect from a typical query, and what the API returns when a query runs long.
 
-Two decisions follow from the answer: what to expect from a typical query, and what the API returns when a query runs long. With the complexity facts and mossflux's documented limits, you can set both policies.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - The NP-complete step runs once per candidate molecule, so the screen decides how many pairs reach it.
 > - [mossflux's server deadline](https://mossflux.com/docs/api) defaults to 10 s with a 60 s maximum.
 > - mossflux does no chirality, salt or tautomer handling, and [claims no billion-scale substructure rate](https://mossflux.com/docs/benchmarks).
 
 ## Is substructure search NP-complete?
 
-Substructure search is NP-complete because it is subgraph isomorphism, a decision problem proven NP-complete.
+Yes, because it is subgraph isomorphism, a decision problem proven NP-complete.
 
 ![Illustration for Is substructure search NP-complete?](/blog/substructure-search-np-complete/image-1-9f5075773336.webp)
 
@@ -65,15 +63,15 @@ Worst-case hardness describes the hardest inputs a problem can produce as they g
 
 The label applies to a decision problem (does the query embed in the target, yes or no) over all graphs of any size. The [GeeksforGeeks complexity primer](https://www.geeksforgeeks.org/dsa/introduction-to-np-completeness/) states it this way: "A problem L in NP is NP-complete if all other problems in NP can be reduced to L in polynomial time."
 
-Two readings go wrong. The first is "always exponential". No polynomial algorithm is known and whether P equals NP is open, so the claim is "none known", not "none exists". The label doesn't prove a running time for any single input.
+One wrong reading is "always exponential". No polynomial algorithm is known and whether P equals NP is open, so the claim is "none known", not "none exists". The label doesn't prove a running time for any single input.
 
-The second is "unsafe to run". A query like `S(=O)(=O)N` has four labelled atoms, and each atom carries an element. A sulfur can only map to a sulfur, so most branches of the search end at once.
+Another is "unsafe to run". A query like `S(=O)(=O)N` has four labelled atoms, and each atom carries an element. A sulfur can only map to a sulfur, so most branches of the search end at once.
 
 A worst case still exists, so queries you don't control need a [hard deadline](https://mossflux.com/blog/substructure-search-hard-deadline).
 
 ## How does substructure search stay fast when matching is NP-complete?
 
-Substructure search stays fast because a cheap screen removes most molecules before the NP-complete matcher runs on the few that remain. The hard step costs time per query and molecule pair, so the screen sets the whole-database bill.
+A cheap screen removes most molecules before the NP-complete matcher runs on the few that remain. The hard step costs time per query and molecule pair, so the screen sets the cost for the whole database.
 
 A screen can't reject a molecule without proof. It works as a superset filter: it can pass molecules that don't match, but it never drops one that does. Because it passes false candidates, the matcher after it must be exact.
 
@@ -97,9 +95,9 @@ To see the pipeline on 2.9 million molecules, [try the demo](https://mossflux.co
 
 A search API should return an error when a query reaches its deadline, because a shortened hit list looks like a complete answer and is wrong.
 
-Worst-case cost per query has no upper bound, so any service that accepts queries from other people needs a deadline. What the service does at that deadline decides whether its answers can be trusted.
+Worst-case cost per query has no upper bound, so any service that accepts queries from other people needs a deadline.
 
-mossflux applies one rule: a limit refuses, it never changes an answer. A timed-out search returns an error, never a partial list. [The server deadline](https://mossflux.com/docs/api) defaults to 10 s and tops out at 60 s.
+In mossflux, a limit refuses a request and never changes an answer. A timed-out search returns an error, never a partial list. [The server deadline](https://mossflux.com/docs/api) defaults to 10 s and tops out at 60 s.
 
 `POST /v1/substructure` takes `timeout_ms`, and the CLI takes `--timeout`. The guide to setting a [substructure search hard deadline](https://mossflux.com/blog/substructure-search-hard-deadline) covers how to choose a value, and the [exact substructure search API guide](https://mossflux.com/blog/exact-substructure-search-api) shows how to call the endpoint.
 
@@ -129,7 +127,7 @@ No. [Chirality is parsed and ignored](https://mossflux.com/docs/design), so cano
 
 ## Run exact substructure search on your own library
 
-So is substructure search NP-complete in practice? Only in the worst case, so put a deadline on any search you don't control, and a slow query returns an error instead of a shortened hit list. Then check any engine against a brute-force scan of your own library before you trust it.
+Put a deadline on any search you don't control, so that a slow query returns an error instead of a shortened hit list. Then check any engine against a brute-force scan of your own library before you trust it.
 
 Install mossflux from source with Rust 1.95 or later, as the [loruorg/mossflux repository](https://github.com/loruorg/mossflux) describes:
 

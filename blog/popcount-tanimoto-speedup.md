@@ -25,20 +25,20 @@ tags:
 title: "Popcount tanimoto speedup: Faster, still exact"
 ---
 
-**A popcount Tanimoto speedup has two sources: a cheaper comparison and fewer comparisons. Once popcounts a and b are precomputed, T = c / (a + b - c) needs only c = popcount(A & B) per pair, and BitBound-style pruning over popcount-sorted data skips rows on a proven bound. The speedup counts only if the rows equal a brute-force scan and the rate states its conditions.**
+A popcount Tanimoto speedup has two sources: a cheaper comparison and fewer comparisons. Once popcounts a and b are precomputed, T = c / (a + b - c) needs only c = popcount(A & B) per pair, and BitBound-style pruning over popcount-sorted data skips rows on a proven bound. The speedup counts only if the rows equal a brute-force scan and the rate states its conditions.
 
-Your threshold search over a compound library is too slow, and the usual advice is to use popcount. That advice rarely says which share of the work popcount covers. Without that, you can't predict a popcount Tanimoto speedup or report one.
+Your threshold search over a compound library is too slow, and the usual advice is to use popcount. That advice rarely says which share of the work popcount covers.
 
-After reading, you can build with the right ISA flag so hardware popcount is on and add a bound that never drops a true hit. You can then check the output against a brute-force scan and state the speedup with its conditions.
+Build with the right ISA flag so hardware popcount is on, and add a bound that never drops a true hit. Then check the output against a brute-force scan and state the speedup with its conditions.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - At t = 0.85 and query popcount 100, only rows with popcount 85 to 117 can hit.
 > - Diff row ids and scores against a plain brute-force scan on every query. Equal counts can hide two swapped rows.
 > - Per-thread rates and one-machine aggregates are separate results, and aggregates across different machines are not comparable.
 
 ## How does popcount speed up Tanimoto similarity?
 
-Popcount speeds up Tanimoto similarity by cutting each comparison to one AND and one popcount per 64-bit word, plus a single division, once both bit counts are stored. Tanimoto similarity is T = c / (a + b - c), with three terms:
+Popcount cuts each comparison to one AND and one popcount per 64-bit word, plus a single division, once both bit counts are stored. Tanimoto similarity is T = c / (a + b - c), with three terms:
 
 ![Illustration for How does popcount speed up Tanimoto similarity?](/blog/popcount-tanimoto-speedup/image-1-20890fd12742.webp)
 
@@ -65,7 +65,7 @@ Hardware popcount makes each comparison cheaper but leaves their number unchange
 
 ## How do you get hardware popcount in compiled code?
 
-You get hardware popcount in compiled code by compiling for a CPU that has the POPCNT instruction and calling the compiler's popcount function, which then emits that instruction instead of a software routine.
+Compile for a CPU that has the POPCNT instruction and call the compiler's popcount function, which then emits that instruction instead of a software routine.
 
 1. Check the CPU flag. POPCNT is reported through a CPUID feature flag. On Linux, `grep -m1 -o popcnt /proc/cpuinfo` prints `popcnt` when the flag is set. No output means the instruction is absent, so go to step 5.
 
@@ -89,7 +89,7 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 
  The flag has the same effect as `-mpopcnt` in the GCC line: `count_ones` compiles to the hardware instruction. The binary then runs only on CPUs like the build machine, so build on the host that will serve searches. The [mossflux CLI documentation](https://mossflux.com/docs/cli) lists the subcommands.
 
-5. Pick a fallback when there is no POPCNT. Dalke's [2011 popcount update](http://www.dalkescientific.com/writings/diary/archive/2011/11/02/faster_popcount_update.html) added code from Imran Haque (an SSE2 and SSSE3 version) and from Kim Walisch (improved platform-independent bitslicing and OpenMP support). Use the SSSE3 shuffle lookup if the CPU has SSSE3, and portable bitslicing otherwise. On AVX2 or AVX-512 hardware, vector popcount kernels are a further option; benchmark them against POPCNT on your own fingerprints before switching.
+5. Pick a fallback when there is no POPCNT. Dalke's [2011 popcount update](http://www.dalkescientific.com/writings/diary/archive/2011/11/02/faster_popcount_update.html) added code from Imran Haque (an SSE2 and SSSE3 version) and from Kim Walisch (improved platform-independent bitslicing and OpenMP support). Use the SSSE3 shuffle lookup if the CPU has SSSE3, and portable bitslicing otherwise. On AVX2 or AVX-512 hardware, vector popcount kernels are a further option. Benchmark them against POPCNT on your own fingerprints before switching.
 
 The order is POPCNT where present, SSSE3 or bitslicing otherwise, and vector kernels only if they win on your data. Dalke's benchmark compares lookup tables, bitslicing, SSSE3 and POPCNT on the hardware of its day, so rerun the comparison on your CPU before trusting its ranking.
 
@@ -97,7 +97,7 @@ To measure the cost of the software routine, build twice, once with and once wit
 
 ## Does fingerprint width change the popcount Tanimoto speedup?
 
-Fingerprint width changes the popcount speedup by setting how many 64-bit words each comparison reads, while the per-word work stays one AND and one popcount. Word count is the width divided by 64:
+Fingerprint width sets how many 64-bit words each comparison reads, while the per-word work stays one AND and one popcount. Word count is the width divided by 64:
 
 - 256 bits: 4 `u64` words
 - 1,024 bits: 16 words
@@ -119,11 +119,11 @@ Checking a folded fast path against an unfolded scan would flag differences that
 
 ## How does BitBound pruning add to the popcount Tanimoto speedup?
 
-BitBound pruning adds a second speedup because popcounts alone prove that most rows in a library cannot reach your threshold, so the search never reads their bits. Hardware popcount makes each comparison cheap; pruning removes comparisons, and a full popcount Tanimoto speedup needs both.
+Popcounts alone prove that most rows in a library cannot reach your threshold, so the search never reads their bits. Hardware popcount makes each comparison cheap, and pruning removes comparisons.
 
 Start from T = c / (a + b - c). The shared-bit count c can't exceed the smaller popcount, so c <= min(a, b). T grows as c grows, which gives the bound:
 
-**T(A,B) <= min(a, b) / max(a, b)**
+T(A,B) <= min(a, b) / max(a, b)
 
 For a threshold t, a row with popcount b can only be a hit if t*a <= b <= a/t. Both sides use only the stored popcounts a and b, so ruling a row out needs none of its fingerprint bits.
 
@@ -137,7 +137,7 @@ At t = 0.85 with a query of popcount 40, the arithmetic is:
 - A row with popcount 48 gives T <= 40/48 = 0.833, so it is skipped.
 - A row with popcount 47 gives T <= 40/47 = 0.851, so it stays and gets a full comparison.
 
-Only popcounts 34 to 47 get read. The rest of the popcount-sorted arena is never touched.
+Only popcounts 34 to 47 get read.
 
 The bound has to be computed so it can never drop a true hit.
 
@@ -177,7 +177,7 @@ A faster search is valid only if it returns exactly what a brute-force scan retu
 
 Approximate search is usually judged by recall, where a few missed hits are accepted. Exact search allows no false negatives (a true hit missing) and no false positives (a row listed below the threshold), so a recall of 0.99 fails.
 
-1. Keep a plain scan as the oracle: one loop that computes T = c / (a + b - c) for every row, with no pruning and no index. Don't optimise it; it only has to be easy to read and obviously right.
+1. Keep a plain scan as the oracle: one loop that computes T = c / (a + b - c) for every row, with no pruning and no index. Don't optimise it. It only has to be easy to read and obviously right.
 2. Run every fast path against it. Compare the pruned scan, the inverted bitmap index and the plain scan with each other, as well as with the oracle.
 3. Compare the full result set on every query: row ids and scores, not counts. Two wrong rows can swap in and leave the count unchanged. Compare scores bit for bit as f64.
 4. Fix the tie order for kNN. Rank by exact fraction, then lower popcount, then the earlier row, in the oracle and in the fast path. Without one rule, a correct search looks wrong.
@@ -212,15 +212,13 @@ A 256-bit fingerprint is 4 u64 words and a 2,048-bit one is 32, so each comparis
 
 ## What should you do next?
 
-Take three steps towards a popcount Tanimoto speedup, in order of effort.
+Build with the target ISA and confirm the compiler emits hardware popcount. Use `-mpopcnt` with GCC or `RUSTFLAGS="-C target-cpu=native"` with Rust, then disassemble the hot loop and look for `popcnt`. Build on each kind of machine you deploy to.
 
-**Today:** build with the target ISA and confirm the compiler emits hardware popcount. Use `-mpopcnt` with GCC or `RUSTFLAGS="-C target-cpu=native"` with Rust, then disassemble the hot loop and look for `popcnt`. Build on each kind of machine you deploy to.
+Then add a popcount-window prune to your threshold search. Compute the bound with integer arithmetic and round it down, so a true hit is never dropped. Then run a brute-force scan beside it on every query and fail on any difference in rows, scores or order.
 
-**This week:** add a popcount-window prune to your threshold search. Compute the bound with integer arithmetic and round it down, so a true hit is never dropped. Then run a brute-force scan beside it on every query and fail on any difference in rows, scores or order.
+Record the conditions with every speedup you publish: machine, ISA, dataset, fingerprint width, threshold, threads and trials. A ratio without them can't be reproduced.
 
-**This month:** record the conditions with every popcount Tanimoto speedup you publish: machine, ISA, dataset, fingerprint width, threshold, threads and trials. A ratio without them can't be reproduced.
-
-To try all three on your own data, [run mossflux on your library](https://mossflux.com/#get). It installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, and you can diff its output against your current tool on the same molecules. The [mossflux docs](https://mossflux.com/docs/) are the next read.
+To try this on your own data, [run mossflux on your library](https://mossflux.com/#get). It installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, and you can diff its output against your current tool on the same molecules. The [mossflux docs](https://mossflux.com/docs/) cover the rest.
 
 ## Sources
 

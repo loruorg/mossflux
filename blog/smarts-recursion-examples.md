@@ -22,22 +22,20 @@ tags:
 title: "SMARTS recursion examples: Hits and misses"
 ---
 
-**SMARTS recursion examples all follow one rule: `$(...)` is an atom primitive, tested against a single atom, and it's true when that atom is the first atom of a match of the inner pattern. `[$([CX3]=[OX1])]` matches a three-connected carbon double-bonded to a terminal oxygen. `[NX3;H2,H1;!$(NC=O)]` matches a primary or secondary amine nitrogen that isn't an amide nitrogen.**
+Recursive SMARTS follows one rule: `$(...)` is an atom primitive, tested against a single atom, and it's true when that atom is the first atom of a match of the inner pattern. `[$([CX3]=[OX1])]` matches a three-connected carbon double-bonded to a terminal oxygen. `[NX3;H2,H1;!$(NC=O)]` matches a primary or secondary amine nitrogen that isn't an amide nitrogen.
 
-A SMARTS query run over ChEMBL or an in-house collection can return zero hits, or hits on the wrong atom, when `$(...)` is read as a test on the whole molecule. Every pattern in these SMARTS recursion examples comes with target SMILES and the expected hit or miss.
+A SMARTS query run over ChEMBL or an in-house collection can return zero hits, or hits on the wrong atom, when `$(...)` is read as a test on the whole molecule. Every pattern here comes with target SMILES and the expected hit or miss. Later sections nest the patterns, list the mistakes that break them, and run one query through the mossflux CLI, REST API and MCP tool.
 
-With these SMARTS recursion examples, you'll be able to write recursive patterns, predict hit or miss for a given SMILES, nest them, avoid the mistakes that break them, and run the same query through the mossflux CLI, REST API and MCP tool.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - In brackets, `&` binds before `,` and `,` before `;`, so `[N,O&H1]` and `[N,O;H1]` differ on `CCN`.
 > - `X` counts total connections and `D` explicit ones, so the nitrogen in `CCN` is X3 but D1.
-> - mossflux supports recursive `$(...)` to depth 10; a search past its deadline returns an error, never a partial list.
+> - mossflux supports recursive `$(...)` to depth 10. A search past its deadline returns an error, never a partial list.
 
 ## How do SMARTS recursion examples pick the atom that hits?
 
-Recursive SMARTS works by testing atoms one at a time: a toolkit keeps an atom when it's the first atom of a match of the pattern inside `$()`. Inside a bracket atom, the primitive combines with others through `&`, `,`, `;` and `!`.
+A toolkit tests atoms one at a time and keeps an atom when it's the first atom of a match of the pattern inside `$()`. Inside a bracket atom, the primitive combines with others through `&`, `,`, `;` and `!`.
 
-A recursive atom doesn't match a whole molecule. In all SMARTS recursion examples, the result is a set of atom positions.
+A recursive atom doesn't match a whole molecule. The result is a set of atom positions.
 
 The first atom written inside `$()` is the one that hits, and the rest of the inner pattern is context that must exist around it. In `[$([CX3]=[OX1])]` the hit is the `[CX3]`, and `=[OX1]` only has to sit next to it. Reverse the order to `[$([OX1]=[CX3])]` and the oxygen becomes the hit.
 
@@ -56,21 +54,21 @@ The answer is two atoms: the two carbonyl carbons.
 
 ## SMARTS recursion examples: which atoms hit and which miss?
 
-In each of these SMARTS recursion examples, the pattern hits only the atoms that start a match of its inner SMARTS. The outcomes are worked out from the pattern semantics; none of them is measured output.
+Each pattern hits only the atoms that start a match of its inner SMARTS. The outcomes are worked out from the pattern semantics, not measured.
 
-**1. Positive environment: `[$([CX3]=[OX1])]`**
+Pattern 1, positive environment: `[$([CX3]=[OX1])]`
 
 - `CC(C)=O` (acetone): hits the carbonyl carbon. It has three connections and a double bond to an oxygen with one connection.
 - `CCO` (ethanol): misses. No atom has a double bond to oxygen.
 
-**2. Negation: `[NX3;H2,H1;!$(NC=O)]`**
+Pattern 2, negation: `[NX3;H2,H1;!$(NC=O)]`
 
 - `CCN` (ethylamine): hits the nitrogen, which has three total connections and H2 and isn't an amide nitrogen.
 - `CCNCC` (diethylamine): hits the nitrogen (X3, H1).
 - `CC(=O)N` (acetamide): misses, because the nitrogen passes `NX3` and `H2` but `!$(NC=O)` excludes it.
 - `CCN(CC)CC` (triethylamine): misses, because its nitrogen has H0 and fails `H2,H1`.
 
-**3. Either-position OR: `[$(c1c([OH])cccc1),$(c1ccc([OH])cc1)]`**
+Pattern 3, either-position OR: `[$(c1c([OH])cccc1),$(c1ccc([OH])cc1)]`
 
 The first environment matches a ring carbon next to a hydroxyl-bearing carbon (ortho). The second matches a ring carbon opposite one (para).
 
@@ -78,14 +76,14 @@ The first environment matches a ring carbon next to a hydroxyl-bearing carbon (o
 - Same molecule: the hydroxyl-bearing carbon and the two meta carbons miss, because neither environment places an `[OH]` at their ring positions.
 - `COc1ccccc1` (anisole): 0 hits. The oxygen carries no hydrogen, so `[OH]` fails.
 
-**4. AND of two environments: `[$(*O);$(*CC)]`**
+Pattern 4, AND of two environments: `[$(*O);$(*CC)]`
 
 The `;` requires the same atom to touch an oxygen and to start a `*CC` path.
 
 - `CCCO` (propan-1-ol): hits the CH2 bonded to oxygen. It touches O and starts the path C, C, C.
 - `CCO` (ethanol): misses. The CH2 touches O but has no path of two further carbons, and the methyl carbon doesn't touch O.
 
-**5. Two written forms of one group: `[$([CX3]=[OX1]),$([CX3+]-[OX1-])]`**
+Pattern 5, two written forms of one group: `[$([CX3]=[OX1]),$([CX3+]-[OX1-])]`
 
 This is an OR of two recursive environments. The first matches the carbonyl carbon in `CC(C)=O`. The second matches the same carbon when a structure is written in its charge-separated form, `C[C+](C)[O-]`. Either environment makes the atom a hit.
 
@@ -132,29 +130,29 @@ The bare dot in `[#8].[#8]` joins two patterns with no constraint on which compo
 
 Parentheses add the constraint. In `([#8].[#8])` both oxygens must sit in the same component, so `OCCO` hits and `O.O` misses. In `([#8]).([#8])` each oxygen sits in its own group, so the two must be in different components: `O.O` hits and `OCCO`, a single component, misses.
 
-These SMARTS recursion examples follow Daylight semantics; they aren't mossflux output. Check the supported SMARTS in the [mossflux API docs](https://mossflux.com/docs/api) before you rely on the dot or the parenthesised forms.
+These results follow Daylight semantics and aren't mossflux output. Check the supported SMARTS in the [mossflux API docs](https://mossflux.com/docs/api) before you rely on the dot or the parenthesised forms.
 
 Choose recursion to describe the neighbourhood of one atom, such as a carbonyl carbon or an ortho carbon. The bare `[#8].[#8]` fits when two features must appear anywhere in the input, in one component or in several. The grouped forms `([#8].[#8])` and `([#8]).([#8])` require the features in the same component or in different ones, for example one molecule against a mixture of two.
 
 ## What mistakes break the SMARTS recursion examples you write?
 
-Four mistakes make a recursive SMARTS query return nothing or hit the wrong atom: unbalanced parentheses, bare atoms inside `$()`, reading `X` as `D`, and writing the wrong atom first.
+These mistakes make a recursive SMARTS query return nothing or hit the wrong atom:
 
-1. **Unbalanced parentheses.** `[$(C(=O)N]` leaves the `$(` open, so the query can't parse. The balanced form is `[$(C(=O)N)]`, so count every `(` against a `)` before you run it. mossflux returns an error with a byte position for malformed input, which points at the break.
+1. Unbalanced parentheses. `[$(C(=O)N]` leaves the `$(` open, so the query can't parse. The balanced form is `[$(C(=O)N)]`, so count every `(` against a `)` before you run it. mossflux returns an error with a byte position for malformed input, which points at the break.
 
-2. **Bare atoms inside `$()`.** In `[$(NC=O)]`, `N` and `C` are unbracketed organic-subset atoms, so they're aliphatic and carry no hydrogen or connectivity constraint, and an aromatic nitrogen or carbon won't match. Bracket and constrain when it matters: `[$([NX3][CX3]=[OX1])]`. Use `[#7]` or `[#6]` when aromatic atoms should count too.
+2. Bare atoms inside `$()`. In `[$(NC=O)]`, `N` and `C` are unbracketed organic-subset atoms, so they're aliphatic and carry no hydrogen or connectivity constraint, and an aromatic nitrogen or carbon won't match. Add brackets and constraints when you need them: `[$([NX3][CX3]=[OX1])]`. Use `[#7]` or `[#6]` when aromatic atoms should count too.
 
-3. **`X` read as `D`.** `X` counts total connections including implicit hydrogens, and `D` counts explicit connections. In `CCN` the nitrogen is X3 and D1, so `[NX3]` hits it and `[ND3]` doesn't.
+3. `X` read as `D`. `X` counts total connections including implicit hydrogens, and `D` counts explicit connections. In `CCN` the nitrogen is X3 and D1, so `[NX3]` hits it and `[ND3]` doesn't.
 
-4. **The wrong atom hits.** The first atom inside `$()` is the one the primitive tests. Against `CC(=O)O`, `[$(C=O)]` returns the carbonyl carbon, while `[$(O=C)]` returns the carbonyl oxygen. Write the atom you want back first.
+4. The wrong atom hits. The first atom inside `$()` is the one the primitive tests. Against `CC(=O)O`, `[$(C=O)]` returns the carbonyl carbon, while `[$(O=C)]` returns the carbonyl oxygen. Write the atom you want back first.
 
-These corrected SMARTS recursion examples are plain SMARTS you can reuse. Run them over a SMILES file with the `substruct` subcommand described in the [mossflux CLI docs](https://mossflux.com/docs/cli).
+Run the corrected patterns over a SMILES file with the `substruct` subcommand described in the [mossflux CLI docs](https://mossflux.com/docs/cli).
 
 ## How do you run a recursive SMARTS query with mossflux?
 
-You run a recursive SMARTS query with mossflux by sending one string to one search engine through the CLI, REST or MCP. The query here finds amine nitrogens with one or two hydrogens that aren't amide nitrogens: `[NX3;H2,H1;!$(NC=O)]`.
+Send the same string through the CLI, REST or MCP. The query here finds amine nitrogens with one or two hydrogens that aren't amide nitrogens: `[NX3;H2,H1;!$(NC=O)]`.
 
-1. **Run it from the shell.** Quote the query with single quotes, because a shell reads an unquoted `$` as an expansion. The [CLI reference](https://mossflux.com/docs/cli) documents the `substruct` subcommand:
+1. Run it from the shell. Quote the query with single quotes, because a shell reads an unquoted `$` as an expansion. The [CLI reference](https://mossflux.com/docs/cli) documents the `substruct` subcommand:
 
    ```sh
    mossflux substruct compounds.smi '[NX3;H2,H1;!$(NC=O)]' --limit 20
@@ -162,7 +160,7 @@ You run a recursive SMARTS query with mossflux by sending one string to one sear
 
  `--limit` caps only the printed hits, and the counts stay exact. Add `--timeout` for queries you don't control.
 
-2. **Post it to REST.** The [API reference](https://mossflux.com/docs/api) lists five fields for `POST /v1/substructure`:
+2. Post it to REST. The [API reference](https://mossflux.com/docs/api) lists five fields for `POST /v1/substructure`:
 
    ```json
    {
@@ -176,7 +174,7 @@ You run a recursive SMARTS query with mossflux by sending one string to one sear
 
  Past it you get an error, never a partial list.
 
-3. **Call it over MCP.** Give the same SMARTS string to the `substructure_search` tool.
+3. Call it over MCP. Give the same SMARTS string to the `substructure_search` tool.
 
 [Try the public demo](https://mossflux.com/#demo) first: `https://api.mossflux.com` serves REST and MCP over ChEMBL 37 (2.9 million molecules) on one small 4-thread server. If you post the body from step 2 to `https://api.mossflux.com/v1/substructure`, the engine returns the same rows a brute-force scan would, or an error if the deadline passes.
 
@@ -221,7 +219,7 @@ No. mossflux parses chirality in SMARTS and ignores it, so a chiral mark doesn't
 
 ## What should you do next with SMARTS recursion examples?
 
-Start with one of your existing patterns: confirm the first atom of each `$(...)` is the atom you want back, balance every parenthesis, and check whether each connectivity test should use `X` or `D`.
+Take one of your existing patterns. Confirm the first atom of each `$(...)` is the atom you want back, balance every parenthesis, and check whether each connectivity test should use `X` or `D`.
 
 Next, run `[$([CX3]=[OX1])]` and `[NX3;H2,H1;!$(NC=O)]` over a SMILES file from your own library with `mossflux substruct`, then compare the hit count with a brute-force scan.
 

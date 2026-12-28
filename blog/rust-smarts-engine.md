@@ -23,13 +23,13 @@ tags:
 title: "Rust SMARTS engine: Exact substructure search"
 ---
 
-**A Rust SMARTS engine is a Rust implementation of SMARTS substructure matching, with similarity search alongside, that returns exactly what [a brute-force scan returns](https://mossflux.com/docs/). mossflux is one such engine, written in Rust: [its `mossflux` CLI](https://mossflux.com/docs/cli) searches files from the shell, and [`mossflux serve`](https://mossflux.com/docs/api) answers the same searches over REST, MCP and gRPC.**
+A Rust SMARTS engine is a Rust implementation of SMARTS substructure matching, with similarity search alongside, that returns exactly what [a brute-force scan returns](https://mossflux.com/docs/). mossflux is one such engine, written in Rust: [its `mossflux` CLI](https://mossflux.com/docs/cli) searches files from the shell, and [`mossflux serve`](https://mossflux.com/docs/api) answers the same searches over REST, MCP and gRPC.
 
-You've got a compound library and a substructure to find in it, and a Rust SMARTS engine has to find every match. Say you search for sulfonamides with `S(=O)(=O)N`. If the engine skips one matching row, the answer's wrong. Nothing in the output tells you.
+A substructure search has to find every match in a compound library. Say you search for sulfonamides with `S(=O)(=O)N`. If the engine skips one matching row, the answer is wrong, and nothing in the output tells you.
 
-A Rust SMARTS engine you can read, build and call gives you code to audit and a brute-force scan to compare against. You'll be able to install mossflux, run a SMARTS query on a SMILES file, call it from a service or agent, and know where it stops.
+With an open-source engine, you can audit the code and compare its results against a brute-force scan.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A search past its deadline [returns an error](https://mossflux.com/docs/api), never a partial list (server default 10 s, maximum 60 s).
 > - 114 of 114 queries [agree with RDKit](https://mossflux.com/docs/correctness).
 
@@ -53,7 +53,7 @@ Substructure search is the task of testing whether such a pattern occurs inside 
 
 ## How do you install and query a Rust SMARTS engine?
 
-mossflux, a Rust SMARTS engine, installs from source with `cargo install` and answers a first query through the `mossflux substruct` subcommand.
+mossflux installs from source with `cargo install` and answers a first query through the `mossflux substruct` subcommand.
 
 1. Check your Rust version. Run `rustc --version` first, because an older toolchain fails at compile time.
 
@@ -77,15 +77,15 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 
 Put aspirin, `CC(=O)Oc1ccccc1C(=O)O`, in a one-line file. Query it with the sulfonamide SMARTS `S(=O)(=O)N`.
 
-Aspirin has no sulfur atom, so a correct Rust SMARTS engine reports no match. Treat that as a negative control: if your build reports a hit, something is wrong.
+Aspirin has no sulfur atom, so a correct engine reports no match. Treat that as a negative control: if your build reports a hit, something is wrong.
 
 Now add a second line with sulfanilamide, `Nc1ccc(cc1)S(N)(=O)=O`. It has a sulfur double-bonded to two oxygens and single-bonded to a nitrogen, so that line is the hit and aspirin still isn't. Both results can be checked by reading the structures, without a reference tool.
 
-It's a quick check. When the control and the hit both behave, point the same command at your own library. The [install section on mossflux.com](https://mossflux.com/#get) gives the same `cargo install --git` route.
+When the control and the hit both behave, point the same command at your own library. The [install section on mossflux.com](https://mossflux.com/#get) gives the same `cargo install --git` route.
 
 ## How does a Rust SMARTS engine stay exact?
 
-A SMARTS engine stays exact by letting each fast stage discard only what it can prove cannot match. [mossflux's correctness page](https://mossflux.com/docs/correctness) defines exact this way: a substructure search returns the same rows as a brute-force scan of the whole database, with no false negatives and no false positives.
+Each fast stage discards only what it can prove cannot match. [mossflux's correctness page](https://mossflux.com/docs/correctness) defines exact this way: a substructure search returns the same rows as a brute-force scan of the whole database, with no false negatives and no false positives.
 
 Five stages run in order, and the [mossflux design notes](https://mossflux.com/docs/design) show each one written in the project.
 
@@ -97,7 +97,7 @@ Five stages run in order, and the [mossflux design notes](https://mossflux.com/d
 
 It decides whether one graph sits inside another, so every candidate that reaches it gets a definite yes or no.
 
-The same rule governs every shortcut. A prune rejects only on a proven bound. A limit refuses, and it never changes an answer.
+A prune rejects only on a proven bound. A limit refuses a request and never changes an answer.
 
 Take the sulfonamide `S(=O)(=O)N` against aspirin, `CC(=O)Oc1ccccc1C(=O)O`. Parse reads one sulfur, two double-bonded oxygens and a nitrogen. The query has no ring atoms, so perception adds no ring constraint.
 
@@ -107,24 +107,24 @@ The project checks this against a brute-force oracle, `brute.rs`, and against RD
 
 ## What happens when a SMARTS query is too hard?
 
-A SMARTS query is too hard when the matcher can't finish before its deadline, and mossflux then returns an error instead of an answer.
+When the matcher can't finish before its deadline, mossflux returns an error instead of an answer.
 
-Hard queries come from the problem itself. The [Wikipedia article on the subgraph isomorphism problem](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem) says it generalises both maximum clique and the Hamiltonian cycle test, "and is therefore NP-complete".
+Some queries are hard because of the problem itself. The [Wikipedia article on the subgraph isomorphism problem](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem) says it generalises both maximum clique and the Hamiltonian cycle test, "and is therefore NP-complete".
 
-So every substructure search in this Rust SMARTS engine runs under a deadline. The server default is 10 s and the maximum is 60 s, according to the [mossflux API reference](https://mossflux.com/docs/api), which also lists the request fields.
+So every substructure search in mossflux runs under a deadline. The server default is 10 s and the maximum is 60 s, according to the [mossflux API reference](https://mossflux.com/docs/api), which also lists the request fields.
 
 For queries you don't control, set it yourself: `--timeout` on the CLI, `timeout_ms` on `POST /v1/substructure`.
 
 Past the deadline, the result is an error, never a partial list. A partial list could miss true hits, and mossflux's rule is that every answer has the same rows as a brute-force scan.
 
-This Rust SMARTS engine also caps query and request sizes to guard against untrusted input.
+mossflux also caps query and request sizes to guard against untrusted input.
 
 - SMARTS up to 2,048 atoms
 - queries up to 4,096 bytes
 - request bodies up to 64 KiB
 - at most 10,000 hits per request
 
-When a search times out, tighten the query: name elements, ring membership or neighbour counts so the matcher has fewer ways to try. Retrying with a bigger number only waits longer on the same search.
+When a search times out, tighten the query: name elements, ring membership or neighbour counts so the matcher has fewer ways to try. A longer timeout only waits longer on the same search.
 
 ## How fast is a Rust SMARTS engine for substructure search?
 
@@ -141,7 +141,7 @@ The [mossflux benchmarks documentation](https://mossflux.com/docs/benchmarks) pu
 | Trials | Median of 3 |
 | Result | 5.2 to 160 million molecules a second per thread |
 
-The range spans the whole battery. The rate depends on the query, so a Rust SMARTS engine's speed isn't one number. If you plan capacity, time your own queries on your own data.
+The range spans the whole battery. The rate depends on the query. If you plan capacity, time your own queries on your own data.
 
 No billion-scale substructure claim is made. This range is the only substructure speed mossflux states.
 
@@ -177,7 +177,7 @@ Agents and services call mossflux through `mossflux serve`, and [the mossflux AP
 
 7. Plan for the limits. Each request returns at most 10,000 hits, and 4 searches run at once by default (more wait).
 
-The Docker image is `loruorg/mossflux` (x86-64; on arm64, build the image from the Dockerfile). The [deploy page](https://mossflux.com/docs/deploy) covers it, with the Docker Compose and Kubernetes manifests.
+The Docker image is `loruorg/mossflux` (x86-64 only, so on arm64 you build the image from the Dockerfile). The [deploy page](https://mossflux.com/docs/deploy) covers it, with the Docker Compose and Kubernetes manifests.
 
 ## What does mossflux cost, and what does it not do?
 
@@ -196,7 +196,7 @@ mossflux does not provide:
 3. Tautomer handling: two tautomers of one compound are two different molecules.
 4. Approximate search: there is no LSH and no ANN, only exact search.
 
-Canonicalisation is your job before ingestion, since this Rust SMARTS engine doesn't do it.
+Canonicalisation is your job before ingestion.
 
 On correctness against RDKit, [the mossflux correctness docs](https://mossflux.com/docs/correctness) report that 114 of 114 queries agree in the RDKit differential. That result covers substructure search on those 114 queries only.
 
@@ -224,7 +224,7 @@ In the RDKit differential, 114 of 114 queries agree. The tests are described in 
 
 ## Next steps: query your own library
 
-[Run it on your library](https://mossflux.com/#get) today: install from source with `cargo install --git` (Rust 1.95 or later), then run `mossflux substruct` on a SMILES file with the aspirin control and a pattern such as `S(=O)(=O)N`.
+[Run it on your library](https://mossflux.com/#get): install from source with `cargo install --git` (Rust 1.95 or later), then run `mossflux substruct` on a SMILES file with the aspirin control and a pattern such as `S(=O)(=O)N`.
 
 Before loading production data, canonicalise salts, tautomers and stereo in your own pipeline. Then set `--timeout` or `timeout_ms` on every query that comes from users or agents.
 

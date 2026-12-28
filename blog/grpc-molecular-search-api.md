@@ -23,15 +23,15 @@ tags:
 title: "gRPC molecular search API: Setup and calls"
 ---
 
-**A grpc molecular search api puts chemical structure search behind a typed service contract: the [mossflux API docs](https://mossflux.com/docs/api) say `mossflux serve` opens gRPC on port 50051 with the `mossflux.v1.Search` service and four methods (`ListDatabases`, `Similarity`, `Substructure`, `Molecule`). According to the [mossflux docs](https://mossflux.com/docs/), it searches molecules by Tanimoto similarity and SMARTS substructure, and every result matches a brute-force scan. [mossflux is open source](https://github.com/loruorg/mossflux) and free, with no hosted service.**
+A gRPC molecular search API puts chemical structure search behind a typed service contract: the [mossflux API docs](https://mossflux.com/docs/api) say `mossflux serve` opens gRPC on port 50051 with the `mossflux.v1.Search` service and four methods (`ListDatabases`, `Similarity`, `Substructure`, `Molecule`). According to the [mossflux docs](https://mossflux.com/docs/), it searches molecules by Tanimoto similarity and SMARTS substructure, and every result matches a brute-force scan. [mossflux is open source](https://github.com/loruorg/mossflux) and free, with no hosted service.
 
 This guide is for engineers who want a gRPC molecular search API inside their own services.
 
-By the end you can start the server, get the contract, make a `Similarity` call with aspirin and a `Substructure` call with a sulfonamide, and handle the errors, deadlines and limits that come back.
+It starts the server, gets the contract, makes a `Similarity` call with aspirin and a `Substructure` call with a sulfonamide, and covers the errors, deadlines and limits that come back.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A search past its deadline (server default 10 s, maximum 60 s) returns an error, never a partial list.
-> - Each request is capped at 10,000 hits, and 4 searches run concurrently by default; more wait.
+> - Each request is capped at 10,000 hits, and 4 searches run concurrently by default while more wait.
 > - The in-memory index needs about 2.5 KB of RAM per molecule, and `/ready` returns 503 until every database is loaded.
 
 ## What is a gRPC molecular search API, and what does mossflux expose?
@@ -47,17 +47,17 @@ A gRPC molecular search API answers chemical structure queries through typed rem
 
 Tanimoto similarity is the number of bits two fingerprints share divided by the number of bits set in either.
 
-You add one or more databases with `--db NAME=PATH`. The [CLI docs](https://mossflux.com/docs/cli) put it this way: a database is a served SMILES file, and the server computes its own 2048-bit ECFP4-style fingerprints. A similarity query is therefore just a SMILES. These bits are mossflux's own and aren't RDKit-compatible.
+You add one or more databases with `--db NAME=PATH`. According to the [CLI docs](https://mossflux.com/docs/cli), a database is a served SMILES file, and the server computes its own 2048-bit ECFP4-style fingerprints, so a similarity query is a SMILES. These bits are mossflux's own and aren't RDKit-compatible.
 
 The gRPC section of the API documentation and the `.proto` file define the exact request and response fields. The same documentation says `mossflux serve` answers the same searches over REST, MCP and gRPC.
 
-One process serves REST (JSON) and MCP on port 8080 and gRPC on port 50051, all over one engine. The three transports can't disagree, because there's only one implementation behind them.
+One process serves REST (JSON) and MCP on port 8080 and gRPC on port 50051, all over one engine. With one implementation behind them, the three transports can't disagree.
 
 The REST equivalents are the routes `databases`, `similarity`, `substructure` and `molecule`. On your own machine, a gRPC client reaches `localhost:50051`, and a browser or `curl` reaches port 8080 of the same process.
 
 ## How do you run a gRPC molecular search server?
 
-A gRPC molecular search API server is one `mossflux serve` process that loads SMILES files into memory and answers on port 50051. Setup takes six steps.
+A gRPC molecular search API server is one `mossflux serve` process that loads SMILES files into memory and answers on port 50051.
 
 1. Install the CLI from source. You need Rust 1.95 or later. The [CLI reference](https://mossflux.com/docs/cli) lists every `serve` flag.
 
@@ -77,7 +77,7 @@ The server is up when `/ready` answers 200 and `ListDatabases` returns the names
 
 ## How do you get the `.proto` contract for a gRPC molecular search API?
 
-You get the mossflux `.proto` contract from the gRPC section of the API docs and from the repository, then generate the client with your own gRPC toolchain. Every stub derives from that file.
+Take the `.proto` contract from the gRPC section of the API docs or from the repository, then generate the client with your own gRPC toolchain.
 
 1. Open the published contract. Read the gRPC section of the [mossflux API documentation](https://mossflux.com/docs/api), which describes how `mossflux serve` answers searches over REST, MCP and gRPC. The source is in the [mossflux repository](https://github.com/loruorg/mossflux). Take the `.proto` file from those pages as they present it, and don't guess a path inside the repository.
 
@@ -89,11 +89,11 @@ You get the mossflux `.proto` contract from the gRPC section of the API docs and
 
 5. Test from the shell if you like. The [grpcurl README](https://github.com/fullstorydev/grpcurl) describes the tool as "basically curl for gRPC servers." Give it the `.proto` file and a method name, and add transport flags only as your own server's setup requires.
 
-mossflux ships the contract and the server, and nothing else on the client side. It has no Python bindings, no crates.io release and no prebuilt CLI binaries, so don't search PyPI or crates.io for a client package. The CLI installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
+mossflux ships the contract and the server, but no client. It has no Python bindings, no crates.io release and no prebuilt CLI binaries, so don't search PyPI or crates.io for a client package. The CLI installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
 
 ## How do you run a similarity and substructure search over gRPC?
 
-You run both searches by calling `mossflux.v1.Search` on port 50051 with a request message that holds a query string and a database name. Both calls assume your server runs on `localhost:50051` without TLS, and that you add your copy of the contract to each `grpcurl` command with `-proto` and `-import-path`.
+Call `mossflux.v1.Search` on port 50051 with a request message that holds a query string and a database name. Both calls assume your server runs on `localhost:50051` without TLS, and that you add your copy of the contract to each `grpcurl` command with `-proto` and `-import-path`.
 
 1. Send the similarity request, with aspirin as the query SMILES. The [API docs](https://mossflux.com/docs/api) list `smiles`, `threshold`, `k`, `limit` and `db` for similarity. A threshold returns every molecule at or above it, and `k` returns the k nearest. Match each name against the message in your `.proto` before you send, because `grpcurl` rejects a field the message doesn't define.
 
@@ -103,7 +103,7 @@ grpcurl -plaintext \
   localhost:50051 mossflux.v1.Search/Similarity
 ```
 
-2. Read the similarity response. It's a list of hits, each holding a molecule identifier from the database and its exact Tanimoto score; the `.proto` gives the field names. Canonicalisation (salts, tautomers, stereo) is done before ingestion, so two different structures can both score 1.0.
+2. Read the similarity response. It's a list of hits, each holding a molecule identifier from the database and its exact Tanimoto score. The `.proto` gives the field names. Canonicalisation (salts, tautomers, stereo) is done before ingestion, so two different structures can both score 1.0.
 
 3. Send the substructure request, with the sulfonamide SMARTS as the query. A plain SMILES is also a valid SMARTS, so `c1ccncc1` works as a query too.
 
@@ -117,7 +117,7 @@ grpcurl -plaintext \
 
 5. Read the substructure response. It lists the matching molecules, each with its database identifier. A substructure hit has no similarity score, because the match is exact: the hits are the rows a brute-force scan finds.
 
-Each call returns a hit list or an error status that names the problem. Both calls take a database name, and it must be one you started with `--db NAME=PATH`; `ListDatabases` shows which names the server has loaded.
+Each call returns a hit list or an error status that names the problem. Both calls take a database name, and it must be one you started with `--db NAME=PATH`. `ListDatabases` shows which names the server has loaded.
 
 ## What happens on timeouts and limits in a gRPC molecular search API?
 
@@ -131,19 +131,19 @@ Past the deadline the answer is an error, never a partial list. Every list a cli
 
 The [gRPC guide to status codes](https://grpc.io/docs/guides/status-codes/) explains what the client sees: gRPC reports a failed call through a status code, and the call returns no result message. Handle the status in your client's error path, as you would for any other failed call.
 
-Each request is limited to 10,000 hits. A limit refuses, and it never changes an answer.
+Each request is limited to 10,000 hits. A limit refuses a request and never changes an answer.
 
 The server runs 4 searches at once by default. Further requests wait their turn.
 
 The [security page](https://mossflux.com/docs/security) sets the input limits. SMILES can have up to 65,534 atoms and SMARTS up to 2,048 atoms.
 
-Malformed or oversized input is refused with an error that carries a byte position or a line number. That position lets you fix a bad SMILES or SMARTS string without guessing which character failed.
+Malformed or oversized input is refused with an error that carries a byte position or a line number. That position shows which character of a bad SMILES or SMARTS string failed.
 
 The [correctness page](https://mossflux.com/docs/correctness) describes how the exact results are tested against a brute-force oracle.
 
 ## What does gRPC change about molecular search, and what does it not?
 
-gRPC changes how a client talks to mossflux, and nothing about what the engine searches or how fast the search runs.
+gRPC changes only how a client talks to mossflux. The engine and the search speed stay the same.
 
 | Aspect | gRPC changes | gRPC leaves unchanged |
 | --- | --- | --- |
@@ -192,15 +192,13 @@ They return the same results, because one engine serves all three transports: RE
 
 ## What should you do next with your gRPC molecular search API?
 
-Three steps take a gRPC molecular search API from a fresh install to a service you can size, ordered by effort.
-
-1. Today, install the CLI or pull the Docker image, start `mossflux serve` with one `--db NAME=PATH`, and wait for `/ready` to return 200.
-2. This week, generate stubs from the `.proto`, call `Similarity` and `Substructure` with your own SMILES and SMARTS, and set a deadline on every query you don't control.
-3. Then read the [benchmarks](https://mossflux.com/docs/benchmarks) and [security limits](https://mossflux.com/docs/security) pages for the conditions behind every number.
+1. Install the CLI or pull the Docker image, start `mossflux serve` with one `--db NAME=PATH`, and wait for `/ready` to return 200.
+2. Generate stubs from the `.proto`, call `Similarity` and `Substructure` with your own SMILES and SMARTS, and set a deadline on every query you don't control.
+3. Read the [benchmarks](https://mossflux.com/docs/benchmarks) and [security limits](https://mossflux.com/docs/security) pages for the conditions behind every number.
 
 The [mossflux docs home](https://mossflux.com/docs/) holds the full reference for all three transports.
 
-[Run it on your library](https://mossflux.com/#get). Start with one database and one query; if the results don't fit your workflow, stop the process and nothing else on the machine has changed.
+[Run it on your library](https://mossflux.com/#get). Start with one database and one query. If the results don't fit your workflow, stop the process.
 
 ## Sources
 

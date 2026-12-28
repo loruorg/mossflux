@@ -22,13 +22,13 @@ title: Which open source Arthor alternatives fit you?
 updatedDate: "2026-12-24"
 ---
 
-**[Arthor](https://www.nextmovesoftware.com/arthor.html) is a molecular similarity and substructure search engine. Four Arthor alternatives, open source and self-hosted, can search a compound library: mossflux, FPSim2, chemfp and RDKit. Pick one by workload, then test it for exactness: an exact tool returns the same rows as a brute-force scan, with no false negatives and no false positives.**
+[Arthor](https://www.nextmovesoftware.com/arthor.html) is a molecular similarity and substructure search engine. Four open-source, self-hosted Arthor alternatives can search a compound library: mossflux, FPSim2, chemfp and RDKit. Pick one by workload, then test it for exactness: an exact tool returns the same rows as a brute-force scan, with no false negatives and no false positives.
 
 This is for anyone who searches a compound library such as ChEMBL 37, which [holds 2,896,304 molecules](https://mossflux.com/docs/deploy), for compounds similar to aspirin `CC(=O)Oc1ccccc1C(=O)O` or containing sulfonamide `S(=O)(=O)N`. Open-source tools let you read the code and self-host the search.
 
-You will be able to match a tool to your job by search type, index model, API access, scale and licence. You will also be able to check its hits against a brute-force scan.
+The sections below match each tool to a job by search type, index model, API access, scale and licence, and show how to check its hits against a brute-force scan.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Test every candidate on your own library, with queries that return zero hits and thousands of hits.
 > - The [Arthor similarity comparison](https://mossflux.com/docs/benchmarks) is per thread: 0.93 to 1.45 billion molecules a second (synthetic 50M 256-bit rows) against Arthor's published 0.9 to 1.2. No aggregate win is claimed.
 > - In mossflux, [a timed-out substructure search](https://mossflux.com/docs/api) returns an error, never a partial list.
@@ -36,7 +36,7 @@ You will be able to match a tool to your job by search type, index model, API ac
 
 ## Which open-source Arthor alternatives can search a compound library?
 
-There are several Arthor alternatives open source teams can run on their own hardware, and this guide compares four of them side by side. The table sets out language, search types and whether each one needs Python, so you can shortlist by how you plan to call the search.
+Teams can run all four of these tools on their own hardware. Shortlist them by language, search types and whether you can call the search without Python.
 
 ![Illustration for Which open-source Arthor alternatives can search a compound library?](/blog/arthor-alternatives-open-source/image-1-2b9024cf39a9.webp)
 
@@ -52,7 +52,7 @@ Its [GitHub repository](https://github.com/loruorg/mossflux) gives the licence a
 
 [RDKit's README](https://github.com/rdkit/rdkit) calls it software "written in C++ and Python". Its [Getting Started guide](https://www.rdkit.org/docs/GettingStartedInPython.html) has separate sections on substructure searching and on fingerprinting and molecular similarity, so it covers both query types inside one toolkit.
 
-mossflux and RDKit both run substructure and similarity search, and only mossflux lists kNN and SMARTS together. Each project publishes its licence terms in its own repository; read them before you ship anything.
+mossflux and RDKit both run substructure and similarity search, and only mossflux lists kNN and SMARTS together. Each project publishes its licence terms in its own repository. Read them before you ship anything.
 
 - mossflux suits a standalone Rust binary or server that runs exact threshold, kNN and SMARTS queries.
 - FPSim2 suits similarity search inside a Python workflow.
@@ -73,13 +73,13 @@ mossflux holds its index in memory and has no on-disk index yet. Its [sizing pag
 
 Check whether a tool is a library, a command or a service. For agents, mossflux's [guide to MCP for chemistry agents](https://mossflux.com/blog/mcp-server-chemistry-agents) notes that an MCP server "exposes searches as tools over stdio or Streamable HTTP."
 
-Accept a scale figure only with its conditions: machine, fingerprint width, threshold, threads and dataset. A bare molecules-a-second figure is not a result. Ask for the number of trials as well, and prefer a median over a single best run. Then repeat the measurement on your own hardware and library, because a figure from another machine tells you little about yours.
+Accept a scale figure only with its conditions: machine, fingerprint width, threshold, threads and dataset. Ask for the number of trials as well, and prefer a median over a single best run. Then repeat the measurement on your own hardware and library, because a figure from another machine tells you little about yours.
 
 On licensing, mossflux's [guide to checking a search licence](https://mossflux.com/blog/open-source-molecular-search-license) states: "An open source molecular search license covers the code only; the compound library has its own terms."
 
 ## How do you check that a search returns every true hit?
 
-A search returns every true hit when its hit set equals the hit set of a brute-force scan: no false negatives (a missed row) and no false positives (a row that doesn't qualify). Speed says nothing about this. Four steps work against any tool and follow the same method as [testing recall for exact and approximate search](https://mossflux.com/blog/exact-approximate-chemical-similarity-search).
+A search returns every true hit when its hit set equals the hit set of a brute-force scan: no false negatives (a missed row) and no false positives (a row that doesn't qualify). These four steps work against any tool and follow the same method as [testing recall for exact and approximate search](https://mossflux.com/blog/exact-approximate-chemical-similarity-search).
 
 1. Pick a sample of queries. Include aspirin `CC(=O)Oc1ccccc1C(=O)O` for similarity, a SMARTS such as `S(=O)(=O)N`, and queries that return zero hits and thousands of hits.
 2. Build the oracle. Score or match every row against every query with a plain loop, with no index and no pruning, and save each hit list.
@@ -139,7 +139,7 @@ ChEMBL 37 is CC BY-SA 3.0 according to [ChEMBL at EMBL-EBI](https://www.ebi.ac.u
 
 ## Run an exact search on your own library
 
-To run an exact search on your own library, install mossflux, search an FPS file and a SMILES file, and diff each hit list against a brute-force scan of the same file.
+Search an FPS file and a SMILES file, and diff each hit list against a brute-force scan of the same file.
 
 [Run it on your library](https://mossflux.com/#get): install mossflux from source with Rust 1.95 or later.
 

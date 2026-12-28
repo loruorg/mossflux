@@ -19,13 +19,11 @@ tags:
 title: Difference between ECFP4 and morgan fingerprints
 ---
 
-**ECFP is a [named algorithm](https://www.chemstitch.ai/blog/morgan-fingerprint-radius-2-vs-3) (Rogers & Hahn, J. Chem. Inf. Model. 2010) whose number is a diameter, while Morgan is RDKit's implementation, which takes a radius, so [ECFP4 corresponds to Morgan radius 2](https://stackoverflow.com/questions/68359701/which-rdkit-fingerprint-corresponds-to-the-ecfp4-fingerprint). The ecfp4 vs morgan fingerprint difference is one of scope: algorithm versus implementation. Check bits and scores before treating fingerprints from two toolkits as interchangeable.**
+ECFP is a [named algorithm](https://www.chemstitch.ai/blog/morgan-fingerprint-radius-2-vs-3) (Rogers & Hahn, J. Chem. Inf. Model. 2010) whose number is a diameter, while Morgan is RDKit's implementation, which takes a radius, so [ECFP4 corresponds to Morgan radius 2](https://stackoverflow.com/questions/68359701/which-rdkit-fingerprint-corresponds-to-the-ecfp4-fingerprint). Check bits and scores before treating fingerprints from two toolkits as interchangeable.
 
-A paper gives a Tanimoto cutoff on ECFP4, or your index was built with one toolkit and your queries come from another. Before you reuse either, you need the ecfp4 vs morgan fingerprint difference in checkable terms.
+A paper gives a Tanimoto cutoff on ECFP4, or your index was built with one toolkit and your queries come from another. Before you reuse either, find out what the name ECFP4 fixes, what depends on the code that produced the bits, and which settings to record so a hit list can be reproduced.
 
-After reading, you'll be able to tell what the name fixes, what depends on the code that produced the bits, and which settings to record so a hit list can be reproduced.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - [Treat each toolkit's ECFP4](https://www.chemstitch.ai/blog/morgan-fingerprint-radius-2-vs-3) as its own implementation, and check any published cutoff before reuse.
 > - Radius, folded width and bits versus counts each move a Tanimoto score further than the label does.
 > - Two exact indexes that return different hits are reading different fingerprints.
@@ -96,7 +94,7 @@ An exact similarity index reads whatever bits it is given, so the fingerprint is
 
 [mossflux's documentation](https://mossflux.com/docs/) notes that `score == 1.0` means equal bits, not the same compound. Canonicalisation (salts, tautomers, stereo) is your job before ingestion, including [salt stripping before fingerprinting](https://mossflux.com/blog/salt-stripping-fingerprinting).
 
-According to the [mossflux API reference](https://mossflux.com/docs/api), `mossflux serve` computes its own 2048-bit ECFP4-style fingerprints, so a query is just a SMILES such as `CC(=O)Oc1ccccc1C(=O)O`. These bits are mossflux's own, and RDKit and other toolkits produce different ones.
+According to the [mossflux API reference](https://mossflux.com/docs/api), `mossflux serve` computes its own 2048-bit ECFP4-style fingerprints, so a query is a SMILES such as `CC(=O)Oc1ccccc1C(=O)O`. These bits are mossflux's own, and RDKit and other toolkits produce different ones.
 
 To search RDKit Morgan bits instead, generate them with `rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)`, write an FPS file and [run `mossflux search`](https://mossflux.com/docs/cli) over it (FPS file, plain or gzip). [Checking RDKit fingerprints across toolkits](https://mossflux.com/blog/rdkit-fingerprint-compatibility) covers the comparison step.
 
@@ -121,11 +119,11 @@ RDKit offers both. [RDKit's Morgan functions](https://stackoverflow.com/question
 
 ### Can mossflux search count-based Morgan fingerprints?
 
-If you've got count fingerprints, reduce them to bits before you write the FPS file.
+Reduce count fingerprints to bits before you write the FPS file.
 
 ## Search your library with a fingerprint you can reproduce
 
-A reproducible search starts with one fingerprint recipe, written down, and an exact search run over it.
+Write down one fingerprint recipe and run an exact search over it.
 
 Install [mossflux](https://mossflux.com) from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli` and [run it on your library](https://mossflux.com/#get).
 

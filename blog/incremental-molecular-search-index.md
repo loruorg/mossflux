@@ -27,10 +27,10 @@ An incremental molecular search index makes new molecules searchable without reb
 
 Compound libraries gain molecules between releases: a ChEMBL update, a week of in-house registrations. With a full rebuild, nobody can search the new rows until the index is rebuilt and memory is re-sized.
 
-After reading, you can tell the two meanings of "incremental" apart, test the exactness guarantee on your own data, weigh an append against a rebuild and plan around the limits of release 0.1.0.
+Before you plan around an append, check which meaning of "incremental" a tool uses, test its exactness on your own data and compare the cost with a rebuild. The limits below are those of mossflux release 0.1.0.
 
-> **Key Takeaways**
-> - A full [in-memory build](https://mossflux.com/docs/deploy) of ChEMBL 37 (2,896,304 molecules) takes 33 to 41 s; an append skips that work for indexed molecules.
+> **Key takeaways**
+> - A full [in-memory build](https://mossflux.com/docs/deploy) of ChEMBL 37 (2,896,304 molecules) takes 33 to 41 s. An append skips that work for indexed molecules.
 > - A prune rejects a row only on a proven bound, so adding a segment cannot change an answer.
 > - No append-throughput number is claimed.
 
@@ -42,19 +42,19 @@ An incremental molecular search index is an index that accepts new molecules wit
 
 In sequence search, "incremental" has a second meaning: merging the results of separate searches. Tools such as [iSeqSearch](https://github.com/EESI/Incremental-Protein-Search) work this way. The searches stay separate, and only their outputs are combined.
 
-For a growing compound library, the first meaning is the useful one. The incremental molecular search index itself grows, and a query sees old and new rows through one engine.
+A growing compound library needs the first meaning. The index itself grows, and a query sees old and new rows through one engine.
 
 ### What it means for SMILES, fingerprints and SMARTS
 
 In cheminformatics, a new molecule arrives as a SMILES string. It becomes a fixed-width bit-vector fingerprint, and Tanimoto similarity compares those bits. SMARTS substructure queries run against the same rows.
 
-New fingerprints go into a new segment of the incremental molecular search index in memory, and existing segments stay as they are.
+New fingerprints go into a new segment in memory, and existing segments stay as they are.
 
 Appending a segment avoids repeating the full build for molecules already indexed. Search for aspirin, `CC(=O)Oc1ccccc1C(=O)O`, at a Tanimoto threshold of 0.7, append 10,000 new SMILES and repeat the query: the second answer lists the same rows a brute-force scan of the old and new molecules together would return.
 
 ## How does an incremental molecular search index append without a rebuild?
 
-An incremental molecular search index appends without a rebuild by placing new molecules in a new segment and leaving the existing segments as they are. mossflux calls this [segmented append](https://mossflux.com/docs/design). It happens in memory, and it changes no answer.
+New molecules go into a new segment, and the existing segments stay as they are. mossflux calls this [segmented append](https://mossflux.com/docs/design). It happens in memory, and it changes no answer.
 
 An answer can't change because the prune is exact. The BitBound prune skips a row when the Tanimoto threshold t is impossible given the popcounts of the two fingerprints.
 
@@ -66,15 +66,15 @@ Smaller rows follow the same rule. A row with 15 set bits (15/20 = 0.75) is reje
 
 mossflux runs this prune over a popcount-sorted arena. It uses a rational bound that is rounded down, so rounding can never drop a true hit.
 
-The verdict of such a prune depends on three things: the row's popcount, the query's popcount and t. No other segment enters into it. A row rejected in segment one is rejected whether or not segment two exists.
+That prune depends only on the row's popcount, the query's popcount and t. A row rejected in segment one is rejected whether or not segment two exists.
 
-Correctness across segments follows from that:
+So, across segments:
 
 - Each old row is accepted or rejected exactly as before.
 - In threshold search, the full answer is the old hits plus whatever the new segment contributes.
 - In kNN, a new row enters the k nearest only if its exact score beats an old one, which is what a scan of the full set would return.
 
-Appending adds rows to consider. It can't turn a rejected row into a hit or a hit into a miss, so the incremental molecular search index stays equal to a brute-force scan of every molecule.
+Appending can't turn a rejected row into a hit or a hit into a miss, so the results stay equal to a brute-force scan of every molecule.
 
 ## Does an incremental molecular search index return the same rows as a scan?
 
@@ -90,7 +90,7 @@ The mossflux [correctness page](https://mossflux.com/docs/correctness) covers wh
 
 Merge-based search solves a different problem. The [iSeqSearch GitHub page](https://github.com/EESI/Incremental-Protein-Search) says "Incremental Protein Search is a tool designed to merge protein search results." Each search runs on its own data, and the tool combines the outputs.
 
-mossflux instead extends one incremental molecular search index, so a new molecule goes through the same engine as the old ones.
+mossflux extends one index, so a new molecule goes through the same engine as the old ones.
 
 Clustered vector indexes are a third design. The [Ada-IVF paper](https://arxiv.org/html/2411.00970v1), "Incremental IVF Index Maintenance for Streaming Vector Search," concerns an IVF index that has to be maintained as vectors stream in. That's a different index family from a popcount-sorted fingerprint arena.
 
@@ -102,7 +102,7 @@ Each design fits a different job:
 
 ## How do you check that a grown index matches a brute-force scan?
 
-You check a grown index by running one query before and after an append, then diffing both answers against a brute-force scan of the full set. The query here is aspirin, `CC(=O)Oc1ccccc1C(=O)O`.
+Run one query before and after an append, then diff both answers against a brute-force scan of the full set. The query here is aspirin, `CC(=O)Oc1ccccc1C(=O)O`.
 
 The [CLI page](https://mossflux.com/docs/cli) says the binary "searches files from the shell and runs the server." The [API page](https://mossflux.com/docs/api) "lists the endpoints, their fields and the limits."
 
@@ -147,7 +147,7 @@ The [deploy page](https://mossflux.com/docs/deploy) gives the rebuild figures. C
 
 Those figures apply to that dataset and to the in-memory build at start. Every restart repeats the full build from the SMILES file.
 
-Memory sizing applies to the grown library as well. Size RAM for the total row count of the grown incremental molecular search index, not for the rows you started with.
+Memory sizing applies to the grown library as well. Size RAM for the total row count after the append, not for the rows you started with.
 
 The [benchmarks page](https://mossflux.com/docs/benchmarks) holds the measured results with their conditions. Use the rebuild figure as the ceiling you can plan around.
 
@@ -161,7 +161,7 @@ A full rebuild fits a library that changes at release boundaries, where one rest
 
 ## What can the mossflux index not do yet?
 
-As of release 0.1.0, the mossflux index lives in memory, runs in one process, and has no persistence, deletes, compaction, sharding or write-ahead log; row ids are u32. The [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists 0.1.0 as the initial release, so the limits below describe that release.
+As of release 0.1.0, the mossflux index lives in memory, runs in one process, and has no persistence, deletes, compaction, sharding or write-ahead log. Row ids are u32. The [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists 0.1.0 as the initial release, so the limits below describe that release.
 
 1. Not persisted yet. The index is [built in memory at start](https://mossflux.com/docs/deploy) and is not saved to disk, so every start rebuilds from the SMILES file. [`GET /ready`](https://mossflux.com/docs/api) returns 503 until the build finishes.
 2. No deletes. To drop a molecule, remove its line from the SMILES file and restart.
@@ -193,8 +193,6 @@ To drop a molecule, remove it from the SMILES file and restart.
 They aren't the same. iSeqSearch is a tool that merges protein search results from separate runs. mossflux extends a live index, so new molecules become searchable with no rebuild and no result lists to merge.
 
 ## Next steps for an append-friendly molecular search workflow
-
-The next steps are to check the 0.1.0 limits against your library, install mossflux from source and test an append against a brute-force scan of your own data.
 
 Start with the [design](https://mossflux.com/docs/design) and [correctness](https://mossflux.com/docs/correctness) pages, then compare the limits with your library's size and update pattern.
 

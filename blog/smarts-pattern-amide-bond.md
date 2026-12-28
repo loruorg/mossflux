@@ -22,13 +22,13 @@ title: How to write a SMARTS pattern for an amide bond
 updatedDate: "2026-12-25"
 ---
 
-**The portable SMARTS pattern for amide bond is `[NX3][CX3](=[OX1])[#6]`, written only in Daylight-syntax primitives. `X3` fixes three connections on nitrogen and carbon, `=[OX1]` demands a terminal carbonyl oxygen, and `[#6]` requires a carbon on the acyl side, so formamide is left out. If the carbonyl carbon may be aromatic, as in 2-pyridone, swap `[CX3]` for `[#6X3]`.**
+The portable SMARTS pattern for an amide bond is `[NX3][CX3](=[OX1])[#6]`, written only in Daylight-syntax primitives. `X3` fixes three connections on nitrogen and carbon, `=[OX1]` demands a terminal carbonyl oxygen, and `[#6]` requires a carbon on the acyl side, so formamide is left out. If the carbonyl carbon may be aromatic, as in 2-pyridone, swap `[CX3]` for `[#6X3]`.
 
-You'll need a precise SMARTS pattern for amide bond whenever you filter a compound library by functional group. A pattern that leaves one atom unconstrained returns rows that aren't amides. One written only with aliphatic symbols can skip ring amides that a toolkit perceives as aromatic.
+Filtering a compound library by functional group needs a precise pattern. A pattern that leaves one atom unconstrained returns rows that aren't amides. One written only with aliphatic symbols can skip ring amides that a toolkit perceives as aromatic.
 
-After reading, you can write the pattern atom by atom, test it by hand on known SMILES, and run it over a full library so that it returns the same rows as a brute-force scan.
+This article builds the pattern atom by atom, tests it by hand on known SMILES, and runs it over a full library.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - `X<n>` counts implicit hydrogens, so `[NX3]` passes primary, secondary and tertiary amide nitrogens alike.
 > - `[NX3;H2,H1;!$(NC=O)]` finds amines that are not amides.
 > - Keep RDKit extensions out of a shared amide query, because only the Daylight-syntax core is portable.
@@ -43,22 +43,17 @@ The amide SMARTS `[NX3][CX3](=[OX1])[#6]` describes four atoms: a three-connecte
 - `(=[OX1])` is a branch. The `=` demands a double bond, and `X1` makes the oxygen terminal. A doubly bonded oxygen with a second neighbour does not match.
 - `[#6]` is any carbon, aliphatic or aromatic, selected by atomic number. It forces the third neighbour of the carbonyl carbon to be a carbon.
 
-That last atom is what separates amides from their relatives. A hydrogen counts toward the carbon's `X3`, but it is never offered to `[#6]` as an atom.
+That last atom separates amides from their relatives. A hydrogen counts toward the carbon's `X3`, but it is never offered to `[#6]` as an atom.
 
 ### Worked match
 
-Paracetamol, `CC(=O)Nc1ccc(O)cc1`, is a hit. Here's the check, one atom at a time:
-
-- The nitrogen has the carbonyl carbon, an aromatic carbon and one implicit hydrogen, so `X3` holds.
-- The carbonyl carbon has the methyl, the oxygen and the nitrogen, so its `X3` holds too.
-
-The oxygen has one connection, and the methyl satisfies `[#6]`.
+Paracetamol, `CC(=O)Nc1ccc(O)cc1`, is a hit. The nitrogen has the carbonyl carbon, an aromatic carbon and one implicit hydrogen, so `X3` holds. The carbonyl carbon has the methyl, the oxygen and the nitrogen, so its `X3` holds too. The oxygen has one connection, and the methyl satisfies `[#6]`.
 
 Formamide, `NC=O`, is not a hit. The bare `N` carries two implicit hydrogens, so `[NX3]` holds. The carbonyl carbon is `X3` as well (nitrogen, oxygen and one implicit hydrogen), but no carbon neighbour exists for `[#6]`.
 
 ## Which SMARTS pattern for amide bond fits each amide variant?
 
-Each variant of the SMARTS pattern for amide bond keeps the canonical core `[NX3][CX3](=[OX1])[#6]` and changes one thing: a hydrogen count, a ring bond, a neighbour atom or the carbonyl heteroatom.
+Each variant keeps the canonical core `[NX3][CX3](=[OX1])[#6]` and changes one thing: a hydrogen count, a ring bond, a neighbour atom or the carbonyl heteroatom.
 
 | Variant | SMARTS | Example SMILES | Against canonical |
 | --- | --- | --- | --- |
@@ -104,10 +99,7 @@ Aromaticity is a model that each toolkit applies. [The RDKit Book](https://www.r
 
 mossflux perceives aromaticity with [its own Hückel model](https://mossflux.com/docs/design), so one SMILES can be perceived differently across tools.
 
-Take 2-pyridone, written `O=c1cccc[nH]1`. Here's why `C(=O)N` finds no match:
-
-- Its carbonyl carbon is lowercase `c`, and `C` won't accept an aromatic carbon.
-- Its nitrogen is `[nH]`, and `N` won't accept an aromatic nitrogen either.
+Take 2-pyridone, written `O=c1cccc[nH]1`. `C(=O)N` finds no match, because `C` won't accept its aromatic carbonyl carbon `c`, and `N` won't accept its aromatic nitrogen `[nH]`.
 
 `[#6X3](=[OX1])[#7X3]` matches it, and it also matches the saturated lactam 2-pyrrolidinone, `O=C1CCCN1`. `#6` and `#7` select the element whatever the aromatic flag says, and `X3` still demands three connections, counting implicit hydrogens.
 
@@ -115,17 +107,17 @@ The fix is to replace the letter symbols with atomic numbers: the canonical patt
 
 ## How do recursive SMARTS exclude amides from amine and rotatable-bond queries?
 
-A recursive SMARTS term, `$(...)`, tests one atom against an inner pattern, so a query can accept a nitrogen and still reject it when a carbonyl carbon sits next to it. Two jobs use this most.
+A recursive SMARTS term, `$(...)`, tests one atom against an inner pattern, so a query can accept a nitrogen and still reject it when a carbonyl carbon sits next to it.
 
-The first job is selecting amines that are not amides, with `[NX3;H2,H1;!$(NC=O)]`. The comma in `H2,H1` binds tighter than the semicolon, and the low-precedence semicolon then ANDs three tests: three connections, one or two hydrogens, and no match for the inner pattern `NC=O`.
+One use is selecting amines that are not amides, with `[NX3;H2,H1;!$(NC=O)]`. The comma in `H2,H1` binds tighter than the semicolon, and the low-precedence semicolon then ANDs three tests: three connections, one or two hydrogens, and no match for the inner pattern `NC=O`.
 
 With that pattern, `CCN` and `CNC` match, and `CC(=O)NC` is rejected.
 
-The second job is dropping the amide C-N bond from a rotatable-bond definition. [The Chemistry Stack Exchange question](https://chemistry.stackexchange.com/questions/188097/how-to-exclude-amide-c-n-bond-from-rotatable-bond-smarts-patterns) on this problem gives the amide C-N bond pattern as `$(CX3-NX3)-NX3`. Its carbon has no carbonyl requirement.
+Another use is dropping the amide C-N bond from a rotatable-bond definition. [The Chemistry Stack Exchange question](https://chemistry.stackexchange.com/questions/188097/how-to-exclude-amide-c-n-bond-from-rotatable-bond-smarts-patterns) on this problem gives the amide C-N bond pattern as `$(CX3-NX3)-NX3`. Its carbon has no carbonyl requirement.
 
 Write the amide bond with its carbonyl instead: `[CX3;$(C=O)]-[NX3]`, or `[NX3]-[CX3]=[OX1]` with the oxygen spelled out. Both forms are portable Daylight syntax.
 
-Match this pair first, then remove those atom pairs from the rotatable-bond matches. That way, the amide C-N bond doesn't count as rotatable, and every other single bond is left as it was. The `=O` constraint is what makes the bond an amide bond, so it belongs in the pattern.
+Match this pair first, then remove those atom pairs from the rotatable-bond matches. That way, the amide C-N bond doesn't count as rotatable, and every other single bond is left as it was. The `=O` constraint belongs in the pattern, because it makes the bond an amide bond.
 
 Don't run a recursive term like `$(NC=O)` over a library until you've tried the full amine pattern on two or three SMILES you already know:
 
@@ -137,14 +129,12 @@ Don't run a recursive term like `$(NC=O)` over a library until you've tried the 
 
 `C(=O)N`, `[OX1]=CN` and `CX3-NX3` each match more than amides, because each leaves open at least one primitive that the canonical pattern fixes.
 
-Here's what each loose pattern leaves open:
-
 - `C(=O)N` writes a bare `N` and a bare `=O`, so neither atom has a connection count. Its nitrogen accepts any connectivity, including a quaternary nitrogen with four neighbours.
 
 `X3` forbids that, because it fixes the total connection count at three.
 
 - `[OX1]=CN` pins the oxygen as terminal but still writes a bare `N`.
-- Like `C(=O)N`, it doesn't constrain the carbonyl carbon's third neighbour. The `[#6]` term in the canonical pattern is what closes that gap.
+- Like `C(=O)N`, it doesn't constrain the carbonyl carbon's third neighbour. The `[#6]` term in the canonical pattern closes that gap.
 
 - `CX3-NX3` has no `=O`, so it matches carbons with no carbonyl at all.
 - It accepts any three-connected carbon bonded to a three-connected nitrogen, including carbons whose double bond goes to something other than oxygen.
@@ -171,7 +161,7 @@ On the [mossflux correctness page](https://mossflux.com/docs/correctness), the R
 
 ## How do you run a SMARTS pattern for amide bond over a whole SMILES library?
 
-mossflux runs a SMARTS pattern for amide bond over a SMILES library through `mossflux substruct`, `POST /v1/substructure` or the MCP tool `substructure_search`, and all three return the same rows as a brute-force scan.
+mossflux runs the pattern over a SMILES library through `mossflux substruct`, `POST /v1/substructure` or the MCP tool `substructure_search`, and all three return the same rows as a brute-force scan.
 
 On the command line, point `mossflux substruct` at your SMILES file (gzip is fine) with the pattern `[NX3][CX3](=[OX1])[#6]`. Add `--limit 20` to shorten the printout. The [mossflux CLI documentation](https://mossflux.com/docs/cli) says `--limit` caps only the printed hits, and the reported count stays exact.
 
@@ -189,7 +179,7 @@ The [mossflux API reference](https://mossflux.com/docs/api) lists the parameters
 
 The server deadline defaults to 10 s with a maximum of 60 s, so a `timeout_ms` above 60,000 won't buy more time.
 
-There are two outcomes to handle:
+Handle both outcomes:
 
 - A successful call returns a hit list plus an exact count.
 - An error means the deadline passed. Don't resend the same request unchanged: tighten the SMARTS or raise `timeout_ms` toward the 60 s ceiling.
@@ -198,7 +188,7 @@ From an agent, the MCP tool `substructure_search` runs the same query. Connect o
 
 For Claude Code, run `claude mcp add --transport http mossflux https://api.mossflux.com/mcp`. The guide to an [MCP server for chemistry agents](https://mossflux.com/blog/mcp-server-chemistry-agents) covers the setup.
 
-Inside the engine, the order is fixed. [mossflux's design documentation](https://mossflux.com/docs/design) says the engine parses the SMARTS, perceives rings and aromaticity, then runs a path screen, a superset filter that never drops a match. A census of 32 count classes follows; exact classes skip VF2, and VF2 verifies the rest.
+Inside the engine, the order is fixed. [mossflux's design documentation](https://mossflux.com/docs/design) says the engine parses the SMARTS, perceives rings and aromaticity, then runs a path screen, a superset filter that never drops a match. A census of 32 count classes follows. Exact classes skip VF2, and VF2 verifies the rest.
 
 The [correctness documentation](https://mossflux.com/docs/correctness) states that the result equals the brute-force oracle.
 
@@ -226,7 +216,7 @@ The same pattern runs in RDKit, because the amide patterns use Daylight syntax o
 
 ## Run the amide pattern on your own SMILES library
 
-Pick the row of the variant table that matches the class you need. Keep `[NX3][CX3](=[OX1])[#6]` as the default smarts pattern for amide bond, and use `[#6X3]` in place of `[CX3]` if your library holds 2-pyridone-type lactams.
+Pick the row of the variant table that matches the class you need. Keep `[NX3][CX3](=[OX1])[#6]` as the default, and use `[#6X3]` in place of `[CX3]` if your library holds 2-pyridone-type lactams.
 
 Settle salts, tautomers and stereo in your own pipeline, then load the canonical SMILES file.
 

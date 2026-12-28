@@ -25,13 +25,13 @@ title: "Similarity search deployment guide: Sizing RAM"
 updatedDate: "2026-12-14"
 ---
 
-**A similarity search deployment guide comes down to one sequence: mossflux [builds an in-memory index](https://mossflux.com/docs/deploy) from your fingerprints at every start (it isn't saved to disk), then [serves exact Tanimoto threshold and kNN queries](https://mossflux.com/docs/api) over REST, gRPC and MCP from one binary. [Results match a brute-force scan](https://mossflux.com/docs/) row for row, and `/ready` returns 503 until every database is loaded.**
+To deploy similarity search, you start one binary: mossflux [builds an in-memory index](https://mossflux.com/docs/deploy) from your fingerprints at every start (it isn't saved to disk), then [serves exact Tanimoto threshold and kNN queries](https://mossflux.com/docs/api) over REST, gRPC and MCP from one binary. [Results match a brute-force scan](https://mossflux.com/docs/) row for row, and `/ready` returns 503 until every database is loaded.
 
-You have a compound library, ChEMBL or an in-house collection, and a search API to put in front of it. Missing a true hit is the failure you can't accept, and a speed figure without its machine, fingerprint width and threshold tells you nothing.
+You have a compound library, ChEMBL or an in-house collection, and a search API to put in front of it. You can't accept a missed true hit, and you need each speed figure with its machine, fingerprint width and threshold.
 
-With the figures in this similarity search deployment guide, you can size RAM for each database, gate traffic on readiness and set request limits before the first deploy. You can also send a query to the public demo at `https://api.mossflux.com` before you install anything.
+Before the first deploy, size RAM for each database, gate traffic on readiness and set request limits. You can also send a query to the public demo at `https://api.mossflux.com` before you install anything.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - [ChEMBL 37 (2,896,304 molecules)](https://mossflux.com/docs/deploy) rebuilds at every start in 33 to 41 s: a 5.1 GB index, about 2.5 KB RAM per molecule.
 > - [A timed-out substructure search](https://mossflux.com/docs/api) returns an error, never a partial list.
 > - REST, gRPC and MCP share one engine, so they cannot disagree.
@@ -53,7 +53,7 @@ Segmented append adds molecules in memory and changes no answer.
 
 Substructure search follows the same rule. Its path screen is a superset filter that never drops a match, and the RDKit differential agrees on 114 of 114 queries.
 
-A hit list from a screening workflow can therefore be audited. Run any query, run a brute-force scan over the same database, and the two lists must match row for row. A missing row is a defect to report.
+You can audit a hit list from a screening workflow. Run any query, run a brute-force scan over the same database, and the two lists must match row for row. A missing row is a defect to report.
 
 mossflux has no approximate mode: no LSH and no ANN. No setting trades answers for speed, so no accuracy percentage applies.
 
@@ -116,7 +116,7 @@ mossflux needs about 2.5 KB of RAM per molecule, and it builds that index in mem
 The documented case is ChEMBL 37, 2,896,304 molecules: the build takes 33 to 41 s, the index is 5.1 GB, and the cost is about 2.5 KB of RAM per molecule. Nothing is saved to disk, so a restart, a rollout or a crash pays the build time again.
 
 1. Count the rows in every database. Apply the per-molecule figure to each database and add the results.
-2. Budget the start-up time. Use 33 to 41 s as the ChEMBL 37 reference. The index isn't a file that reloads instantly after a restart: nothing's persisted, so nothing reloads.
+2. Budget the start-up time. Use 33 to 41 s as the ChEMBL 37 reference. No index file reloads after a restart, because nothing is persisted.
 3. Gate traffic on `/ready`. The [Kubernetes documentation on probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) says that an application "might need to load large data or configuration files during startup" and that in such cases you don't want to kill it, but you don't want to send it requests either.
 
 ```yaml
@@ -129,11 +129,11 @@ readinessProbe:
 4. Check the outcome. Right after a start, `/ready` answers 503. Once the last database finishes loading, it answers 200 and the pod joins the Service.
 5. Plan growth. Appended rows aren't persisted either, so the next start rebuilds from the database files alone.
 
-A service with two databases has two separate memory bills and one readiness gate. The pod stays out of rotation until both are loaded.
+A service with two databases needs memory for both, and the pod stays out of rotation until both are loaded.
 
 ## What are the limits of an in-memory similarity search?
 
-The limits of mossflux's in-memory similarity search are that every start rebuilds the index, rows cannot be deleted, the fingerprints are its own, and input must be canonical SMILES. The [deploy documentation](https://mossflux.com/docs/deploy) covers the image, Compose and Kubernetes paths within these limits.
+The [deploy documentation](https://mossflux.com/docs/deploy) covers the image, Compose and Kubernetes paths within these limits.
 
 1. The index lives in memory. There is no persisted or on-disk index, so every start rebuilds it. Budget RAM and restart time for a full build each time.
 2. [The design notes](https://mossflux.com/docs/design) list no deletes, no compaction, no write-ahead log and no sharding, and row ids are u32. To drop a molecule, edit the SMILES file and restart.
@@ -167,12 +167,12 @@ To check the whole path on your own compounds, [run it on your library](https://
 
 ## Similarity search deployment guide for production limits
 
-A similarity search API runs safely in production when its limits are published, each limit refuses a request instead of changing an answer, and untrusted input is rejected with a position. The [mossflux API documentation](https://mossflux.com/docs/api) lists the numbers below.
+In production, publish the limits, make each limit refuse a request instead of changing an answer, and reject untrusted input with a position. The [mossflux API documentation](https://mossflux.com/docs/api) lists the numbers below.
 
 1. Wire the liveness check to `GET /health` and the readiness check to `GET /ready`, so a load balancer holds traffic back while the in-memory index builds. Success is a 200 from `/ready` before the first search arrives.
-2. Cap result size and concurrency. One request returns at most 10,000 hits, and the server runs 4 concurrent searches by default while more wait. Page through larger result sets with `offset` rather than asking for more. A cap refuses the request instead of quietly trimming the answer.
+2. Cap result size and concurrency. One request returns at most 10,000 hits, and the server runs 4 concurrent searches by default while more wait. Page through larger result sets with `offset`. A cap refuses the request instead of trimming the answer.
 3. Publish the input limits to callers. A SMILES may have up to 65,534 atoms and a SMARTS up to 2,048. Malformed or oversized input is rejected with a byte position or line number, and the [security page](https://mossflux.com/docs/security) states what mossflux guarantees on untrusted input.
-4. Set a deadline on substructure search. The server default is 10 s and the maximum is 60 s, set per request with `timeout_ms`. Past the deadline the answer is an error, never a partial list, so treat a timeout as "no answer" and not as "no more hits".
+4. Set a deadline on substructure search. The server default is 10 s and the maximum is 60 s, set per request with `timeout_ms`. Past the deadline the answer is an error, never a partial list, so treat a timeout as "no answer".
 
 A sulfonamide search shows the fields. If your database is named `chembl` (use a name that `GET /v1/databases` lists), the request is:
 
@@ -206,7 +206,7 @@ A similarity search deployment loads fingerprints into an in-memory index and se
 
 ### Does exact search mean it is slower than approximate search?
 
-Exact search doesn't drop true hits to gain speed; it saves time by skipping only molecules that can't qualify.
+Exact search doesn't drop true hits to gain speed. It saves time by skipping only molecules that can't qualify.
 
 [Its BitBound prune](https://mossflux.com/docs/correctness) skips a molecule only when a proven bound shows it cannot reach the threshold.
 
@@ -224,13 +224,11 @@ The Docker image is x86-64 only, so on arm64 build it from the Dockerfile.
 
 ## Where should you start with your own similarity search deployment?
 
-A similarity search deployment can start with one command and grow in three steps.
+Install mossflux and run `mossflux search` on a small FPS file, or run `mossflux serve` on a SMILES file.
 
-Today, install mossflux and run `mossflux search` on a small FPS file, or run `mossflux serve` on a SMILES file.
+Size RAM at about 2.5 KB per molecule (the [deploy documentation](https://mossflux.com/docs/deploy) has the working), then point the readiness probe at `GET /ready`, which returns 503 until the index is ready.
 
-This week, size RAM at about 2.5 KB per molecule (the [deploy documentation](https://mossflux.com/docs/deploy) has the working), then point the readiness probe at `GET /ready`, which returns 503 until the index is ready.
-
-This month, set limits and timeouts for callers you don't control, and register the MCP tool if an agent needs it.
+Then set limits and timeouts for callers you don't control, and register the MCP tool if an agent needs it.
 
 [Run it on your library](https://mossflux.com/#get). It's free and open source under MIT OR Apache-2.0, with no account, hosted service or paid plan.
 

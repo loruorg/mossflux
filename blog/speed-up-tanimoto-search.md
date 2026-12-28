@@ -23,26 +23,24 @@ tags:
 title: How to speed up Tanimoto search, keep every hit
 ---
 
-**How to speed up Tanimoto search without losing a hit: accept only changes that return exactly the rows a brute-force scan returns, and check each one against that scan. Folding a fingerprint to a narrower width fails that test, because it changes the fingerprint and so changes the answer. Results are then exact only for the folded bits.**
+To speed up Tanimoto search without losing a hit, accept only changes that return exactly the rows a brute-force scan returns, and check each one against that scan. Folding a fingerprint to a narrower width fails that test, because it changes the fingerprint and so changes the answer. Results are then exact only for the folded bits.
 
-This guide to how to speed up Tanimoto search is for engineers who run similarity search over ChEMBL-sized or in-house compound libraries and can't lose a single true hit.
+This guide is for engineers who run similarity search over ChEMBL-sized or in-house compound libraries and can't lose a true hit. It orders the speed-ups by risk, works through a popcount-window calculation and lists the conditions to demand on any speed number.
 
-You'll get a set of speed-ups ordered by risk, a worked popcount-window calculation and the conditions to demand on any speed number, each one checkable against a brute-force scan.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Ask for machine, fingerprint width, threshold, threads and trials before you compare two Tanimoto speed figures.
 > - Budget each mossflux restart for a full in-memory rebuild, sized in the [deploy guide](https://mossflux.com/docs/deploy), and keep traffic away until it ends.
 > - Request limits and queues decide when a search runs, never which rows it returns.
 
 ## How do you speed up Tanimoto search without changing the answer?
 
-You speed up Tanimoto search without changing the answer by making one change at a time and diffing its hits against a brute-force oracle after each.
+Make one change at a time, and diff its hits against a brute-force oracle after each.
 
 ![Illustration for How do you speed up Tanimoto search without changing the answer?](/blog/speed-up-tanimoto-search/image-1-d8b55ecbcb0c.webp)
 
 The steps run in order of effort and risk, and each is tagged by whether it changes the answer. Timings with machine, width, threshold, threads and trials are on mossflux's [benchmarks page](https://mossflux.com/docs/benchmarks).
 
-0. **Build the oracle (baseline).** Dalke Scientific's post ["Using RDKit BulkTanimotoSimilarity"](http://www.dalkescientific.com/writings/diary/archive/2020/10/02/using_rdkit_bulktanimotosimilarity.html) belongs to a series on similarity search over RDKit Morgan fingerprints. Make the fingerprints with the `rdFingerprintGenerator` API, score the query against every row, and save the hits sorted by score, then row id.
+0. Build the oracle (baseline). Dalke Scientific's post ["Using RDKit BulkTanimotoSimilarity"](http://www.dalkescientific.com/writings/diary/archive/2020/10/02/using_rdkit_bulktanimotosimilarity.html) belongs to a series on similarity search over RDKit Morgan fingerprints. Make the fingerprints with the `rdFingerprintGenerator` API, score the query against every row, and save the hits sorted by score, then row id.
 
    ```python
    from rdkit import Chem, DataStructs
@@ -55,15 +53,15 @@ The steps run in order of effort and risk, and each is tagged by whether it chan
 
  After every later step, success means `diff oracle_hits.tsv new_hits.tsv` prints nothing.
 
-1. **Use hardware popcount (same answer).** Dalke's 2008 post ["Faster block Tanimoto calculations"](http://www.dalkescientific.com/writings/diary/archive/2008/07/01/faster_tanimtocat_search_search.html) is the place to read about popcount implementations. In mossflux, build with `RUSTFLAGS="-C target-cpu=native"`, as the [CLI docs](https://mossflux.com/docs/cli) describe.
+1. Use hardware popcount (same answer). Dalke's 2008 post ["Faster block Tanimoto calculations"](http://www.dalkescientific.com/writings/diary/archive/2008/07/01/faster_tanimtocat_search_search.html) is the place to read about popcount implementations. In mossflux, build with `RUSTFLAGS="-C target-cpu=native"`, as the [CLI docs](https://mossflux.com/docs/cli) describe.
 
-2. **Sort by popcount and apply BitBound pruning (same answer).** Order the rows into a popcount-sorted arena and skip every row outside the popcount window worked out below. Diff against the oracle at several thresholds, and keep the change only if every diff is empty.
+2. Sort by popcount and apply BitBound pruning (same answer). Order the rows into a popcount-sorted arena and skip every row outside the popcount window worked out below. Diff against the oracle at several thresholds, and keep the change only if every diff is empty.
 
-3. **Split the scan across threads (same answer).** Thread completion order varies from run to run, so sort the merged hits by score, then row id, before diffing.
+3. Split the scan across threads (same answer). Thread completion order varies from run to run, so sort the merged hits by score, then row id, before diffing.
 
-4. **Add an inverted index (same answer).** Diff its hits against the oracle on your own queries, and keep it only if every diff is empty.
+4. Add an inverted index (same answer). Diff its hits against the oracle on your own queries, and keep it only if every diff is empty.
 
-5. **Fold to a narrower width (changes the answer).** Folding 2048 bits to 256 builds a different fingerprint, so the diff against the old oracle can be non-empty. Switching to fingerprints from another toolkit has the same effect. Build a new oracle at the folded width before comparing.
+5. Fold to a narrower width (changes the answer). Folding 2048 bits to 256 builds a different fingerprint, so the diff against the old oracle can be non-empty. Switching to fingerprints from another toolkit has the same effect. Build a new oracle at the folded width before comparing.
 
 ## How to speed up Tanimoto search with the popcount window
 
@@ -92,7 +90,7 @@ The window's upper edge over its lower edge is about 1/t², so the window narrow
 
 [Anastasiu and Karypis](https://link.springer.com/article/10.1007/s41060-017-0064-z) (Int. J. Data Sci. Anal., 2017) study all-pairs search with the extended Jaccard coefficient. One binary-fingerprint query against a database is the simpler case worked here.
 
-One measured figure: mossflux reached 21.4 billion molecules a second effective on 8 cores (EPYC, native build), ChEMBL at 256 bits, t = 0.85. The trials and the meaning of "effective" are on the [benchmarks page](https://mossflux.com/docs/benchmarks).
+mossflux reached 21.4 billion molecules a second effective on 8 cores (EPYC, native build), ChEMBL at 256 bits, t = 0.85. The trials and the meaning of "effective" are on the [benchmarks page](https://mossflux.com/docs/benchmarks).
 
 The timings predate the 2026-10-03 hardening pass and were not re-measured, though the exactness gates pass. Don't read the figure as a rate at other thresholds or on other machines.
 
@@ -110,7 +108,7 @@ Approximate methods return a subset by design, which suits work that needs only 
 
 ## How do threshold search and kNN prune differently?
 
-A threshold search and a kNN search prune differently because the threshold search fixes its cut-off before the scan starts and kNN doesn't.
+A threshold search fixes its cut-off before the scan starts, and kNN doesn't.
 
 A threshold search returns every molecule with Tanimoto >= t. The value t and the query's popcount fix the range of candidates before any molecule is scored.
 
@@ -129,7 +127,7 @@ Two exact engines can agree with a brute-force scan on every score and still lis
 
 ## What changes when the index lives in memory behind an API?
 
-An in-memory index behind an API means you pay the load time once per start and the search time once per query.
+You pay the load time once per start and the search time once per query.
 
 Raw fingerprint width is the floor: 2048 bits is 256 bytes and 256 bits is 32 bytes per molecule. The [deploy docs](https://mossflux.com/docs/deploy) give mossflux's sizing on ChEMBL 37 (2,896,304 molecules): build 33 to 41 s, index 5.1 GB, about 2.5 KB of RAM per molecule.
 
@@ -146,7 +144,7 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 mossflux search --help
 ```
 
-The server computes its own 2048-bit ECFP4-style fingerprints, which don't match RDKit or other toolkits, so a query is just a SMILES. Run this aspirin query, then raise `threshold` and watch the time fall while the hits stay exact:
+The server computes its own 2048-bit ECFP4-style fingerprints, which don't match RDKit or other toolkits, so a query is a SMILES. Run this aspirin query, then raise `threshold` and watch the time fall while the hits stay exact:
 
 ```sh
 curl -X POST http://localhost:8080/v1/similarity \
@@ -176,9 +174,9 @@ The extra searches wait for a free slot, since the default is 4 concurrent searc
 
 ## Check an exact search against your own library
 
-To check how to speed up Tanimoto search on your data, run your library through an exact search with the fingerprints and threshold you use in practice, then diff the hit list against a brute-force scan. The two lists must match row for row; any difference means the faster path isn't exact for your data.
+Run your library through an exact search with the fingerprints and threshold you use in practice, then diff the hit list against a brute-force scan. The two lists must match row for row. Any difference means the faster path isn't exact for your data.
 
-mossflux is open source under MIT OR Apache-2.0, so there is nothing to buy, and the [mossflux docs](https://mossflux.com/docs/) cover the CLI and API details.
+mossflux is open source under MIT OR Apache-2.0, and the [mossflux docs](https://mossflux.com/docs/) cover the CLI and API details.
 
 [Run it on your library](https://mossflux.com/#get).
 

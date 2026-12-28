@@ -23,15 +23,15 @@ tags:
 title: Compare morgan fingerprint 256 vs 2048 bits
 ---
 
-**In a morgan fingerprint 256 bits vs 2048 bits comparison, 256 bits is the [same hashed fingerprint](https://scikit-fingerprints.readthedocs.io/latest/modules/generated/skfp.fingerprints.ECFPFingerprint.html) folded onto eight times fewer positions, at 32 bytes per row instead of 256, so more circular substructures share a bit and the molecules that count as similar change. Search on either vector stays exact: every answer [matches a brute-force scan](https://mossflux.com/docs/) of the bits it's given.**
+A 256-bit Morgan fingerprint is the [same hashed fingerprint](https://scikit-fingerprints.readthedocs.io/latest/modules/generated/skfp.fingerprints.ECFPFingerprint.html) as the 2048-bit one, folded onto eight times fewer positions, at 32 bytes per row instead of 256, so more circular substructures share a bit and the molecules that count as similar change. Search on either vector stays exact: every answer [matches a brute-force scan](https://mossflux.com/docs/) of the bits it's given.
 
 You're setting `fpSize` for a Morgan fingerprint on a ChEMBL-scale or in-house library, and the examples you find use 2048, 1024 or 256 without saying why. The width changes storage, scan time and which molecules count as similar at a given threshold.
 
-After this, you can choose a width from library size, radius, similarity threshold and memory budget. You can then check that choice against a [brute-force scan](https://mossflux.com/docs/correctness) of the same fingerprints on your own data.
+Choose a width from library size, radius, similarity threshold and memory budget. Then check that choice against a [brute-force scan](https://mossflux.com/docs/correctness) of the same fingerprints on your own data.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - A fixed threshold such as 0.85 can admit different hits at 256 and 2048 bits, so tune it at the width you ship.
-> - Compare Tanimoto scores only within one width; a pair can score differently at 256 and 2,048 bits.
+> - Compare Tanimoto scores only within one width. A pair can score differently at 256 and 2,048 bits.
 > - A width choice holds only for the library, radius and threshold you tested it on.
 > - Run RDKit-derived FPS files through the CLI, because the mossflux server computes its own fingerprints.
 
@@ -77,7 +77,7 @@ Only `fpSize` differs between the two generators. Radius, atom invariants and th
 
 Folding causes bit collisions by reducing each hashed substructure identifier to a position within the vector length, so two different circular substructures that land on the same position set the same bit. A 256-bit vector has fewer positions than a 2,048-bit vector, so collisions happen more often.
 
-The identifiers come from the extended-connectivity algorithm. For each atom, it collects the circular neighbourhood out to a chosen **radius**: the atom itself, its immediate neighbours, then the neighbours of those neighbours.
+The identifiers come from the extended-connectivity algorithm. For each atom, it collects the circular neighbourhood out to a chosen radius: the atom itself, its immediate neighbours, then the neighbours of those neighbours.
 
 [The Machine Learning Knowledge Base page on Morgan fingerprints](https://janiceto.github.io/ml-knowledge-base/02-data-preparation/feature-engineering/morgan.html) says "Radius 2 (ECFP4) and radius 3 (ECFP6) are commonly used." A larger radius extracts larger fragments.
 
@@ -92,7 +92,7 @@ The folding step takes the remainder after dividing an identifier by the vector 
 
 At 2,048 bits the two substructures get separate bits. At 256 bits both set bit 67, so the vector can't tell them apart any longer.
 
-Radius feeds into collisions directly. Each extra radius step adds a larger environment around every atom. More identifiers then compete for the same 256 positions, and a radius 3 vector sets more bits than a radius 2 vector for the same molecule.
+Each extra radius step adds a larger environment around every atom. More identifiers then compete for the same 256 positions, and a radius 3 vector sets more bits than a radius 2 vector for the same molecule.
 
 [Greg Landrum's "Colliding bits III, expanded"](https://greglandrum.github.io/rdkit-blog/posts/2023-01-23-colliding-bits-iii-expanded.html) on the RDKit blog measures this on a dataset of 4 million compounds, with Morgan fingerprints of various radii folded to sizes from 64 up to 16K bits, including 256 and 2K.
 
@@ -127,9 +127,9 @@ Check each width at your radius, because Landrum's measurements vary with it. A 
 
 Folding doesn't make a Tanimoto search inexact: the search is exact on whichever bit vector it receives, and folding changes the bits in that vector before the search starts. At each width it returns the rows a [brute-force scan returns](https://mossflux.com/docs/correctness).
 
-That leaves two separate questions. The search question is whether every row scoring at or above the threshold came back for the vectors given, and the answer is yes at 256 and at 2048 bits. The fingerprint question is which molecules those vectors call similar, and the width you pick decides that.
+Every row scoring at or above the threshold comes back for the vectors given, at 256 and at 2048 bits. The width you pick decides which molecules those vectors call similar.
 
-Pruning follows the same rule. The [mossflux design page](https://mossflux.com/docs/design) describes BitBound pruning over a popcount-sorted arena, with a rational bound rounded down.
+Pruning works on the same vectors. The [mossflux design page](https://mossflux.com/docs/design) describes BitBound pruning over a popcount-sorted arena, with a rational bound rounded down.
 
 A Tanimoto score can't exceed the smaller popcount divided by the larger, so rows whose popcount is too far from the query's can be skipped.
 
@@ -145,7 +145,7 @@ mossflux makes no approximate-search claim, no claim of an aggregate win over Ar
 
 ## How do you compare hit sets at both widths with mossflux?
 
-You compare hit sets at both widths by running one threshold search on the 2048-bit FPS file, running it again on a copy folded to 256 bits, and taking the set difference of the two hit lists. Both searches run through the `mossflux` CLI.
+Run one threshold search on the 2048-bit FPS file, run it again on a copy folded to 256 bits, and take the set difference of the two hit lists. Both searches run through the `mossflux` CLI.
 
 1. Install from source. `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine.
 
@@ -161,7 +161,7 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 
 5. Check each width against a brute-force scan. Compute Tanimoto for every row at that width with your own script and compare the hit counts, which should match at both widths. `--limit` caps only the printed hits, so compare counts, never the number of printed lines.
 
-Each id in the diff is a molecule whose hit status depends on the width, and that's the list you'll review.
+Each id in the diff is a molecule whose hit status depends on the width. Review that list.
 
 The server computes its own fingerprints from SMILES, so run RDKit-derived FPS files through the CLI. The [mossflux API reference](https://mossflux.com/docs/api) describes the server. To try the procedure on your own FPS file, [install the mossflux CLI](https://mossflux.com/#get).
 
@@ -208,7 +208,7 @@ No. The [server](https://mossflux.com/docs/api) computes its own 2048-bit ECFP4-
 
 ## Test both widths on your library with mossflux
 
-For your own morgan fingerprint 256 bits vs 2048 bits test, start from your 2048-bit FPS file and fold a copy to 256 bits. Run the threshold you plan to ship at both widths, then read the difference between the two hit lists against the brute-force scan.
+Start from your 2048-bit FPS file and fold a copy to 256 bits. Run the threshold you plan to ship at both widths, then read the difference between the two hit lists against the brute-force scan.
 
 mossflux returns the scan's rows at either width, so any gap between the lists comes from the fingerprint bits. The [mossflux docs](https://mossflux.com/docs/) list the CLI commands for each step.
 

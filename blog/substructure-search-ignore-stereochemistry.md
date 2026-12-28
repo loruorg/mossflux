@@ -21,17 +21,15 @@ title: Does substructure search ignore stereochemistry?
 
 Does substructure search ignore stereochemistry? Sometimes, and it depends on the tool.
 
-A search of a compound library for an alanine-type fragment can return both enantiomers, or only one with no obvious reason. The outcome comes from two things: the stereo marks in your query and the options in your toolkit.
+A search of a compound library for an alanine-type fragment can return both enantiomers, or only one with no obvious reason. The outcome depends on the stereo marks in your query and the options in your toolkit.
 
-After reading, you'll be able to predict which hits a query returns for (S)- and (R)-alanine, and you'll know where to check stereo before you trust the list.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - In mossflux, exact means the same rows as a topology-only brute-force scan, not stereo-correct.
-> - Stereo marks narrow the hits only in a tool that honours them; RDKit takes `useChirality=True` as an explicit argument.
+> - Stereo marks narrow the hits only in a tool that honours them. RDKit takes `useChirality=True` as an explicit argument.
 
 ## Does substructure search ignore stereochemistry in RDKit, CDK and STN?
 
-Substructure search ignores stereochemistry in some tools and settings and honours it in others, and RDKit, CDK and STN each document their own rule.
+RDKit, CDK and STN each document their own rule.
 
 [RDKit's Getting Started guide](https://www.rdkit.org/docs/GettingStartedInPython.html) shows chirality-aware matching as an explicit argument, `useChirality=True`, to `HasSubstructMatch`.
 
@@ -52,7 +50,7 @@ A stereo-free query such as `C(N)C(=O)O` doesn't carry any stereo for these opti
 
 ## Does substructure search ignore stereochemistry marks like @, @@, / and \?
 
-In a SMILES or SMARTS query, `@` and `@@` describe a tetrahedral atom, and `/` and `\` describe the direction of the single bonds beside a double bond. They're two separate kinds of stereo, and a matcher can honour one, both or neither.
+In a SMILES or SMARTS query, `@` and `@@` describe a tetrahedral atom, and `/` and `\` describe the direction of the single bonds beside a double bond. These are separate kinds of stereo, and a matcher can honour one, both or neither.
 
 The two alanine enantiomers differ only in `@` versus `@@`. Take `C[C@H](N)C(=O)O` as (S)-alanine and `C[C@@H](N)C(=O)O` as (R)-alanine. Against a library holding both, each query returns these hits:
 
@@ -76,11 +74,9 @@ Against a library holding both isomers, each query returns these hits:
 
 ## What should you do when stereochemistry matters in substructure search?
 
-When stereochemistry matters, run the topology search in mossflux, then check chirality on the hits in a stereo-aware toolkit.
+Run the topology search in mossflux, then check chirality on the hits in a stereo-aware toolkit.
 
 The path screen is a superset filter that never drops a match, so ignoring stereo keeps the screen valid, and the matcher confirms only graph topology.
-
-The workflow has three steps:
 
 1. Decide whether chirality, E/Z geometry or both matter for your query, and write the stereo marks into it.
 2. Call `POST /v1/substructure` with `smarts`, `limit`, `offset` and `timeout_ms`, as the [mossflux API docs](https://mossflux.com/docs/api) list them. 
@@ -90,7 +86,7 @@ With `C[C@H](N)C(=O)O` against a library holding both alanine enantiomers, step 
 
 The [mossflux CLI docs](https://mossflux.com/docs/cli) say `--limit` caps only the printed hits, and the counts stay exact. The server caps hits at 10,000 per request.
 
-Subgraph matching is NP-complete, which is why a deadline exists. The guide to setting a [substructure search hard deadline](https://mossflux.com/blog/substructure-search-hard-deadline) covers the values.
+Subgraph matching is NP-complete, so each search has a deadline. The guide to setting a [substructure search hard deadline](https://mossflux.com/blog/substructure-search-hard-deadline) covers the values.
 
 The guide to the [exact substructure search API](https://mossflux.com/blog/exact-substructure-search-api) covers the call in full, and you can [try the demo](https://mossflux.com/#demo) first.
 

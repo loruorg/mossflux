@@ -21,16 +21,16 @@ tags:
 title: "Substructure search: Write a sulfonamide SMARTS"
 ---
 
-**The substructure search sulfonamide SMARTS is `S(=O)(=O)N` (any sulfur with two double-bonded oxygens and a bonded nitrogen) or the constrained `[SX4](=O)(=O)[NX3]` (sulfur with four connections, nitrogen with three). Both also match sulfonylureas and sulfamides, which contain the same unit. mossflux runs the query over [REST, gRPC and MCP](https://mossflux.com/docs/api) and returns [the same rows as a brute-force scan](https://mossflux.com/docs/).**
+The sulfonamide SMARTS for substructure search is `S(=O)(=O)N` (any sulfur with two double-bonded oxygens and a bonded nitrogen) or the constrained `[SX4](=O)(=O)[NX3]` (sulfur with four connections, nitrogen with three). Both also match sulfonylureas and sulfamides, which contain the same unit. mossflux runs the query over [REST, gRPC and MCP](https://mossflux.com/docs/api) and returns [the same rows as a brute-force scan](https://mossflux.com/docs/).
 
 Your sulfonamide filter over a compound library returns fewer rows than expected, or more, and you can't tell whether the query or the engine is wrong.
 
-The examples use [mossflux, a Rust engine](https://mossflux.com/docs/design) for exact SMARTS substructure search, and [ChEMBL 37 (2,896,304 molecules)](https://mossflux.com/docs/deploy) as the target library. You'll be able to write, test and run the query, and to know when to trust the count.
+The examples use [mossflux, a Rust engine](https://mossflux.com/docs/design) for exact SMARTS substructure search, and [ChEMBL 37 (2,896,304 molecules)](https://mossflux.com/docs/deploy) as the target library.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - In [Daylight SMARTS](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html), a bare `N` means aliphatic nitrogen, so an N-sulfonyl azole (aromatic `n`) is missed unless the query allows `[N,n]`.
 > - A [timed-out search](https://mossflux.com/docs/design) returns an error, never a partial list.
-> - [`limit`](https://mossflux.com/docs/cli) caps only the printed hits; counts stay exact.
+> - [`limit`](https://mossflux.com/docs/cli) caps only the printed hits, and counts stay exact.
 > - [RDKit](https://www.rdkit.org/docs/RDKit_Book.html) documents its own SMARTS parsing and aromaticity model separately. The [differential](https://mossflux.com/docs/correctness) agrees on 114 of 114 queries, covering that query set only.
 
 ## What is the sulfonamide SMARTS for a substructure search?
@@ -51,7 +51,7 @@ Sulfamethoxazole, `Cc1cc(NS(=O)(=O)c2ccc(N)cc2)no1`, shows both primitives at wo
 
 The sulfonamide nitrogen has three neighbours: sulfur, the isoxazole carbon and one implicit hydrogen, so `[NX3]` matches. The para-amino nitrogen on the benzene ring isn't bonded to sulfur and plays no part.
 
-Both forms match this molecule. They part ways on a deprotonated sulfonamide nitrogen (`[N-]`), which has two connections: the bare form accepts it and `[NX3]` rejects it.
+Both forms match this molecule. They differ on a deprotonated sulfonamide nitrogen (`[N-]`), which has two connections: the bare form accepts it and `[NX3]` rejects it.
 
 ## Substructure search sulfonamide SMARTS: which molecules match?
 
@@ -66,11 +66,11 @@ The sulfonamide pattern accepts any molecule with a sulfur that carries two doub
 | Tolbutamide | `CCCCNC(=O)NS(=O)(=O)c1ccc(C)cc1` | match | match | Nitrogen on sulfur has three connections (S, C, H), so it is NX3 |
 | Sulfamide | `NS(=O)(=O)N` | match | match | Nothing requires a carbon on sulfur |
 
-Each verdict follows from the primitive definitions rather than from a run. The three rejects fail on the same primitive: the atom single-bonded to sulfur is carbon or oxygen, never nitrogen. The three matches each have a nitrogen there.
+Each verdict follows from the primitive definitions, not from a run. The three rejects fail on the same primitive: the atom single-bonded to sulfur is carbon or oxygen, never nitrogen. The three matches each have a nitrogen there.
 
 The constrained form changes no verdict on these six. Sulfur has four connections in every row (two oxygens plus two other neighbours), and each matching nitrogen has three.
 
-The pattern's loose in one place: it doesn't ask for more than a sulfonyl group bonded to nitrogen. Whether sulfonylureas such as tolbutamide and sulfamides count as sulfonamides is your call.
+The pattern asks for no more than a sulfonyl group bonded to nitrogen. Whether sulfonylureas such as tolbutamide and sulfamides count as sulfonamides is your call.
 
 If they don't, add a carbon requirement on sulfur to drop the sulfamides, and a carbonyl exclusion on the nitrogen to drop the sulfonylureas.
 
@@ -91,7 +91,7 @@ Past the deadline the answer is an error, never a partial list. The [server defa
 
 ## Why does a substructure search sulfonamide SMARTS query miss molecules?
 
-A correct-looking sulfonamide query misses molecules when its atom primitives describe a different representation from the one stored, and four causes cover most misses.
+A correct-looking query misses molecules when its atom primitives describe a different representation from the one stored. Four causes cover most misses.
 
 1. Aromatic nitrogen: in `CS(=O)(=O)n1ccnc1` the nitrogen is a lowercase, aromatic `n`, so a bare `N` in the query skips it. Write `[#7]` or `[N,n]`.
 
@@ -119,7 +119,7 @@ curl -s https://api.mossflux.com/v1/substructure \
 
 2. Read the reply. The response carries the exact total for the whole library beside the page of hits you asked for. Compare that total with your own expectation, not with the page length.
 
-3. Page through hits: raise `offset` by `limit` each call. A request returns at most 10,000 hits, and 4 searches run at once by default, so extra ones wait. A limit refuses; it never changes an answer.
+3. Page through hits: raise `offset` by `limit` each call. A request returns at most 10,000 hits, and 4 searches run at once by default, so extra ones wait. A limit refuses a request and never changes an answer.
 
 4. Run the CLI form. `mossflux substruct` searches a SMILES file, and the [CLI docs](https://mossflux.com/docs/cli) give its arguments, including `--limit` and `--timeout`.
 
@@ -127,7 +127,7 @@ curl -s https://api.mossflux.com/v1/substructure \
 
 The [benchmarks page](https://mossflux.com/docs/benchmarks) reports 5.2 to 160 million molecules a second per thread over a 17-query battery (2M ChEMBL rows, 8 threads, EPYC 9645 VM, median of 3). The timings predate the 2026-10-03 hardening pass and weren't re-measured.
 
-Those timings aren't a sulfonamide figure, and no billion-scale substructure claim is made.
+There is no separate sulfonamide figure, and no billion-scale substructure claim is made.
 
 [Chirality is parsed and ignored](https://mossflux.com/docs/design).
 
@@ -147,13 +147,13 @@ Require two hydrogens on nitrogen: `[#6][SX4](=O)(=O)[NX3;H2]`. The `H2` primiti
 
 ### Does a match in mossflux mean RDKit would agree?
 
-Not always. Check borderline aromatic rings in both tools rather than assuming the models agree.
+Not always. Check borderline aromatic rings in both tools, because the models can differ.
 
 [mossflux's fingerprints](https://mossflux.com/docs/api) are its own, not RDKit-compatible, which doesn't affect substructure matching.
 
 ## Run a substructure search sulfonamide SMARTS on your library
 
-Pick the pattern that matches your definition of a sulfonamide, check it against the six controls, then run it on your SMILES file with a timeout set. The controls show in seconds whether sulfamides or N-sulfonyl azoles slip through your substructure search sulfonamide SMARTS query.
+Pick the pattern that matches your definition of a sulfonamide, check it against the six controls, then run it on your SMILES file with a timeout set. The controls show whether a sulfamide, a sulfonate ester or an acylsulfonamide slips through your query.
 
 mossflux installs [from source](https://github.com/loruorg/mossflux) with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
 

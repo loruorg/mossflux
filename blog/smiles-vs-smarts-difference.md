@@ -22,13 +22,11 @@ tags:
 title: What is the difference between SMILES and SMARTS?
 ---
 
-**The smiles vs smarts difference: a SMILES string describes one specific molecule, while a SMARTS string describes [a pattern that many molecules match](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html). `S(=O)(=O)N` read as SMILES is one molecule with hydrogens filled by valence; read as SMARTS it is any S(=O)(=O)N unit, with any substituents and any hydrogen count. A SMILES query returns ranked near neighbours, and a SMARTS query returns every molecule containing the pattern.**
+A SMILES string describes one specific molecule, while a SMARTS string describes [a pattern that many molecules match](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html). `S(=O)(=O)N` read as SMILES is one molecule with hydrogens filled by valence. Read as SMARTS it is any S(=O)(=O)N unit, with any substituents and any hydrogen count. A SMILES query returns ranked near neighbours, and a SMARTS query returns every molecule containing the pattern.
 
 The same characters pasted into a compound search can return one molecule's neighbours or every molecule that contains a unit. The result depends on which set of rules the engine reads them under. Aspirin, `CC(=O)Oc1ccccc1C(=O)O`, splits the same way.
 
-If you search compound libraries or put molecular search behind an API, the SMILES vs SMARTS difference decides what comes back. Once you've got it, you can choose the right notation for each task, write the query and predict which rows come back.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Operator precedence changes hit counts: on aspirin, `[c,n;H1]` hits four atoms and `[c,n&H1]` hits six.
 > - `c` and `a` follow the aromaticity model of the toolkit that perceives the molecule. mossflux uses its own Hückel model.
 > - A SMARTS search that passes its deadline returns an error, never a partial list, according to [mossflux's correctness page](https://mossflux.com/docs/correctness).
@@ -61,13 +59,13 @@ Hydrogen counts in SMARTS come from primitives such as the "total-H-count" form 
 
 In a SMILES, an unbracketed organic-subset atom such as `N` gets implicit hydrogens from its valence, as the Daylight SMILES chapter and the OpenSMILES specification describe. In SMARTS the same `N` doesn't carry a hydrogen rule at all.
 
-Sulfonamide, `S(=O)(=O)N`, shows the SMILES vs SMARTS difference in detail. As a SMILES it is sulfur with two double-bonded oxygens and a single-bonded nitrogen, with hydrogens added to fill each valence.
+Take sulfonamide, `S(=O)(=O)N`. As a SMILES it is sulfur with two double-bonded oxygens and a single-bonded nitrogen, with hydrogens added to fill each valence.
 
 As a SMARTS it is any aliphatic sulfur with two double-bonded oxygens and a single-bonded aliphatic nitrogen, whatever else is attached. Our [sulfonamide SMARTS walk-through](https://mossflux.com/blog/substructure-search-sulfonamide-smarts) shows what each form matches and misses.
 
 ## How do SMARTS primitives and operators match aspirin?
 
-SMARTS primitives and operators match aspirin atom by atom: each atom expression either hits a heavy atom of `CC(=O)Oc1ccccc1C(=O)O` or misses it, so every result can be counted by hand.
+Each atom expression either hits a heavy atom of `CC(=O)Oc1ccccc1C(=O)O` or misses it, so every result can be counted by hand.
 
 Number the heavy atoms left to right. Atom 1 is the methyl carbon, 2 the acetyl carbon, 3 its `=O`, 4 the ester oxygen and 5 the ring carbon bearing that oxygen.
 
@@ -112,13 +110,13 @@ Three rules change the question:
 - Lowercase `c` matches an atom the toolkit has perceived as aromatic, whatever the query string looked like. `C1=CC=CC=C1` asks for aliphatic carbons instead, so it misses aspirin's ring.
 - Atoms outside the pattern are never checked, so extra groups on a matched ring don't block a hit.
 
-That's the SMILES vs SMARTS difference in practice: one string, two different questions. Want one molecule's near neighbours? Send the SMILES to the similarity endpoint. To find every molecule that contains the fragment, send it to the substructure endpoint.
+To find one molecule's near neighbours, send the SMILES to the similarity endpoint. To find every molecule that contains the fragment, send it to the substructure endpoint.
 
 ## Why can toolkits disagree on SMARTS aromatic matches?
 
-Toolkits can disagree on SMARTS aromatic matches because `c` and `a` test the aromaticity that a toolkit perceives, and each toolkit perceives it under its own rules.
+In SMARTS, `c` and `a` test the aromaticity that a toolkit perceives, and each toolkit perceives it under its own rules.
 
-A SMARTS `c` asks whether the perception step that runs after parsing has marked the atom aromatic. The Daylight SMARTS manual defines the primitive as aromatic carbon; the mark itself comes from the toolkit.
+A SMARTS `c` asks whether the perception step that runs after parsing has marked the atom aromatic. The Daylight SMARTS manual defines the primitive as aromatic carbon. The mark itself comes from the toolkit.
 
 If two toolkits use different ring models, a borderline ring can be aromatic in one and aliphatic in the other. The query `c1ccccc1` then hits that molecule in the first toolkit and misses it in the second, with the same query text and no error from either.
 
@@ -149,14 +147,14 @@ POST /v1/similarity    {"smiles": "CC(=O)Oc1ccccc1C(=O)O", "threshold": 0.7}
 POST /v1/substructure  {"smarts": "S(=O)(=O)N", "timeout_ms": 10000}
 ```
 
-Because a SMARTS is a pattern and not a fingerprint, the engine can't compare bits. It runs these stages before the final match:
+A SMARTS has no fingerprint, so the engine can't compare bits. It runs these stages before the final match:
 
 1. Parse the SMARTS into a query graph.
 2. Perceive rings and aromaticity in the query and the molecules.
 3. Path screen, which [mossflux's design notes](https://mossflux.com/docs/design) describe as "a superset filter that never drops a match". It rejects only molecules that provably can't match.
 4. Census, which uses "32 count classes". Atom counts that settle the answer outright skip the matcher.
 
-The final match needs a time limit. [Wikipedia](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem) states that subgraph isomorphism "is therefore NP-complete", so a short query can take exponential time on an awkward molecule. A similarity scan has no such case, because its cost depends on the number of bits.
+[Wikipedia](https://en.wikipedia.org/wiki/Subgraph_isomorphism_problem) states that subgraph isomorphism "is therefore NP-complete", so a short query can take exponential time on an awkward molecule. A similarity scan has no such case, because its cost depends on the number of bits.
 
 mossflux therefore runs a substructure search under a deadline. The API docs set the server default at 10 s and the maximum at 60 s.
 
@@ -172,7 +170,7 @@ On the command line, pass your SMILES file and the SMARTS `[CX3](=O)[OX2H1]` to 
 
 The output shows the exact count of matching molecules and at most 20 printed hits, because `--limit` caps only the printed hits. For a query you don't control, add `--timeout`. Argument order and the other flags are in the CLI documentation.
 
-Over REST, start `mossflux serve` on a SMILES file and wait for `/ready`; [how to build a molecular search service](https://mossflux.com/blog/build-molecular-search-service) covers the setup.
+Over REST, start `mossflux serve` on a SMILES file and wait for `/ready`. [How to build a molecular search service](https://mossflux.com/blog/build-molecular-search-service) covers the setup.
 
 ```json
 {"smarts": "[CX3](=O)[OX2H1]", "limit": 20, "offset": 0, "timeout_ms": 10000, "db": "chembl"}
@@ -186,13 +184,13 @@ This body sends aspirin:
 {"smiles": "CC(=O)Oc1ccccc1C(=O)O", "threshold": 0.7, "limit": 20, "db": "chembl"}
 ```
 
-Use `k` for the nearest neighbours instead. Both bodies point at the same database. Only the endpoint and the query field change, and that's the SMILES vs SMARTS difference showing up in the API.
+Use `k` for the nearest neighbours instead. Both bodies point at the same database. Only the endpoint and the query field change.
 
 The `db` value is the name you gave with `--db NAME=PATH`. Send the same bodies to [the demo](https://mossflux.com/#demo) to try both calls first.
 
 ## How does the SMILES vs SMARTS difference decide what you write?
 
-The SMILES vs SMARTS difference comes down to intent. Write a SMILES when you've got one molecule and want its neighbours, and a SMARTS when you can describe the group you want.
+Write a SMILES when you've got one molecule and want its neighbours, and a SMARTS when you can describe the group you want.
 
 1. Find near neighbours of a known compound: write a SMILES. The results come back ranked by Tanimoto score, best first.
 2. Find every member of a chemotype or functional group: write a SMARTS. You get every molecule that contains the pattern, with no ranking.
@@ -216,7 +214,7 @@ Call MolToSmarts in RDKit, which the [RDKit SMILES and SMARTS processing documen
 
 ### Is every SMILES a valid SMARTS?
 
-Most SMILES are valid SMARTS, but the same characters don't always mean the same thing. Read as a SMARTS, the string becomes a pattern, so hydrogens aren't filled in by valence. That's the core of the SMILES vs SMARTS difference.
+Most SMILES are valid SMARTS, but the same characters don't always mean the same thing. Read as a SMARTS, the string becomes a pattern, so hydrogens aren't filled in by valence.
 
 ## Run both query types on your own SMILES library
 

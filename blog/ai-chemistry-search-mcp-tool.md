@@ -26,13 +26,13 @@ title: "AI chemistry search MCP tool: Exact results"
 updatedDate: "2026-12-14"
 ---
 
-**An ai chemistry search mcp tool is a server that gives an agent tools to search a compound library, and the useful ones return exact results. [mossflux](https://mossflux.com/) is the open-source Rust option: [five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) over stdio or streamable HTTP, with a public demo on ChEMBL 37 (2.9 million molecules).**
+An AI chemistry search MCP tool is a server that lets an agent search a compound library, and the useful ones return exact results. [mossflux](https://mossflux.com/) is the open-source Rust option: [five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) over stdio or streamable HTTP, with a public demo on ChEMBL 37 (2.9 million molecules).
 
-You want an agent to answer "which molecules contain a sulfonamide?" or "what is close to aspirin?" over a compound library you own. The first ai [chemistry search mcp](https://mossflux.com/blog/chemistry-search-mcp) tools you find are [PubChem wrappers](https://github.com/JackKuo666/PubChem-MCP-Server), which reach PubChem's database, and toolkits like [ChemMCP](https://osu-nlp-group.github.io/ChemMCP/), built for molecular analysis and property prediction. Neither searches your collection.
+You want an agent to answer "which molecules contain a sulfonamide?" or "what is close to aspirin?" over a compound library you own. The first AI [chemistry search MCP](https://mossflux.com/blog/chemistry-search-mcp) tools you find are [PubChem wrappers](https://github.com/JackKuo666/PubChem-MCP-Server), which reach PubChem's database, and toolkits like [ChemMCP](https://osu-nlp-group.github.io/ChemMCP/), built for molecular analysis and property prediction. Neither searches your collection.
 
-Agent builders, cheminformatics engineers and platform engineers all run into this gap when they look for an ai chemistry search mcp tool. After reading, you can pick the right kind of tool, call it, connect it to a client and plan around its limits.
+Agent builders, cheminformatics engineers and platform engineers all meet this gap when they look for an AI chemistry search MCP tool. The sections below cover which kind of tool to pick, how to call it, how to connect it to a client and where its limits are.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - Pick by question: a PubChem wrapper for a named compound, ChemMCP for one molecule, mossflux for every match in your collection.
 > - REST, gRPC and MCP share one engine, so hits you check with `curl` are the rows an agent receives.
 > - Budget about 2.5 KB of RAM per molecule, because the index is built in memory and not saved to disk.
@@ -40,7 +40,7 @@ Agent builders, cheminformatics engineers and platform engineers all run into th
 
 ## What does an AI chemistry search MCP tool actually search?
 
-An ai chemistry search mcp tool runs one of three operations: similarity search, substructure search, or a name or identifier lookup. Each takes a different input and gives a different guarantee.
+An AI chemistry search MCP tool runs one of three operations: similarity search, substructure search, or a name or identifier lookup. Each takes a different input and gives a different guarantee.
 
 ![A light beam scans a field of dark molecules, highlighting a selection of exact green molecular structures.](/blog/ai-chemistry-search-mcp-tool/image-1-07274942050f.webp)
 
@@ -59,7 +59,7 @@ Two queries on the same library show the difference:
 - Similarity query, aspirin `CC(=O)Oc1ccccc1C(=O)O`: which molecules have a fingerprint close to aspirin's.
 - Substructure query, sulfonamide `S(=O)(=O)N`: which molecules contain a sulfur with two oxygens bonded to a nitrogen, wherever that group sits in the molecule.
 
-The first ranks by closeness of bits. The second tests for presence of a pattern, so there's no score.
+Only the first gives a score, because the second tests whether a pattern is present.
 
 For substructure search, mossflux's own parsers, perception, screen and matcher run in a fixed order: parse, perceive, path screen (a superset filter), census, VF2 verify. The [design page](https://mossflux.com/docs/design) describes each stage.
 
@@ -69,7 +69,7 @@ The right AI chemistry search MCP tool depends on whether your question names a 
 
 | | PubChem wrapper | Per-molecule toolkit (ChemMCP) | Library search engine (mossflux) |
 | --- | --- | --- | --- |
-| What it searches | PubChem records | No library; works on a molecule you give it | A SMILES file you load |
+| What it searches | PubChem records | No library, only a molecule you give it | A SMILES file you load |
 | Where the data lives | Remote PubChem service | Wherever the tools run | In memory on your machine or server |
 | Typical question | "What is this compound called, and what is its CID?" | "What are this molecule's properties?" | "Which molecules contain a sulfonamide?" |
 | Result guarantee | Whatever PubChem returns | Whatever each tool computes | Same rows as a brute-force scan |
@@ -91,24 +91,22 @@ Match each kind to its question:
 - A one-molecule calculation concerns a single structure with no collection involved. Use a toolkit such as ChemMCP.
 - "Find every molecule in my collection that matches" calls for mossflux. A similarity query like `CC(=O)Oc1ccccc1C(=O)O` or a substructure query like `S(=O)(=O)N` runs over your own file.
 
-One agent can have all three configured side by side. You don't have to pick just one ai chemistry search mcp tool.
+One agent can have all three configured side by side.
 
 ## Why must an AI chemistry search MCP tool be exact?
 
-An AI chemistry search MCP tool must be exact because an agent can't look at a hit list and sense that it's incomplete.
+A chemist scanning a list of sulfonamides may notice that a familiar scaffold is missing. An agent reads whatever comes back as the whole answer. It can't tell that a hit is missing, so it gives a wrong answer with full confidence.
 
-A chemist scanning a list of sulfonamides may notice that a familiar scaffold is missing. An agent reads whatever comes back as the whole answer, so a silent miss becomes a confident wrong statement.
-
-mossflux treats exactness as a design contract. Its [correctness page](https://mossflux.com/docs/correctness) says every result matches a brute-force scan, with no false negatives and no false positives. Four properties back that contract:
+The mossflux [correctness page](https://mossflux.com/docs/correctness) says every result matches a brute-force scan, with no false negatives and no false positives. Four properties support that:
 
 - A prune rejects only on a proven bound.
 - A substructure search that runs past its deadline returns an error, never a partial list.
 - A limit refuses a request. It never changes an answer.
 - The substructure engine is tested against RDKit, and 114 of 114 queries agree in the RDKit differential.
 
-One engine also sits behind all three transports. The [API docs](https://mossflux.com/docs/api) say that `mossflux serve` "answers the same searches over REST, MCP and gRPC," so REST, gRPC and MCP cannot disagree about a result.
+One engine runs behind all three transports. The [API docs](https://mossflux.com/docs/api) say that `mossflux serve` "answers the same searches over REST, MCP and gRPC," so REST, gRPC and MCP cannot disagree about a result.
 
-In practice, you'll prototype a query with `curl` against the REST endpoint and check the hits by eye. An agent given the same engine over MCP then gets the same rows you saw.
+You can prototype a query with `curl` against the REST endpoint and check the hits by eye. An agent on the same engine over MCP then gets the same rows.
 
 ## What tools and parameters does a chemistry search MCP server expose?
 
@@ -229,11 +227,11 @@ RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/
 {"mcpServers": {"mossflux": {"command": "mossflux", "args": ["mcp"]}}}
 ```
 
-Append your database flags to `args`; the [mossflux CLI page](https://mossflux.com/docs/cli) lists them.
+Append your database flags to `args`. The [mossflux CLI page](https://mossflux.com/docs/cli) lists them.
 
 ## What are the limits of this AI chemistry search MCP tool?
 
-This chemistry search MCP tool searches one SMILES file that you load as a database, within fixed limits on results, input, time, memory and chemistry.
+A database is one SMILES file that you load. These limits apply to results, input, time, memory and chemistry:
 
 - The public demo searches ChEMBL 37, which holds 2,896,304 molecules, according to the [deploy documentation](https://mossflux.com/docs/deploy). The [mossflux site](https://mossflux.com/) lists the demo data as ChEMBL 37 under CC BY-SA 3.0.
 - A request returns at most 10,000 hits, per the [API reference](https://mossflux.com/docs/api).
@@ -268,15 +266,13 @@ mossflux parses stereochemistry and ignores it, and it does no salt or tautomer 
 
 ## How do you start with an AI chemistry search MCP tool?
 
-Today, add the demo and run two queries: aspirin, `CC(=O)Oc1ccccc1C(=O)O`, for similarity and `S(=O)(=O)N` for sulfonamide substructure.
+Add the demo and run two queries: aspirin, `CC(=O)Oc1ccccc1C(=O)O`, for similarity and `S(=O)(=O)N` for sulfonamide substructure.
 
 ```sh
 claude mcp add --transport http mossflux https://api.mossflux.com/mcp
 ```
 
-This week, install the [CLI](https://mossflux.com/docs/cli) and run `mossflux mcp` over stdio on a SMILES file of your own.
-
-Then run `mossflux serve` with your databases.
+Then install the [CLI](https://mossflux.com/docs/cli) and run `mossflux mcp` over stdio on a SMILES file of your own, or `mossflux serve` with your databases.
 
 ## Sources
 

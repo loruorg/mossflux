@@ -25,21 +25,21 @@ tags:
 title: "Self hosted molecular search tool: Setup guide"
 ---
 
-**A self hosted molecular search tool is a program you run on your own hardware that answers Tanimoto similarity and SMARTS substructure queries over your own SMILES file. mossflux is a [Rust engine](https://mossflux.com/docs/design) for this job, and every result matches a brute-force scan. Install it from source with `cargo install --git` or pull the `loruorg/mossflux` [Docker image](https://mossflux.com/docs/deploy).**
+A self-hosted molecular search tool runs on your own hardware and answers Tanimoto similarity and SMARTS substructure queries over your own SMILES file. mossflux is a [Rust engine](https://mossflux.com/docs/design) for this job, and every result matches a brute-force scan. Install it from source with `cargo install --git` or pull the `loruorg/mossflux` [Docker image](https://mossflux.com/docs/deploy).
 
-Cheminformatics engineers, platform engineers and agent builders often hold an in-house compound collection, or want ChEMBL behind an internal API, and the structures can't go to a third-party service. A general vector database or a command-line script doesn't give both similarity and substructure search. That's the gap a self hosted molecular search tool fills.
+Cheminformatics engineers, platform engineers and agent builders often hold an in-house compound collection, or want ChEMBL behind an internal API, and the structures can't go to a third-party service. A general vector database or a command-line script doesn't give both similarity and substructure search.
 
-After reading, you'll be able to define the two search types, stand up a self hosted molecular search tool, size its memory, connect an agent and judge any tool against a checklist.
+This guide defines the two search types, sets up mossflux, sizes its memory, connects an agent and gives a checklist for any tool.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - ChEMBL 37 (2,896,304 molecules) builds in 33 to 41 s into a 5.1 GB index. Nothing is persisted, so every start rebuilds it.
 > - The fingerprints are mossflux's own and don't match RDKit bit for bit.
 > - A substructure search past its deadline returns an error, never a partial list (default 10 s, maximum 60 s).
-> - A request returns at most 10,000 hits; 4 searches run concurrently by default.
+> - A request returns at most 10,000 hits, and 4 searches run concurrently by default.
 
 ## What are the two kinds of molecular search?
 
-Molecular search comes in two kinds: similarity search ranks molecules by the Tanimoto score between fingerprints, and substructure search finds molecules that contain a query pattern written in SMARTS. Similarity search returns either every hit at or above a threshold or the k nearest, and a SMILES is also a valid SMARTS.
+Similarity search ranks molecules by the Tanimoto score between fingerprints, and substructure search finds molecules that contain a query pattern written in SMARTS. Similarity search returns either every hit at or above a threshold or the k nearest, and a SMILES is also a valid SMARTS.
 
 ![Isometric illustration of a server setup performing distinct global similarity and exact substructure molecular searches.](/blog/self-hosted-molecular-search-tool/image-1-bf083be14c83.webp)
 
@@ -52,13 +52,13 @@ Identical bit patterns score 1.0, and fingerprints with nothing in common score 
 - Threshold search returns every molecule with a score of at least t, so the result size depends on the data.
 - kNN search returns the k highest-scoring molecules, so the result size is fixed and the cut-off score depends on the data.
 
-A score of 1.0 means the two fingerprints have equal bits. Different structures can set the same bits. So a 1.0 doesn't prove the two molecules are the same compound.
+A score of 1.0 means the two fingerprints have equal bits. Different structures can set the same bits, so a 1.0 doesn't prove the two molecules are the same compound.
 
 ### Substructure search
 
 Substructure search asks of each molecule whether its graph of atoms and bonds contains the query pattern. SMARTS extends SMILES with wildcards and logical operators, so a plain structure works as a query.
 
-Be careful with that shortcut. SMARTS applies its own defaults to atoms and bonds, so `c` (aromatic carbon) and `C` (aliphatic carbon) match different atoms. The Daylight SMARTS manual lists the defaults.
+SMARTS applies its own defaults to atoms and bonds, so `c` (aromatic carbon) and `C` (aliphatic carbon) match different atoms. The Daylight SMARTS manual lists the defaults.
 
 ### One file, two questions
 
@@ -66,11 +66,11 @@ A SMILES file of your own compounds can answer both questions. Aspirin, `CC(=O)O
 
 The sulfonamide `S(=O)(=O)N` as a SMARTS query returns every molecule that contains that group, however different the rest of the structure is.
 
-The first answer is a ranked list of scores. The second is a set of matches with no score. Either way, a self hosted molecular search tool should return exactly what a brute-force scan returns.
+The first answer is a ranked list of scores. The second is a set of matches with no score. Either way, the tool should return exactly what a brute-force scan returns.
 
 ## Why self-host a molecular search tool?
 
-A self hosted molecular search tool keeps your structures and your queries on hardware you control, and it removes the quotas of a shared service.
+Self-hosting keeps your structures and your queries on hardware you control, and it removes the quotas of a shared service.
 
 1. In-house collections stay in-house. A process you run reads your SMILES file, so proprietary structures stay on infrastructure you control.
 2. The [public demo](https://mossflux.com) at api.mossflux.com searches ChEMBL 37, which is released under CC BY-SA 3.0. A query sent there leaves your network, so private structures belong on your own server.
@@ -82,7 +82,7 @@ Self-hosting has a cost: you run the process and you size its RAM for your datab
 
 ## How do you set up a self-hosted molecular search tool?
 
-You set up a self hosted molecular search tool by installing mossflux, loading a SMILES file, waiting for readiness, then posting a similarity query and a SMARTS query to its REST API.
+Install mossflux, load a SMILES file, wait for readiness, then post a similarity query and a SMARTS query to its REST API.
 
 1. Install the binary. From source you need [Rust 1.95 or later](https://mossflux.com/docs/api):
 
@@ -94,7 +94,7 @@ You set up a self hosted molecular search tool by installing mossflux, loading a
 
  Or run `docker pull loruorg/mossflux` (distroless, non-root). The [published Docker image](https://mossflux.com/docs/deploy) is x86-64. On arm64 you build from the Dockerfile.
 
-2. Prepare a SMILES file. The `.smi`, `.smiles`, `.ism` and `.can` extensions, TSV and ChEMBL chemreps files all load, gzip included. Columns are detected automatically or set with flags. Canonicalise the structures before loading, since a self hosted molecular search tool only sees what you give it.
+2. Prepare a SMILES file. The `.smi`, `.smiles`, `.ism` and `.can` extensions, TSV and ChEMBL chemreps files all load, gzip included. Columns are detected automatically or set with flags. Canonicalise the structures before loading.
 
 3. Start the server with the invocation given in the deploy documentation, copying its flags exactly. The name you give your database there is the `db` value in every query.
 
@@ -138,7 +138,7 @@ To check the setup on your own file, run the same two queries and compare them w
 
 ## How do you connect an AI agent to molecular search over MCP?
 
-An agent connects to mossflux by adding its MCP endpoint to the agent's client, and because one engine answers REST, gRPC and MCP, the agent gets the same rows as any other client. The [API docs](https://mossflux.com/docs/api) describe a server that "answers the same searches over REST, MCP and gRPC."
+Add the mossflux MCP endpoint to the agent's client. One engine answers REST, gRPC and MCP, so the agent gets the same rows as any other client. The [API docs](https://mossflux.com/docs/api) describe a server that "answers the same searches over REST, MCP and gRPC."
 
 1. Add the server to your agent. For the public demo, Claude Code needs one command:
 
@@ -160,7 +160,7 @@ Size a mossflux host at about 2.5 KB of RAM per molecule, expect an index build 
 
 The [mossflux deploy documentation](https://mossflux.com/docs/deploy) says the index is built in memory at start and is not saved to disk. For ChEMBL 37 (2,896,304 molecules) the build takes 33 to 41 s and the index is 5.1 GB.
 
-Every restart of a self hosted molecular search tool like mossflux repeats the build. That's why readiness probes belong on `/ready`.
+Every restart repeats the build, so put readiness probes on `/ready`.
 
 [Per request](https://mossflux.com/docs/api), the server returns at most 10,000 hits and runs 4 concurrent searches by default. Further searches wait.
 
@@ -177,7 +177,7 @@ The substructure row used a 17-query battery over 2M ChEMBL rows, 8 threads, on 
 | 8 cores, t = 0.85 | 21.4 billion molecules a second effective |
 | Substructure, per thread | 5.2 to 160 million molecules a second |
 
-Two things are not claimed: an aggregate win over Arthor's 96-thread figure, and any billion-scale substructure rate.
+No aggregate win over Arthor's 96-thread figure is claimed, and no billion-scale substructure rate.
 
 The timings were taken before the 2026-10-03 hardening pass and were not re-measured on the new code. The exactness gates pass on it.
 
@@ -201,11 +201,11 @@ mossflux has these limits:
 - Input is SMILES and FPS files.
 - There's no Python package, and there are no bindings.
 
-No approximate mode exists. There's no setting that trades hits for speed.
+There is no approximate mode, so no setting trades hits for speed.
 
 ## How do you choose a self-hosted molecular search tool?
 
-Choose a self-hosted molecular search tool by answering seven questions from its documentation and by counting the services its deployment needs.
+Look for the answers in each tool's documentation, and count the services its deployment needs.
 
 | Criterion | mossflux | Milvus-based MolSearch demo |
 | --- | --- | --- |
@@ -213,7 +213,7 @@ Choose a self-hosted molecular search tool by answering seven questions from its
 | Components named | One binary or image | Milvus, PostgreSQL, RDKit |
 | Deploy files | Compose and Kubernetes manifests | Docker commands |
 
-Put these questions to any self hosted molecular search tool:
+Ask these questions of any tool:
 
 1. Licence: which one applies?
 2. Resources: how much memory does the index need, and does it survive a restart?
@@ -225,14 +225,11 @@ Put these questions to any self hosted molecular search tool:
 
 The [zilliztech/MolSearch README](https://github.com/zilliztech/MolSearch) lists Milvus, PostgreSQL and RDKit as requirements. Its deploy steps run Milvus in Docker first, then the molsearch webserver container.
 
-It's a stack that suits a team already running Milvus.
+That stack suits a team already running Milvus.
 
 A vector database ranks vectors by distance, so it serves similarity over vectors. SMARTS substructure search is a separate matching problem: it tests a pattern against molecular graphs, and a stack built for vectors needs something extra to answer it.
 
-Best for:
-
-- mossflux: exact Tanimoto and SMARTS queries from one process, with REST, gRPC and MCP clients reading the same results.
-- Milvus-based MolSearch demo: reading a worked example of molecular similarity on top of a vector database.
+Use mossflux for exact Tanimoto and SMARTS queries from one process, with REST, gRPC and MCP clients reading the same results. Use the Milvus-based MolSearch demo as a worked example of molecular similarity on top of a vector database.
 
 ## Frequently asked questions
 
@@ -258,11 +255,11 @@ The request returns an error, never a partial list. The server's default deadlin
 
 ## What should you do next?
 
-**Today:** install from source or pull the Docker image, load a SMILES file, and check that `/ready` returns 200. Then run aspirin (`CC(=O)Oc1ccccc1C(=O)O`) as a similarity query and `S(=O)(=O)N` as a SMARTS query.
+Install from source or pull the Docker image, load a SMILES file, and check that `/ready` returns 200. Then run aspirin (`CC(=O)Oc1ccccc1C(=O)O`) as a similarity query and `S(=O)(=O)N` as a SMARTS query.
 
-**This week:** canonicalise the library before ingestion and size the host's RAM from your molecule count. Set a timeout for substructure queries you don't control, then connect REST or MCP clients.
+Canonicalise the library before ingestion and size the host's RAM from your molecule count. Set a timeout for substructure queries you don't control, then connect REST or MCP clients.
 
-**Before production:** read the [correctness](https://mossflux.com/docs/correctness) and [benchmarks](https://mossflux.com/docs/benchmarks) pages and the [security notes](https://mossflux.com/docs/security), and check the limits list against your requirements.
+Before production, read the [correctness](https://mossflux.com/docs/correctness) and [benchmarks](https://mossflux.com/docs/benchmarks) pages and the [security notes](https://mossflux.com/docs/security), and check the limits list against your requirements.
 
 [Run it on your library](https://mossflux.com/#get).
 

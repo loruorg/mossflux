@@ -21,13 +21,11 @@ tags:
 title: "Tanimoto vs dice coefficient: Convert a cutoff"
 ---
 
-**Tanimoto and Dice rank every pair of compounds identically, so the tanimoto vs dice coefficient choice changes only the scale: D = 2T / (1 + T), and inversely T = D / (2 - D). Because each is a strictly increasing function of the other, the order of hits never changes. A cutoff under one coefficient is a different number under the other, so it must be converted before you reuse it.**
+Tanimoto and Dice rank every pair of compounds identically, so the choice between them changes only the scale: D = 2T / (1 + T), and inversely T = D / (2 - D). Because each is a strictly increasing function of the other, the order of hits never changes. A cutoff under one coefficient is a different number under the other, so it must be converted before you reuse it.
 
-A paper filters its hits at a Tanimoto cutoff, while the tool on your desk reports Dice and may use a different fingerprint. Before you reuse the paper's number, you'll need to know whether the two scores compare at all.
+A paper filters its hits at a Tanimoto cutoff, while the tool on your desk reports Dice and may use a different fingerprint. Before you reuse the paper's number, check whether the two scores compare at all. If only the coefficient differs, you can convert the cutoff by hand and run it on an engine that implements only the other coefficient.
 
-After reading, you can write both formulas from bit counts, convert a cutoff by hand, and run a cutoff written for one coefficient on an engine that implements only the other.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Dice is never below Tanimoto: Tanimoto 0.85 converts to Dice 34/37 (about 0.919), and Dice 0.85 to Tanimoto 17/23 (about 0.739).
 > - Convert cutoffs as exact fractions, because a rounded 0.919 can misplace a boundary pair.
 > - Scores from different fingerprints don't compare, so name the fingerprint beside any cutoff.
@@ -65,7 +63,7 @@ These are toy bits, not real fingerprints of any compound. A = `10110110` has a 
 
 Tanimoto and Dice rank compounds in the same order because Dice equals 2T / (1 + T), a strictly increasing function of the Tanimoto score T on the range 0 to 1. If one pair scores higher than another under Tanimoto, it scores higher under Dice. Only the score values differ.
 
-It's three lines of algebra. Write T = c / (a + b - c) and D = 2c / (a + b), where a and b are the two bit counts and c is the shared count.
+Write T = c / (a + b - c) and D = 2c / (a + b), where a and b are the two bit counts and c is the shared count.
 
 ```text
 T = c / (a + b - c)   =>   a + b = c (1 + T) / T
@@ -73,13 +71,13 @@ D = 2c / (a + b)      =>   D = 2c * T / (c (1 + T)) = 2T / (1 + T)
 inverse:                   T = D / (2 - D)
 ```
 
-The derivative is dD/dT = 2 / (1 + T)^2, which is positive everywhere on 0 to 1, so the map never turns back. It fixes both ends: T = 0 gives D = 0, and T = 1 gives D = 1.
+The derivative is dD/dT = 2 / (1 + T)^2, which is positive everywhere on 0 to 1. The map fixes both ends: T = 0 gives D = 0, and T = 1 gives D = 1.
 
 In between, D - T = T(1 - T) / (1 + T), which is never negative. Dice is therefore never below Tanimoto.
 
 A strictly increasing map also keeps equal scores equal. Two pairs tied under Tanimoto are tied under Dice, and the top k of a kNN list contains the same pairs under both.
 
-The argument stops at cosine, c / sqrt(ab), because that score uses a and b separately and not only through T. Take pair X with a = 2, b = 8, c = 2 and pair Y with a = 5, b = 5, c = 2. Both have T = 0.25 and D = 0.4.
+Cosine, c / sqrt(ab), is different, because that score uses a and b separately and not only through T. Take pair X with a = 2, b = 8, c = 2 and pair Y with a = 5, b = 5, c = 2. Both have T = 0.25 and D = 0.4.
 
 Cosine gives 0.5 for X and 0.4 for Y, so it separates pairs that Tanimoto and Dice treat as equal. Cosine isn't a function of T, so its ranking needs its own check against the other two.
 
@@ -124,13 +122,13 @@ A rounded 0.919 can land on either side of 34/37, depending on how it was typed.
 
 A similarity score depends on the fingerprint, because the coefficient only counts bits and each fingerprint sets different bits for the same pair of molecules.
 
-A score of 0.7 on MACCS keys and the same 0.7 on an ECFP-style hashed fingerprint count overlaps between different kinds of features. They don't describe the same degree of similarity, so a cutoff belongs to a pair: the coefficient plus the fingerprint.
+A score of 0.7 on MACCS keys and the same 0.7 on an ECFP-style hashed fingerprint count overlaps between different kinds of features. They don't describe the same degree of similarity, so a cutoff belongs to one coefficient and one fingerprint.
 
 Width and radius shift the counts too. Folding a fingerprint to fewer bits makes unrelated features land on the same bit.
 
-A threshold copied from a paper is usable only with the paper's fingerprint and coefficient. For a cutoff of your own, measure it on your fingerprint; our guide to [picking a Tanimoto cutoff for similar compounds](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds) gives the steps.
+A threshold copied from a paper is usable only with the paper's fingerprint and coefficient. For a cutoff of your own, measure it on your fingerprint. Our guide to [picking a Tanimoto cutoff for similar compounds](https://mossflux.com/blog/tanimoto-cutoff-similar-compounds) gives the steps.
 
-When you report a result, state five things:
+When you report a result, state:
 
 - the coefficient (Tanimoto or Dice)
 - the fingerprint type, with its width and radius
@@ -156,15 +154,15 @@ The upper limit is `a*(2 - D) / D`. With `a = 40`, a Dice threshold of 2/3 equal
 
 Inside the window, each row costs one AND-popcount for `c` plus the two stored popcounts. Haque, Pande and Walters study this cost in ["Anatomy of High-Performance 2D Similarity Calculations"](https://www-cs.stanford.edu/people/ihaque/papers/2dtanimoto.pdf). Our article on the [popcount Tanimoto speedup](https://mossflux.com/blog/popcount-tanimoto-speedup) covers the hardware side of that step.
 
-A prune must never reject a true hit, because a rejected row is never seen again. A float product such as `t*a` can land just above or just below an integer, and a bound that lands the wrong way drops a real hit.
+A prune must never reject a true hit. A float product such as `t*a` can land just above or just below an integer, and a bound that lands the wrong way drops a real hit.
 
-The [mossflux design documentation](https://mossflux.com/docs/design) covers both safeguards. mossflux uses a rational bound rounded down, so rounding can only keep an extra row for the exact score check.
+The [mossflux design documentation](https://mossflux.com/docs/design) covers this. mossflux uses a rational bound rounded down, so rounding can only keep an extra row for the exact score check.
 
 Measured speeds, with their machines and conditions, are in the [mossflux benchmark tables](https://mossflux.com/docs/benchmarks).
 
 ## How do you run a cutoff written for the other score on an exact engine?
 
-You run a Dice cutoff on a Tanimoto-only engine by converting it to the equivalent Tanimoto threshold, which returns the same rows a Dice query would. The [mossflux README](https://github.com/loruorg/mossflux) says mossflux implements Tanimoto only and does not expose a Dice mode, so the conversion happens before the request.
+Convert a Dice cutoff to the equivalent Tanimoto threshold, which returns the same rows a Dice query would. The [mossflux README](https://github.com/loruorg/mossflux) says mossflux implements Tanimoto only and does not expose a Dice mode, so the conversion happens before the request.
 
 1. Write the Dice cutoff as an exact fraction D = p/q. A cutoff of 0.9 becomes 9/10. Don't start from a rounded decimal.
 2. Convert it with T = p/(2q-p). For 9/10 this gives 9/(20-9) = 9/11.
@@ -183,7 +181,7 @@ Pass 0.8182 and the pair is lost, because 0.8182 is above 9/11 (0.81818...).
 
 ### What stays exact at the cutoff
 
-In the tanimoto vs dice coefficient conversion, a threshold at or below the converted value can't drop a pair that meets the Dice cutoff.
+A threshold at or below the converted value can't drop a pair that meets the Dice cutoff.
 
 For kNN, the conversion strictly increases, so pairs tied under Tanimoto stay tied under Dice and the order matches.
 
@@ -193,7 +191,7 @@ A score of 1.0 means equal bits, not the same compound (see [does a Tanimoto 1.0
 
 ## Tanimoto or Dice coefficient: which should you report?
 
-In the tanimoto vs dice coefficient choice, either works for ranking. A reused cutoff, though, must carry its original coefficient and fingerprint.
+Either works for ranking. A reused cutoff must carry its original coefficient and fingerprint.
 
 1. Ranking nearest neighbours: either one works. Both coefficients put the compounds in the same order, so the top k list is identical and only the printed scores differ.
 2. Reusing a literature cutoff: use that paper's coefficient and its fingerprint. If only the coefficient differs, convert the cutoff with the formulas above. A different fingerprint rules out any conversion.
@@ -217,7 +215,7 @@ You can keep the fingerprint you already have, because both coefficients read th
 
 ## Convert your cutoff, then run it on your library
 
-Start with one cutoff you already use. Write it as an exact fraction p/q, convert it, and keep the converted value as a fraction for checking boundary pairs by their counts.
+Take one cutoff you already use. Write it as an exact fraction p/q, convert it, and keep the converted value as a fraction for checking boundary pairs by their counts.
 
 Then test the converted cutoff on your own fingerprint. Run the threshold search, run a brute-force scan that computes Dice directly with the original cutoff, and diff the two hit sets. They should match row for row.
 

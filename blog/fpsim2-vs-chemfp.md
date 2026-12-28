@@ -21,13 +21,11 @@ tags:
 title: "FPSim2 vs chemfp: Which fits your workload?"
 ---
 
-**In fpsim2 vs chemfp, [FPSim2](https://github.com/chembl/FPSim2) is the RDKit-based Python/C++ package for fast similarity searches, and [chemfp](https://www.chemfp.com/) is the Python package for working with binary fingerprints in FPS and FPB formats. [mossflux](https://mossflux.com) is a third option: an exact Rust engine for similarity and SMARTS substructure search, served over REST, MCP and gRPC. Each fits a different job, and none wins everywhere.**
+[FPSim2](https://github.com/chembl/FPSim2) is the RDKit-based Python/C++ package for fast similarity searches, and [chemfp](https://www.chemfp.com/) is the Python package for working with binary fingerprints in FPS and FPB formats. [mossflux](https://mossflux.com) is a third option: an exact Rust engine for similarity and SMARTS substructure search, served over REST, MCP and gRPC. Each fits a different job.
 
-The choice falls to anyone who searches a compound library with a query such as aspirin, `CC(=O)Oc1ccccc1C(=O)O`. Each tool expects a different starting point: an RDKit pipeline, a set of fingerprint files, or a network service.
+All three can search a compound library with a query such as aspirin, `CC(=O)Oc1ccccc1C(=O)O`. Each expects a different starting point: an RDKit pipeline, a set of fingerprint files, or a network service.
 
-After reading, you can pick a tool for your workload, judge which benchmark numbers to trust, and check what "exact" means on your own data.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Libraries that outgrow one machine's RAM point to chemfp's FPB format and `shardsearch`, while mossflux keeps its whole index in memory.
 > - Compare FPSim2 and mossflux timings only under the published conditions: 256-bit Morgan fingerprints, one thread, ChEMBL 37.
 > - mossflux's server fingerprints differ from RDKit's, so reuse existing fingerprints by loading them as chemfp FPS files.
@@ -62,7 +60,7 @@ Fingerprint search needs enough RAM to hold the whole index when a tool searches
 
 The [mossflux deploy guide](https://mossflux.com/docs/deploy) says mossflux builds its index in memory when the server starts and doesn't save it to disk. On ChEMBL 37 (2,896,304 molecules) the build took 33 to 41 s and the index was 5.1 GB.
 
-The planning figure is about 2.5 KB of RAM per molecule. It comes from this one dataset and isn't a rate to apply to other tools. The same guide covers sizing for Docker, Compose and Kubernetes.
+The planning figure is about 2.5 KB of RAM per molecule. It comes from this one dataset, so don't apply it to other tools. The same guide covers sizing for Docker, Compose and Kubernetes.
 
 A database larger than RAM is outside its current scope. Each start rebuilds the index, so the build time counts toward startup.
 
@@ -74,7 +72,7 @@ With shards, each target file holds only part of the collection.
 
 Exact similarity search returns precisely the molecules a brute-force scan returns: every molecule at or above the Tanimoto threshold, or the true k nearest, with no misses and no extras. Pruning may skip rows only on a proven bound, and scores are computed so rounding cannot change which rows pass.
 
-Pruning is where the check starts.
+Check the pruning first.
 
  [FPSim2's README](https://github.com/chembl/FPSim2) lists "Bounds for sublinear speedups" and gives a DOI, 10.1021/ci600358f, for the paper behind them. [Dalke's chemfp paper](https://link.springer.com/article/10.1186/s13321-019-0398-8) (J. Cheminformatics 11, 76, 2019) names a high-performance implementation of the BitBound algorithm as one of the project's goals.
 
@@ -82,9 +80,9 @@ A bound is safe when it skips a row only because that row's bit count makes the 
 
 mossflux's [correctness page](https://mossflux.com/docs/correctness) sets out its rules. BitBound runs over a popcount-sorted arena, and the bound is held as a rational and rounded down, so rounding can never drop a true hit.
 
-kNN ranks by exact fraction, ties go to the lower popcount and then the earlier row, and scores are exact f64. The inverted bitmap index returns the same rows as the linear scan, byte for byte, and incremental append changes no answer. A limit refuses; it never changes an answer.
+kNN ranks by exact fraction, ties go to the lower popcount and then the earlier row, and scores are exact f64. The inverted bitmap index returns the same rows as the linear scan, byte for byte, and incremental append changes no answer. A limit refuses a request and never changes an answer.
 
-Put three questions to any tool, mossflux included:
+Ask these questions of any tool, mossflux included:
 
 - When several molecules tie at the k-th score, which one is returned, and is that rule fixed?
 - What precision are the scores, and can rounding move a molecule across the threshold?
@@ -92,7 +90,7 @@ Put three questions to any tool, mossflux included:
 
 ## Which fingerprint search benchmark numbers can you trust?
 
-A speed claim is trustworthy when it states seven conditions: the machine, the instruction set (ISA), the dataset, the fingerprint width, the threshold, the thread count and the number of trials. Drop one and nobody can reproduce the number or compare it with another.
+Trust a speed claim only when it states the machine, the instruction set (ISA), the dataset, the fingerprint width, the threshold, the thread count and the number of trials. If one is missing, nobody can reproduce the number or compare it with another.
 
 The chemfp paper sets a model for baselines. Its [stated goal](https://link.springer.com/article/10.1186/s13321-019-0398-8) was a BitBound implementation "that could be used as an effective baseline to benchmark new similarity search implementations". Its Methods section reports hardware, data sets and in-memory search, so quote chemfp timings only from the paper's own text.
 
@@ -113,7 +111,7 @@ The timings predate the 2026-10-03 hardening pass and were not re-measured on th
 
 ## Can you search by SMARTS, and what happens at the deadline?
 
-mossflux searches by SMARTS, and a search that passes its deadline returns an error, never a partial list. Fingerprint similarity answers "what looks like this"; substructure search answers "what contains this".
+mossflux searches by SMARTS, and a search that passes its deadline returns an error, never a partial list. Fingerprint similarity answers "what looks like this", and substructure search answers "what contains this".
 
 [FPSim2's README](https://github.com/chembl/FPSim2) calls it a "small NumPy centric Python/C++ RDKit based package to run fast compound similarity searches". [chemfp.com](https://www.chemfp.com/) says chemfp is "perhaps best known for its high-performance fingerprint similarity search". Both present themselves as similarity tools, so the SMARTS example uses mossflux.
 
@@ -173,9 +171,9 @@ Pick chemfp for Python analysis and billion-scale sharded search, FPSim2 for exi
 2. Existing RDKit pipelines: FPSim2, which drops into code that already runs on RDKit and favours high search thresholds.
 
 3. Billion-scale sharded search: chemfp 5.0 FPB files with `shardsearch`, under the same licence check as item 1.
-4. API, agent or SMARTS work: mossflux. One `mossflux serve` process answers all three transports, and a sulfonamide query is just `S(=O)(=O)N`. Its limits follow.
+4. API, agent or SMARTS work: mossflux. One `mossflux serve` process answers all three transports, and a sulfonamide query is `S(=O)(=O)N`.
 
-mossflux is at release 0.1.0, listed in the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md). Know its gaps before you choose it:
+mossflux is at release 0.1.0, listed in the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md). Its gaps are:
 
 - No Python bindings.
 - No on-disk index and no sharding.
@@ -183,7 +181,7 @@ mossflux is at release 0.1.0, listed in the [changelog](https://github.com/loruo
 - No stereo, salt or tautomer handling.
 - Fingerprints that are not RDKit-compatible.
 
-Existing fingerprints still carry over. To reuse fingerprints you already have, mossflux loads chemfp FPS files, plain or gzip.
+To reuse fingerprints you already have, mossflux loads chemfp FPS files, plain or gzip.
 
 ## Frequently asked questions
 
@@ -201,11 +199,11 @@ mossflux has no hosted service, accounts or pricing. The public demo at mossflux
 
 ## Try exact search on your own compound library
 
-Test your choice on your own data before you depend on it. Take 100 query molecules from your library and run them through the tool.
+Before you depend on a tool, take 100 query molecules from your library and run them through the tool.
 
-Run the same queries through a plain loop that computes every Tanimoto score. Diff the two hit lists at the threshold you use in practice; any difference is a missed or an extra row.
+Run the same queries through a plain loop that computes every Tanimoto score. Diff the two hit lists at the threshold you use in practice. Any difference is a missed or an extra row.
 
-For the mossflux route, [install it and run it on your library](https://mossflux.com/#get), or try [the demo](https://mossflux.com/#demo) first. Whichever side of fpsim2 vs chemfp you land on, run that diff before you trust the results.
+For the mossflux route, [install it and run it on your library](https://mossflux.com/#get), or try [the demo](https://mossflux.com/#demo) first.
 
 ## Sources
 

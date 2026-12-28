@@ -21,21 +21,21 @@ tags:
 title: Brute force or indexed similarity search?
 ---
 
-**In brute force vs indexed similarity search, [a brute-force scan](https://inferensys.com/glossary/semantic-search-and-entity-recognition/approximate-nearest-neighbor-search/brute-force-search) scores every row, so it has 100% recall and linear cost. An exact index prunes only on a proven bound and returns the same rows; only an approximate index trades recall for speed. Choose by library size, fingerprint width, threshold or k, memory budget and growth.**
+In brute force vs indexed similarity search, [a brute-force scan](https://inferensys.com/glossary/semantic-search-and-entity-recognition/approximate-nearest-neighbor-search/brute-force-search) scores every row, so it has 100% recall and linear cost. An exact index prunes only on a proven bound and returns the same rows. Only an approximate index trades recall for speed. Choose by library size, fingerprint width, threshold or k, memory budget and growth.
 
 The brute force vs indexed similarity search choice comes up when you need every analogue of aspirin, `CC(=O)Oc1ccccc1C(=O)O`, in ChEMBL 37. One option scores every row. The other builds an index first and prunes.
 
-The choice sets your memory budget, your start-up time and whether you can trust the hit list. You'll be able to apply a decision rule to your own library and check the result.
+The choice sets your memory budget, your start-up time and whether you can trust the hit list. The decision rule below applies to any library, and you can check its result.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - BitBound rounds its rational bound down, so rounding can't drop a true hit ([design docs](https://mossflux.com/docs/design)).
 > - ChEMBL 37 in mossflux takes a 5.1 GB index, about 2.5 KB of RAM per molecule, built at start ([deploy docs](https://mossflux.com/docs/deploy)).
-> - The brute-force scan is the oracle; the RDKit substructure differential agrees on 114 of 114 queries ([correctness docs](https://mossflux.com/docs/correctness)).
+> - The brute-force scan is the oracle, and the RDKit substructure differential agrees on 114 of 114 queries ([correctness docs](https://mossflux.com/docs/correctness)).
 > - HNSW is an approximate graph method, so it isn't an exact index ([Malkov and Yashunin](https://arxiv.org/abs/1603.09320)).
 
 ## Brute force vs indexed similarity search: which do you need?
 
-A brute-force scan suits a few queries, a low threshold, a tight memory budget or a check on an index; an exact index suits a service that answers many queries against a library that fits in RAM.
+A brute-force scan suits a few queries, a low threshold, a tight memory budget or a check on an index. An exact index suits a service that answers many queries against a library that fits in RAM.
 
 ![Illustration for Brute force vs indexed similarity search: which do you need?](/blog/brute-force-indexed-similarity-search/image-1-cbac540f366d.webp)
 
@@ -53,12 +53,9 @@ No source gives a single crossover row count, so the choice turns on five condit
 
 That guarantee makes the scan the reference for any other search. [mossflux's docs](https://mossflux.com/docs/) state the standard an index must meet: every answer is exactly what a brute-force scan returns.
 
-That's the dividing line: an exact index meets that standard. It stores fingerprints sorted by popcount and rejects rows only on a proven bound, so no true hit is dropped.
+An exact index meets that standard. It stores fingerprints sorted by popcount and rejects rows only on a proven bound, so no true hit is dropped.
 
-The trade-off comes down to two points:
-
-- The scan needs no extra memory and no build.
-- The index pays off when queries are many, the threshold is high and the library fits in RAM.
+The scan needs no extra memory and no build. The index pays off when queries are many, the threshold is high and the library fits in RAM.
 
 A growing library doesn't force a rebuild. New rows are appended in segments in memory, with no change to any answer.
 
@@ -101,14 +98,11 @@ If a deadline passes, the [mossflux API](https://mossflux.com/docs/api) returns 
 
 ## What does an exact index cost, and how is it checked?
 
-An exact index costs RAM and start-up time, and it is checked by comparing its answers with a brute-force scan.
+An exact index costs RAM and start-up time.
 
 The [mossflux deploy docs](https://mossflux.com/docs/deploy) give the sizing for ChEMBL 37 (2,896,304 molecules): the build takes 33 to 41 s, the index takes 5.1 GB, and each molecule needs about 2.5 KB of RAM.
 
-Two limits apply:
-
-- The index is built in memory at start and isn't saved to disk, so every start rebuilds it.
-- Incremental append works in memory only.
+The index is built in memory at start and isn't saved to disk, so every start rebuilds it. Incremental append also works in memory only.
 
 The oracle is a file, `brute.rs`. Every fast path is checked against this brute-force scan, and the RDKit differential for substructure search agrees on 114 of 114 queries.
 
@@ -138,7 +132,7 @@ The [mossflux CLI](https://mossflux.com/docs/cli) loads FPS files, plain or gzip
 
 ## Run an exact similarity search on your own library
 
-Settle brute force vs indexed similarity search on your own data. Write down your library's row count, fingerprint width, threshold or k, memory budget and growth, then match them against the five conditions.
+Write down your library's row count, fingerprint width, threshold or k, memory budget and growth, then match them against the five conditions.
 
 Next, install mossflux, load your FPS file, and compare its hits with a brute-force scan of the same file. Every result matches a brute-force scan, as the [mossflux docs](https://mossflux.com/docs/) state, so any difference is a bug.
 

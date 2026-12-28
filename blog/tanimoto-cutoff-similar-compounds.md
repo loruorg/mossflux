@@ -21,21 +21,21 @@ tags:
 title: Pick a Tanimoto cutoff for similar compounds
 ---
 
-**There is no universal Tanimoto cutoff for similar compounds: a threshold only means something for the fingerprint it was set on. Quote every cutoff with fingerprint type, radius, bit length and software, because a bare `Tanimoto >= 0.7` can't be reproduced. Pick the value by comparing scores against random pairs from your own library, scored with the same fingerprint.**
+There is no universal Tanimoto cutoff for similar compounds, because a threshold applies only to the fingerprint it was set on. Quote every cutoff with fingerprint type, radius, bit length and software, because a bare `Tanimoto >= 0.7` can't be reproduced. Pick the value by comparing scores against random pairs from your own library, scored with the same fingerprint.
 
 A cutoff of 0.7 or 0.85, copied from a paper, a blog post or another toolkit into a filter or an API call, often returns a different hit list than its source did. As [ChemStitch's threshold analysis](https://www.chemstitch.ai/blog/tanimoto-similarity-threshold-fingerprint) puts it, the cause is usually the fingerprint: the same molecule pair scores differently under each type.
 
-After reading, you'll be able to state a Tanimoto cutoff for similar compounds that others can reproduce, justify it against a random-pair baseline and run it as an exact search.
+This article shows how to state a cutoff that others can reproduce, justify it against a random-pair baseline and run it as an exact search.
 
-> **Key Takeaways**
+> **Key takeaways**
 > - The 0.85 rule of thumb comes from Daylight-era library design, and a score above it does not guarantee shared activity.
-> - Threshold search returns every molecule scoring at least t, so hits grow as t falls; kNN returns a fixed k.
+> - Threshold search returns every molecule scoring at least t, so hits grow as t falls. kNN returns a fixed k.
 > - A molecule scoring exactly t is a hit, because the engine compares exact fractions.
 > - A cutoff bounds candidate popcounts, so pruning skips rows only on a proven bound and still matches a brute-force scan.
 
 ## What does a Tanimoto cutoff for similar compounds mean?
 
-A Tanimoto cutoff is a minimum score t on the ratio c / (a + b - c): the bits two molecules share over the bits set in either. The ratio comes from three counts.
+A Tanimoto cutoff is a minimum score t on the ratio c / (a + b - c): the bits two molecules share over the bits set in either.
 
 ![Illustration for What does a Tanimoto cutoff for similar compounds mean?](/blog/tanimoto-cutoff-similar-compounds/image-1-d9d9a8e00792.webp)
 
@@ -57,7 +57,7 @@ In RDKit that fingerprint comes from `rdFingerprintGenerator.GetMorganGenerator(
 
 Paracetamol `CC(=O)Nc1ccc(O)cc1` and phenacetin `CCOc1ccc(NC(C)=O)cc1` make a useful test pair. The [GDL Tanimoto notebook](https://gdl.readthedocs.io/en/latest/ipynbs/Notes/Tanimoto_Similarity_Explained.html) scores the pair at 0.5357142857142857, which is 15/28 in lowest terms.
 
-Read as c / (a + b - c), that score means the shared bits and the bits set in either stand in the ratio 15 to 28. The division checks by hand: 15 ÷ 28 = 0.5357142857142857.
+So the shared bits and the bits set in either stand in the ratio 15 to 28, and 15 ÷ 28 = 0.5357142857142857.
 
 Change the radius, the width or the toolkit and a, b and c change, so the same pair gets a different score. ChemStitch reports that a PubChem search at a threshold of 85 returns phenacetin for paracetamol and drops it at 86, while its own RDKit Morgan script scores the pair at 0.533.
 
@@ -69,11 +69,11 @@ Patterson et al. (J Med Chem 1996, 39:3049-3059) is the paper usually cited for 
 
 Martin, Kofron and Traphagen (J Med Chem 2002) later tested the idea against follow-up activity data under the title ["Do Structurally Similar Molecules Have Similar Biological Activity?"](https://doi.org/10.1021/jm020155c).
 
-Jasial, Hu, Vogt and Bajorath (F1000Research 2016) published ["Activity-relevant similarity values for fingerprints and implications for similarity searching"](https://f1000research.com/articles/5-591), which puts the cutoff on a per-fingerprint footing.
+Jasial, Hu, Vogt and Bajorath (F1000Research 2016) published ["Activity-relevant similarity values for fingerprints and implications for similarity searching"](https://f1000research.com/articles/5-591), which gives values for each fingerprint.
 
-[ChemStitch's analysis](https://www.chemstitch.ai/blog/tanimoto-similarity-threshold-fingerprint) states that the 0.85 value is a library-design heuristic from Daylight-era fingerprints. It isn't a general threshold, and a score above it doesn't guarantee shared activity.
+[ChemStitch's analysis](https://www.chemstitch.ai/blog/tanimoto-similarity-threshold-fingerprint) states that the 0.85 value is a library-design heuristic from Daylight-era fingerprints, not a general threshold. A score above it doesn't guarantee shared activity.
 
-To choose a Tanimoto cutoff for similar compounds in your own data:
+To choose a cutoff for your own data:
 
 1. Fix the fingerprint: type, radius, bit width, software.
 2. Sample a few thousand random pairs from your library and score them with that fingerprint.
@@ -131,7 +131,7 @@ No. The [mossflux API page](https://mossflux.com/docs/api) says the server's 2,0
 
 ## Set and test your cutoff on your own library
 
-Start by scoring random pairs from your library with the fingerprint your search will use, because that's the baseline your Tanimoto cutoff for similar compounds has to beat. Set `t` above that baseline, and record it with the fingerprint's type, radius, width and software so a colleague can rerun it.
+Score random pairs from your library with the fingerprint your search will use. Set `t` above that baseline, and record it with the fingerprint's type, radius, width and software so a colleague can rerun it.
 
 A threshold search returns every molecule scoring at least `t`, matching a brute-force scan, so the list you review against known actives is complete. [Run it on your library](https://mossflux.com/#get) with mossflux, and use the [mossflux docs](https://mossflux.com/docs/) for the commands.
 

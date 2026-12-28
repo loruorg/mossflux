@@ -25,13 +25,11 @@ tags:
 title: "Exact kNN similarity ranking: Ordering and cost"
 ---
 
-**Exact kNN similarity ranking returns the k most similar rows, [the same rows a brute-force scan](https://mossflux.com/docs/) returns, ordered by exact score. It does not have to score every row: [BitBound pruning](https://mossflux.com/docs/design) skips rows only on a proven bound.**
+Exact kNN similarity ranking returns the k most similar rows, [the same rows a brute-force scan](https://mossflux.com/docs/) returns, ordered by exact score. It does not have to score every row: [BitBound pruning](https://mossflux.com/docs/design) skips rows only on a proven bound.
 
-You have a query molecule and a compound library, ChEMBL or an in-house collection, and you need its top k neighbours. A neighbour left out of the list gives no warning, so you need to know none was missed.
+You have a query molecule and a compound library, ChEMBL or an in-house collection, and you need its top k neighbours. A neighbour left out of the list gives no warning, so you need a way to check that none was missed. You also need to know how ties are ordered, how much memory the index takes and when an approximate search is enough.
 
-You'll be able to define exact kNN similarity ranking in terms a test can check, predict the order of a result list, size the memory for an index, and choose between exact and approximate search for your library.
-
-> **Key Takeaways**
+> **Key takeaways**
 > - Ties break by [lower popcount, then the earlier row](https://mossflux.com/docs/design), so a query returns the same list every run.
 > - The index lives in memory at [about 2.5 KB of RAM per molecule](https://mossflux.com/docs/deploy). ChEMBL 37 (2,896,304 molecules) takes 5.1 GB.
 > - Use exact results as the ground truth when you judge an approximate method's recall.
@@ -46,7 +44,7 @@ Exact kNN similarity ranking is a nearest-neighbour search whose top k can be ch
 
 [OpenSearch's exact k-NN page](https://docs.opensearch.org/latest/vector-search/vector-search-techniques/knn-score-script/) describes its exact option as a scoring script that "executes a brute force search", and it says this doesn't scale as efficiently as the approximate approach. An approximate method visits only a subset of candidates, so a true neighbour outside that subset is never scored and never reported.
 
-With k = 10, exact kNN similarity ranking returns the 10 rows that scoring every row and sorting would give. An approximate search can return a list that differs by one row, with no warning.
+With k = 10, exact kNN returns the 10 rows that scoring every row and sorting would give. An approximate search can return a list that differs by one row, with no warning.
 
 mossflux's docs state that [every answer is exactly what a brute-force scan returns](https://mossflux.com/docs/). Its [correctness page](https://mossflux.com/docs/correctness) covers what "exact" means and the tests behind it.
 
@@ -81,11 +79,9 @@ A top score needs one more check. Salts, tautomers and stereo must be canonicali
 
 ## How does exact kNN similarity ranking avoid scanning every molecule?
 
-Exact kNN similarity ranking avoids scanning every molecule by pruning: it skips any row whose best possible score is already too low, and the popcounts alone prove that.
+Exact kNN skips any row whose best possible score is already too low. For binary fingerprints, the popcount (the number of set bits) of the query and of a candidate is enough to cap the Tanimoto score, with no comparison of the bits themselves.
 
-For binary fingerprints, the popcount (the number of set bits) of the query and of a candidate is enough to cap the Tanimoto score, with no comparison of the bits themselves.
-
-The arithmetic is short. Tanimoto is c / (a + b - c), where a and b are the two popcounts and c is the number of shared bits. Shared bits can't exceed the smaller popcount, so the score can't exceed min(a, b) / max(a, b).
+Tanimoto is c / (a + b - c), where a and b are the two popcounts and c is the number of shared bits. Shared bits can't exceed the smaller popcount, so the score can't exceed min(a, b) / max(a, b).
 
 Say the query has 40 set bits and the cut-off is 0.8. A candidate with fewer than 32 set bits or more than 50 can't reach 0.8, so its score is never computed.
 
@@ -95,7 +91,7 @@ An inverted bitmap index returns the same rows as the linear scan, byte for byte
 
 ## Exact or approximate kNN: which do you need?
 
-You need exact kNN when a missed neighbour is a defect or when you need a ground-truth list; approximate kNN fits when you can accept lower recall and have measured it.
+You need exact kNN when a missed neighbour is a defect or when you need a ground-truth list. Approximate kNN fits when you can accept lower recall and have measured it.
 
 | Property | Exact kNN | Approximate kNN |
 | --- | --- | --- |
@@ -103,15 +99,15 @@ You need exact kNN when a missed neighbour is a defect or when you need a ground
 | True neighbours missed | None | Possible |
 | Role as ground truth | Reference list | List being scored |
 
-A third reason to choose exact is a collection that fits in memory at a cost you have measured. A compound library where every true hit matters usually meets all three tests.
+Exact is also the right choice when the collection fits in memory at a cost you have measured. A compound library where every true hit counts usually meets all three tests.
 
-The ground-truth role holds whatever your data. Run the same queries through an exhaustive search and through the approximate method, then count how many of each exact top k the approximate method returned. That count is its recall, and only a search with no gaps can supply the reference list.
+To measure recall, run the same queries through an exhaustive search and through the approximate method, then count how many of each exact top k the approximate method returned. That count is its recall, and only a search with no gaps can supply the reference list.
 
 Filtering changes what "k" means. [OpenSearch's scoring script documentation](https://docs.opensearch.org/latest/vector-search/vector-search-techniques/knn-score-script/) says "you can apply a filter on an index before executing the nearest neighbor search." When the filter runs first, ranking happens inside the restricted set, so a query for k = 10 returns 10 rows if 10 rows pass the filter.
 
 A post-filter reverses the order. An approximate search returns a fixed shortlist of k rows, and the filter then removes rows from that list. If it removes 4, you get 6, and better matches that were never on the shortlist can't replace them.
 
-The cost of the exact route is stated plainly in the same OpenSearch page: the scoring script "executes a brute force search", so it "doesn't scale as efficiently as the approximate approach." Measure that on your own collection before you rule it out.
+The same OpenSearch page states the cost of the exact route: the scoring script "executes a brute force search", so it "doesn't scale as efficiently as the approximate approach." Measure that on your own collection before you rule it out.
 
 mossflux has no approximate mode, so there's no recall setting to tune. The candidate set is that whole database, and the top k is ranked from it.
 
@@ -128,12 +124,9 @@ A full kNN scan does work proportional to the number of rows, so time and memory
 
 Memory comes first, because mossflux builds its index in memory at start and doesn't save it to disk. The [deploy page](https://mossflux.com/docs/deploy) gives ChEMBL 37 (2,896,304 molecules) a build time of 33 to 41 s and an index of 5.1 GB, about 2.5 KB of RAM per molecule.
 
-At that rate:
+At that rate, one million molecules need about 2.5 GB and ten million need about 25 GB.
 
-- One million molecules need about 2.5 GB.
-- Ten million molecules need about 25 GB.
-
-Time for exact kNN similarity ranking follows the same line. The BitBound prune skips rows whose best possible score is already too low, and hardware popcount makes each remaining comparison cheaper; neither changes the answer.
+Time grows the same way. The BitBound prune skips rows whose best possible score is already too low, and hardware popcount makes each remaining comparison cheaper. Neither changes the answer.
 
 The [benchmarks page](https://mossflux.com/docs/benchmarks) reports similarity search against FPSim2 at 256 bits as 2.64x to 2.77x faster. The run used an AMD EPYC 9645 VM, 256-bit Morgan r=2, ChEMBL 37 (2.9 million molecules), 1 mossflux thread against 1 FPSim2 worker, search only, median of 11.
 
@@ -145,7 +138,7 @@ On the [API limits](https://mossflux.com/docs/api), each request is limited to 1
 
 ## How do you run exact kNN similarity search through an API?
 
-You run exact kNN similarity search through an API by starting `mossflux serve` over a SMILES file and posting one SMILES to `POST /v1/similarity`. The server computes its own [2048-bit ECFP4-style fingerprints](https://mossflux.com/docs/api), so you never send a fingerprint.
+Start `mossflux serve` over a SMILES file and post one SMILES to `POST /v1/similarity`. The server computes its own [2048-bit ECFP4-style fingerprints](https://mossflux.com/docs/api), so you never send a fingerprint.
 
 1. Install and start the server. Then name a database with `--db NAME=PATH`:
 
@@ -201,11 +194,11 @@ A score of 1.0 means the two fingerprints have equal bits, not that the compound
 
 Start with a memory estimate, then a local server, then a recall check if you also run an approximate index.
 
-Today, check the ordering rules against how you read ranked lists. Then multiply your molecule count by [about 2.5 KB of RAM per molecule](https://mossflux.com/docs/deploy) and compare the result with your machine.
+Check the ordering rules against how you read ranked lists. Then multiply your molecule count by [about 2.5 KB of RAM per molecule](https://mossflux.com/docs/deploy) and compare the result with your machine.
 
-This week, install from source or run the Docker image. Load a SMILES file with `mossflux serve --db NAME=PATH`, then [send a `POST /v1/similarity` call](https://mossflux.com/docs/api) with your query as `smiles`, plus `k` and `db`.
+Install from source or run the Docker image. Load a SMILES file with `mossflux serve --db NAME=PATH`, then [send a `POST /v1/similarity` call](https://mossflux.com/docs/api) with your query as `smiles`, plus `k` and `db`.
 
-Next, canonicalise salts, tautomers and stereo in your SMILES file before ingestion. If you run an approximate index, use the exact lists as ground truth for its recall.
+Before ingestion, canonicalise salts, tautomers and stereo in your SMILES file. If you run an approximate index, use the exact lists as ground truth for its recall.
 
 mossflux is free and open source under MIT OR Apache-2.0, with no paid plan, hosted service or account. [Run it on your library](https://mossflux.com/#get) and send your first query.
 

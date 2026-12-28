@@ -22,15 +22,15 @@ title: "Build molecular search service: SMILES to API"
 updatedDate: "2026-12-18"
 ---
 
-**To build molecular search service endpoints, load a SMILES file into `mossflux serve`, wait for `/ready` to return 200, then send a similarity or substructure query. Every result matches a brute-force scan, so the service misses no true hit and returns no false hit, as the [mossflux docs](https://mossflux.com/docs/) state. One server answers the same searches over REST, gRPC and MCP, so the three agree, according to the [API documentation](https://mossflux.com/docs/api).**
+To build a molecular search service, load a SMILES file into `mossflux serve`, wait for `/ready` to return 200, then send a similarity or substructure query. Every result matches a brute-force scan, so the service misses no true hit and returns no false hit, as the [mossflux docs](https://mossflux.com/docs/) state. One server answers the same searches over REST, gRPC and MCP, so the three agree, according to the [API documentation](https://mossflux.com/docs/api).
 
 This job falls to cheminformatics engineers, platform engineers and AI-agent builders who need every true hit from a compound library behind an API. The library might be [ChEMBL 37 with 2,896,304 molecules](https://mossflux.com/docs/deploy) or an in-house SMILES file.
 
-The [public demo](https://mossflux.com/) at https://api.mossflux.com searches ChEMBL 37 (2.9 million molecules) on one small 4-thread server over REST and MCP. You can run the same server on your own file, query it, size and deploy it, and know where it stops.
+The [public demo](https://mossflux.com/) at https://api.mossflux.com searches ChEMBL 37 (2.9 million molecules) on one small 4-thread server over REST and MCP. You can run the same server on your own file.
 
-> **Key Takeaways**
-> - The index is [built in memory at every start](https://mossflux.com/docs/deploy) and isn't saved to disk; plan about 2.5 KB of RAM per molecule.
-> - Each request returns at most 10,000 hits, and [4 searches run concurrently](https://mossflux.com/docs/api) by default; extra searches wait.
+> **Key takeaways**
+> - The index is [built in memory at every start](https://mossflux.com/docs/deploy) and isn't saved to disk. Plan about 2.5 KB of RAM per molecule.
+> - Each request returns at most 10,000 hits, and [4 searches run concurrently](https://mossflux.com/docs/api) by default. Extra searches wait.
 > - Fingerprints are mossflux's own 2048-bit ECFP4-style bits, so they don't match RDKit bit for bit.
 > - Agents get five MCP tools: `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`.
 
@@ -38,7 +38,7 @@ The [public demo](https://mossflux.com/) at https://api.mossflux.com searches Ch
 
 Similarity search returns every molecule whose Tanimoto score to the query fingerprint is at or above a threshold, or the k highest scores. Substructure search returns the molecules that contain a SMARTS query as a subgraph.
 
-A fingerprint is a row of bits, and each bit records whether the molecule has some small feature. The server computes its own 2048-bit ECFP4-style fingerprints (the idea behind RDKit's Morgan fingerprints), so a similarity query is just a SMILES. The [CLI](https://mossflux.com/docs/cli) also loads chemfp FPS files.
+A fingerprint is a row of bits, and each bit records whether the molecule has some small feature. The server computes its own 2048-bit ECFP4-style fingerprints (the idea behind RDKit's Morgan fingerprints), so a similarity query is a SMILES. The [CLI](https://mossflux.com/docs/cli) also loads chemfp FPS files.
 
 Tanimoto is `T = shared set bits / bits set in either fingerprint`. If the query sets 40 bits, a candidate sets 50 and 30 are shared, then 60 bits are set in either, so T = 30 / 60 = 0.5.
 
@@ -57,7 +57,7 @@ Against aspirin, `CC(=O)Oc1ccccc1C(=O)O`, one pattern matches and one doesn't:
 
 ## How do you build molecular search service endpoints from a SMILES file?
 
-To build a molecular search service from a SMILES file, install the mossflux CLI, start `mossflux serve` on the file, wait for `/ready`, and send JSON queries over REST. The [CLI documentation](https://mossflux.com/docs/cli) describes the binary this way: "The mossflux binary searches files from the shell and runs the server."
+Install the mossflux CLI, start `mossflux serve` on the file, wait for `/ready`, and send JSON queries over REST. The [CLI documentation](https://mossflux.com/docs/cli) describes the binary this way: "The mossflux binary searches files from the shell and runs the server."
 
 1. Install from source.
 
@@ -67,7 +67,7 @@ To build a molecular search service from a SMILES file, install the mossflux CLI
 
  The native build runs only on CPUs like the build machine, so build on the host that will serve.
 
-2. Start the server. A database is a SMILES file; repeat `--db NAME=PATH` to serve more than one.
+2. Start the server. A database is a SMILES file. Repeat `--db NAME=PATH` to serve more than one.
 
    ```sh
    mossflux serve --db chembl=chembl.smi
@@ -103,7 +103,7 @@ For one-off searches without a server, the CLI also has `search` and `substruct`
 
 ## What does exact mean, and why does a slow query return an error?
 
-In mossflux, exact means a search returns the same rows as a brute-force scan, with no false negatives and no false positives. A slow query returns an error because substructure matching runs under a deadline, and pruning rejects a molecule only on a proven bound.
+An exact search returns the same rows as a brute-force scan, with no false negatives and no false positives. A slow query returns an error because substructure matching runs under a deadline, and pruning rejects a molecule only on a proven bound.
 
 A brute-force scan compares every molecule with the query and keeps the ones that qualify, and each speed-up must return those same rows. The [correctness documentation](https://mossflux.com/docs/correctness) describes what "exact" means in mossflux and the tests that prove it.
 
@@ -115,7 +115,7 @@ For similarity search, each speed-up keeps that guarantee:
 - The inverted bitmap index returns the same rows as the linear scan, byte for byte.
 - Appending molecules to the segmented index in memory changes no answer.
 
-The matcher is why deadlines exist. The [CLI documentation](https://mossflux.com/docs/cli) states: "Subgraph matching is NP-complete: a short query can take exponential time."
+Deadlines exist because of the matcher. The [CLI documentation](https://mossflux.com/docs/cli) states: "Subgraph matching is NP-complete: a short query can take exponential time."
 
 The server default deadline is 10 s and the maximum is 60 s, according to the [API documentation](https://mossflux.com/docs/api). Past it you get an error, never a partial list. A limit refuses a request and never changes an answer.
 
@@ -145,7 +145,7 @@ The jobs mossflux leaves out:
 
 ## How do you size and deploy a self-hosted molecular search service?
 
-To size and deploy a self-hosted molecular search service, work out how much RAM the in-memory index needs and keep traffic away until the build finishes. The [mossflux design documentation](https://mossflux.com/docs/design) states that the index is built in memory at start and is not saved to disk.
+Work out how much RAM the in-memory index needs, and keep traffic away until the build finishes. The [mossflux design documentation](https://mossflux.com/docs/design) states that the index is built in memory at start and is not saved to disk.
 
 1. Size the host. Multiply the per-molecule planning figure by your own molecule count, and leave headroom above it. Measure memory on a test load before you size production.
 2. Pull the image. The [deploy documentation](https://mossflux.com/docs/deploy) says to use `loruorg/mossflux` from Docker Hub. It's x86-64 only, distroless and runs as a non-root user. On arm64, build the image from the Dockerfile instead.
@@ -157,7 +157,7 @@ Because nothing is written to disk, every restart pays the full build time again
 
 ## How do REST, gRPC and MCP return the same answer?
 
-REST, gRPC and MCP return the same answer because one engine inside `mossflux serve` handles all three, so an HTTP client, a gRPC client and an AI agent get the same hits for the same query. The [mossflux API documentation](https://mossflux.com/docs/api) says the server "answers the same searches over REST, MCP and gRPC."
+One engine inside `mossflux serve` handles all three, so an HTTP client, a gRPC client and an AI agent get the same hits for the same query. The [mossflux API documentation](https://mossflux.com/docs/api) says the server "answers the same searches over REST, MCP and gRPC."
 
 Each transport reaches that engine differently:
 
@@ -206,23 +206,23 @@ The similarity benchmarks use 256-bit fingerprints, while the server computes 20
 
 ### Does mossflux save its index to disk?
 
-There's also no persisted on-disk index yet: every start rebuilds the index in memory, as the [design documentation](https://mossflux.com/docs/design) describes.
+No. There is no on-disk index yet, so every start rebuilds the index in memory, as the [design documentation](https://mossflux.com/docs/design) describes.
 
 ### Can mossflux read SDF files or handle salts and tautomers?
 
-It doesn't strip salts or handle tautomers, and chirality is parsed and ignored, so canonicalise your structures before ingestion.
+mossflux doesn't read SDF files, strip salts or handle tautomers, and chirality is parsed and ignored, so canonicalise your structures before ingestion.
 
 ## Build molecular search service APIs on your own library
 
-Start today: query the demo at https://api.mossflux.com, or install the CLI and run `mossflux substruct` on a SMILES file.
+Query the demo at https://api.mossflux.com, or install the CLI and run `mossflux substruct` on a SMILES file.
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
 ```
 
-This week, serve your own database with `mossflux serve`, point your orchestrator's readiness probe at `/ready`, and set `timeout_ms` on substructure queries you don't control.
+Next, serve your own database with `mossflux serve`, point your orchestrator's readiness probe at `/ready`, and set `timeout_ms` on substructure queries you don't control.
 
-Later, register the MCP endpoint with an agent.
+Then register the MCP endpoint with an agent.
 
 ```sh
 claude mcp add --transport http mossflux https://api.mossflux.com/mcp
