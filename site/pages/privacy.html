@@ -1,0 +1,13 @@
+<h1>Privacy</h1>
+<p>mossflux.com sets no cookies and stores nothing in your browser. It has no analytics code, no tracking pixels and no third-party scripts or fonts. The pages load everything from mossflux.com.</p>
+<h2>The demo</h2>
+<p>The demo on the home page sends each SMILES or SMARTS query to <code>https://api.mossflux.com</code> over HTTPS. It also puts your query in the page URL, so that you can share the link. When someone opens the link, the query goes to mossflux.com as part of the URL.</p>
+<h2>The demo server</h2>
+<p>api.mossflux.com runs <code>mossflux serve</code>, the same <a href="https://github.com/loruorg/mossflux">open-source program</a> that you can run yourself. It is on a server that we rent. It holds the ChEMBL 37 index in RAM and answers from RAM. It has no database and no user accounts.</p>
+<p>The program writes no query and no IP address to disk or to a log. Its log records only startup, index loading and errors. It does not keep a query after it sends the answer. We do not share queries or use them to train anything.</p>
+<h2>Cloudflare</h2>
+<p>Cloudflare is in front of mossflux.com and api.mossflux.com, and HTTPS connections end there. Cloudflare keeps request metadata, such as your IP address, the URL and the time, for security and traffic analytics. If the URL contains a query, as in a shared demo link, the metadata can contain it too. The <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a> applies to this data.</p>
+<h2>Your own server</h2>
+<p>If you run mossflux yourself, this page does not apply to your server. Your server holds your data and sends nothing to us. The software makes no outbound network calls of its own.</p>
+<h2>Questions</h2>
+<p>Write to <a href="mailto:contact@mossflux.com">contact@mossflux.com</a>.</p>

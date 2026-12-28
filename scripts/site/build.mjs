@@ -32,6 +32,12 @@ const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => 
   url: slug ? `/docs/${slug}` : '/docs/',
   md: `/docs/${slug || 'index'}.md`,
 })));
+// Standalone pages. The body is site/pages/{slug}.html. Change the date with the text.
+const STANDALONE = [
+  { slug: 'privacy', title: 'Privacy', date: '2026-12-28', description: 'What mossflux.com, the demo and api.mossflux.com do with your data.' },
+  { slug: 'terms', title: 'Terms', date: '2026-12-28', description: 'Software license, demo limits and the ChEMBL data license.' },
+  { slug: 'contact', title: 'Contact', date: '2026-12-28', description: 'Email address, bug reports and security reports for mossflux.' },
+].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.html` }));
 const BY_SRC = new Map(PAGES.map((p) => [p.src, p]));
 const anchors = []; // [source, /docs/page#id] for every in-docs link, checked after rendering
 const LANGS = { sh: 'shellscript', bash: 'shellscript', shell: 'shellscript', json: 'json', yaml: 'yaml', toml: 'toml', rust: 'rust', proto: 'proto' };
@@ -111,7 +117,7 @@ for (const f of ['app.js', 'docs.js']) {
 }
 
 // Everything else in site/ is copied as is.
-const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html']);
+const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ...STANDALONE.map((p) => p.src)]);
 (function copy(dir) {
   for (const e of fs.readdirSync(path.join(SITE, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
@@ -287,7 +293,7 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
 
 const footer = `<footer class="foot">
   <p>mossflux · MIT or Apache-2.0</p>
-  <p><a href="/llms.txt">llms.txt</a><a href="/sitemap.xml">Sitemap</a><a href="${REPO}">GitHub</a></p>
+  <p><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><a href="/llms.txt">llms.txt</a><a href="/sitemap.xml">Sitemap</a><a href="${REPO}">GitHub</a></p>
 </footer>`;
 
 function docPage(d, i) {
@@ -350,6 +356,23 @@ ${footer}
 </html>
 `);
 
+for (const p of STANDALONE) {
+  write(`${p.slug}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: '/og.jpg', type: 'website' })}
+</head>
+<body>
+${topbar(false)}
+<main id="main" class="page" tabindex="-1">
+  <article class="prose">
+${read(path.join(SITE, p.src)).trim()}
+  </article>
+  <p class="upd">Last updated ${p.date}</p>
+</main>
+${footer}
+</body>
+</html>
+`);
+}
+
 const blog = await buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar, footer, css, assets, shiki, shareImage });
 
 // ------------------------------------------------------------------ indexes
@@ -373,7 +396,7 @@ ${blog.llms}## Links
 `);
 write('llms-full.txt', docs.map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
 
-const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...blog.urls];
+const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...blog.urls];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${ORIGIN}${u.url}</loc><lastmod>${u.date}</lastmod></url>`).join('\n')}

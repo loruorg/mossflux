@@ -102,10 +102,13 @@ main { min-width: 0; padding: 40px 0 72px; }
 .upd { margin: 22px 0 0; font-size: 13px; color: var(--dim); }
 
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 24px var(--edge); border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
-.foot p { display: flex; gap: 18px; margin: 0; }
+.foot p { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; }
 .foot a { color: var(--mute); }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translate(-50%, 12px); padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #161616; color: #fff; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+.page { max-width: 808px; min-height: 60vh; margin: 0 auto; padding: 40px 24px 72px; }
+.page .prose h2 { margin-top: 36px; padding-top: 0; border-top: 0; }
 
 .lost { max-width: 760px; min-height: 60vh; margin: 0 auto; padding: 16vh 24px 80px; }
 .lost h1 { margin: 0 0 16px; font: 600 clamp(38px, 5vw, 56px)/1.02 var(--serif); letter-spacing: -0.035em; color: #fff; }
