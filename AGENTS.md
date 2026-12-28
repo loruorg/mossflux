@@ -51,8 +51,8 @@ All must pass. If `cargo fmt` gives a diff much larger than your change, stop.
 5. **Never quote a number you did not observe.** Every performance number
    states machine, ISA, dataset, width, threads, trials. Check `uptime` first;
    load inflates timings about 1.5x.
-6. **`data/` is never committed.** Do not regenerate `chembl_37.fps.gz` or
-   `chembl_37.h5`; they come from the EBI FTP.
+6. **Do not regenerate a dataset** unless the user asks. `chembl_37.fps.gz` and
+   `chembl_37.h5` come from the EBI FTP.
 7. **Census changes** need the armed `differential_fuzz` and `scale_exactness`
    gates. Perception or screen changes need the full-corpus hash check.
 8. **Release profile** (`lto = "fat"`, `codegen-units = 1`,
