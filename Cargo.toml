@@ -8,7 +8,6 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.95"
 repository = "https://github.com/loruorg/mossflux"
 homepage = "https://mossflux.com"
-readme = "README.md"
 documentation = "https://mossflux.com/docs/"
 
 # `cargo publish` needs a version on path dependencies. Keep it equal to each crate's version.
