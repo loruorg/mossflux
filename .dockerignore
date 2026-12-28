@@ -9,6 +9,5 @@ blog
 .venv*
 **/*.fps
 **/*.h5
-HANDOFF.md
 .DS_Store
 dist*

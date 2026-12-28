@@ -15,14 +15,40 @@ the hit list.
 
 ## Search semantics
 
-- **Similarity**: Tanimoto over a 2048-bit ECFP4-style fingerprint computed by
-  mossflux from the SMILES. The hit set equals a brute-force scan. These bits
-  are mossflux's own and do not match RDKit or other toolkits.
+- **Similarity**: a coefficient over a 2048-bit ECFP4-style fingerprint
+  computed by mossflux from the SMILES. Four coefficients: `tanimoto`
+  (default), `dice`, `cosine` and `tversky`. The hit set equals a brute-force
+  scan. These bits are mossflux's own and do not match RDKit or other toolkits.
 - **Substructure**: SMARTS subgraph match (a SMILES is a valid SMARTS). The hit
   set equals a brute-force match over every molecule. Hits are in database row
   order.
-- **Deadline**: every substructure search has one (default 10 s, maximum 60 s).
-  Past it the answer is an error, never a partial list.
+- **Exact structure**: the molecules that *are* the query, not the ones that
+  contain it. Spelling does not matter: aromatic or Kekule rings, bracket or
+  implicit hydrogens and any atom order find the same compound. Isotopes and
+  stereochemistry are ignored.
+- **Formula**: molecular formula with counts, ranges and element classes.
+- **Deadline**: every substructure and exact search has one (default 10 s,
+  maximum 60 s). Past it the answer is an error, never a partial list.
+
+## Hit list formats
+
+Every search endpoint takes `format` in the query string.
+
+| `format` | Body | Content type |
+| --- | --- | --- |
+| `json` (default) | The full reply: hits, exact `count`, timings | `application/json` |
+| `tsv` | `id`, `smiles`, and `score` for a similarity search | `text/tab-separated-values` |
+| `csv` | The same columns, RFC 4180 | `text/csv` |
+| `smi` | `SMILES<TAB>id`, no header: a Daylight SMILES file | `text/plain` |
+
+```sh
+curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' \
+  -d limit=10000 -d format=smi > hits.smi
+```
+
+A text format carries the hits only. The counts and timings stay in the JSON
+reply. An error is always JSON. `limit` still caps the list: raise
+`--max-hits` to export more.
 
 ## REST
 
@@ -44,10 +70,18 @@ common in both. Errors are `{"error": "..."}` with status 400 (bad input), 404
 | Field | Default | Description |
 | --- | --- | --- |
 | `smiles` | required | Query molecule |
-| `threshold` | 0.7 | Every molecule with Tanimoto ≥ threshold, in `(0, 1]` |
+| `threshold` | 0.7 | Every molecule with score ≥ threshold, in `(0, 1]` |
 | `k` | | The `k` nearest molecules instead |
+| `metric` | `tanimoto` | `tanimoto`, `dice`, `cosine` or `tversky` |
+| `alpha`, `beta` | 1.0 | Tversky weights, 0 to 10, rounded to 0.001 |
 | `limit` | 100 | Hits returned |
+| `offset` | 0 | Hits skipped, best first |
 | `db` | first | Database name |
+
+Tversky weights the bits each side does not share: `alpha` the query's own
+bits, `beta` the target's. With `beta` below `alpha` the search leans towards
+molecules that contain the query, so a fragment finds the compounds built from
+it. `alpha = beta = 1` is Tanimoto and `alpha = beta = 0.5` is Dice.
 
 ```sh
 curl -s localhost:8080/v1/similarity \
@@ -56,7 +90,8 @@ curl -s localhost:8080/v1/similarity \
 ```
 
 ```json
-{"hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0}, ...],
+{"metric":"tanimoto",
+ "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0}, ...],
  "count":14,"took_us":1699,"scanned":139065,"total":199946}
 ```
 
@@ -71,7 +106,13 @@ rest. `took_us` is server time, fingerprinting included.
 | `limit` | 100 | Hits returned |
 | `offset` | 0 | Hits skipped, for paging |
 | `timeout_ms` | 10000 | Deadline, capped by the server |
+| `lock_rings` | false | A ring of the query may not be part of a larger ring system |
+| `lock_chains` | false | A chain atom of the query may not be a ring atom |
 | `db` | first | Database name |
+
+With `lock_rings`, benzene no longer matches naphthalene, and still matches
+biphenyl. With `lock_chains`, hexane no longer matches cyclohexane. Both work
+by adding a predicate to each query atom, so the answer stays exact.
 
 ```sh
 curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' -d limit=2
@@ -84,6 +125,56 @@ curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' -d 
 
 `screened` is the number of candidates left by the screen and census for the
 exact matcher. When it equals `count`, the census answered the query exactly.
+
+### `POST /v1/exact`
+
+The molecules equal to the query.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `smiles` | required | The molecule |
+| `limit` | 100 | Hits returned |
+| `offset` | 0 | Hits skipped |
+| `timeout_ms` | 10000 | Deadline, capped by the server |
+| `db` | first | Database name |
+
+```sh
+curl -sG localhost:8080/v1/exact --data-urlencode 'smiles=OC(=O)c1ccccc1OC(C)=O'
+```
+
+```json
+{"hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O"}],
+ "count":1,"took_us":412,"total":2896304}
+```
+
+A database can hold the same compound more than once, under different ids or
+different spellings, so `count` can be above 1.
+
+### `POST /v1/formula`
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `formula` | required | The pattern |
+| `limit` | 100 | Hits returned |
+| `offset` | 0 | Hits skipped |
+| `db` | first | Database name |
+
+A term is an element symbol and a count: `C9H8O4` is exact. A count can be a
+range (`O2-6`), a bound (`O<6`, `O>2`) or any number (`O*`). Four classes stand
+for a set of elements: `X` any halogen, `Q` any heteroatom, `M` any metal, `R`
+any element the pattern does not name. An element the pattern does not name
+must be absent, so add `R*` to allow others.
+
+| Pattern | Finds |
+| --- | --- |
+| `C9H8O4` | Aspirin and every other compound with that formula |
+| `C6H6O2-4` | Two to four oxygens, nothing else but C and H |
+| `C6H4X2` | A dihalobenzene, any two halogens |
+| `C10-20H*N>0R*` | 10 to 20 carbons, any hydrogens, at least one nitrogen, anything else |
+
+```sh
+curl -sG localhost:8080/v1/formula -d formula=C9H8O4 -d limit=3
+```
 
 ### `POST /v1/molecule`
 
@@ -105,7 +196,8 @@ Formula, weight and counts of one SMILES.
 ## MCP
 
 Tools: `list_databases`, `similarity_search`, `substructure_search`,
-`molecule_properties`, `get_molecule`. Arguments are the REST fields.
+`exact_search`, `formula_search`, `molecule_properties`, `get_molecule`.
+Arguments are the REST fields.
 
 Over HTTP, point the client at `http://HOST:8080/mcp` (streamable HTTP, JSON
 responses). Claude Code:
@@ -125,9 +217,10 @@ Over stdio, the client starts the process:
 ## gRPC
 
 Service `mossflux.v1.Search`: `ListDatabases`, `Similarity`, `Substructure`,
-`Molecule`. Zero values mean "default" (`k = 0` is a threshold search,
-`threshold = 0` is 0.7). Status codes: `INVALID_ARGUMENT`, `NOT_FOUND`,
-`DEADLINE_EXCEEDED`, `UNAVAILABLE`.
+`Exact`, `Formula`, `Molecule`. Zero values mean "default" (`k = 0` is a
+threshold search, `threshold = 0` is 0.7, an empty `metric` is Tanimoto).
+Status codes: `INVALID_ARGUMENT`, `NOT_FOUND`, `DEADLINE_EXCEEDED`,
+`UNAVAILABLE`.
 
 ```sh
 grpcurl -plaintext -import-path crates/mossflux-server/proto -proto mossflux.proto \

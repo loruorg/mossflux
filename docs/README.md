@@ -1,6 +1,6 @@
 # Get started
 
-mossflux finds molecules by Tanimoto similarity and by SMARTS substructure. Every answer is exactly what a brute-force scan returns.
+mossflux finds molecules four ways: by similarity, by SMARTS substructure, by exact structure and by molecular formula. Every answer is exactly what a brute-force scan returns.
 
 ## Try the demo
 
@@ -41,10 +41,11 @@ curl -s localhost:8080/v1/similarity -H 'content-type: application/json' \
   -d '{"smiles":"CC(=O)Oc1ccccc1C(=O)O","threshold":0.6}'
 curl -sG localhost:8080/v1/substructure \
   --data-urlencode 'smarts=c1ccc2[nH]ccc2c1' -d limit=5
+curl -sG localhost:8080/v1/exact --data-urlencode 'smiles=OC(=O)c1ccccc1OC(C)=O'
+curl -sG localhost:8080/v1/formula -d formula=C9H8O4
 ```
 
-REST and MCP use port 8080, gRPC uses 50051. The image is for x86-64; on arm64,
-[build the image](deploy.md#build-the-image). Endpoints are in [API](api.md);
+REST and MCP use port 8080, gRPC uses 50051. The image runs on x86-64 and arm64. Endpoints are in [API](api.md);
 Compose, Kubernetes and settings are in [Deploy](deploy.md).
 
 ## Install the CLI
@@ -52,16 +53,18 @@ Compose, Kubernetes and settings are in [Deploy](deploy.md).
 Needs Rust 1.95 or later:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 `target-cpu=native` turns on hardware popcount. The binary then runs only on
 CPUs like the build machine.
 
-Substructure search over a SMILES file:
+Substructure, exact structure and formula search over a SMILES file:
 
 ```sh
 mossflux substruct --smiles data/chembl_37_chemreps.txt.gz --smarts 'C(=O)[OH]' --count
+mossflux exact --smiles data/chembl_37_chemreps.txt.gz --query 'CC(=O)Oc1ccccc1C(=O)O'
+mossflux formula --smiles data/chembl_37_chemreps.txt.gz --query 'C9H8O4'
 ```
 
 Similarity search over a [chemfp FPS](https://chemfp.com/fps_format/) file.

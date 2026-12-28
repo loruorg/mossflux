@@ -1,28 +1,37 @@
 # mossflux
 
-Exact molecular search in Rust. Two engines: **similarity search** (Tanimoto
-over binary fingerprints, threshold and kNN) and **substructure search**
-(SMARTS). Both return exactly what a brute-force scan returns. The SMILES and
-SMARTS parsers, ring and aromaticity perception, screen and subgraph matcher
-are all written here, with no external chemistry library and no `unsafe` code.
+Exact molecular search in Rust. Four searches over one library: similarity
+(Tanimoto, Dice, Cosine or Tversky, threshold and kNN), SMARTS substructure,
+exact structure, and molecular formula. Every answer is exactly what a
+brute-force scan returns. The SMILES and SMARTS parsers, ring and aromaticity
+perception, screen and subgraph matcher are all written here, with no external
+chemistry library and no `unsafe` code.
 
 Docs: [mossflux.com/docs](https://mossflux.com/docs/). Live demo on ChEMBL 37:
 [mossflux.com](https://mossflux.com/#demo).
 
 ## Features
 
-- Threshold and kNN similarity search with exact f64 scores.
+- Threshold and kNN similarity search with exact f64 scores, under Tanimoto,
+  Dice, Cosine or Tversky. Asymmetric Tversky weights find the compounds a
+  fragment was built into.
 - BitBound pruning over a popcount-sorted arena; an inverted bitmap index.
 - Incremental append in memory with no rebuild and no change to any answer.
 - Fingerprints of any width up to 65,472 bits; folding to smaller widths.
 - SMARTS search with recursive `$(...)`, a superset screen, an exact census
   layer and a VF2 matcher, all tested against a brute-force oracle.
+- Ring and chain locks, so benzene need not match naphthalene.
+- Exact structure search: find the compound itself, whatever way it is written.
+- Molecular formula search with ranges (`C6H6O2-4`) and element classes
+  (`C6H4X2` is a dihalobenzene).
+- Hit lists as JSON, TSV, CSV or a SMILES file.
 - Safe on untrusted input: size limits are clean errors; searches can run
   under a deadline that returns an error, never a partial list.
 - Loads chemfp FPS (plain or gzip) and SMILES files (`.smi`, TSV, ChEMBL
   chemreps).
 - A server with REST, gRPC and MCP endpoints over SMILES databases, with its
-  own ECFP4-style fingerprints, so a similarity query is just a SMILES.
+  own ECFP4-style fingerprints, so a similarity query is just a SMILES. Agents
+  can search the library through MCP.
 
 ## Quick start
 
@@ -38,8 +47,10 @@ curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=c1ccc2[nH]ccc2c
 Or install the CLI:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 mossflux substruct --smiles my.smi --smarts 'C(=O)[OH]' --format tsv > hits.tsv
+mossflux exact --smiles my.smi --query 'OC(=O)c1ccccc1OC(C)=O'
+mossflux formula --smiles my.smi --query 'C6H4X2'
 ```
 
 More: [Get started](https://mossflux.com/docs/), [CLI](https://mossflux.com/docs/cli),

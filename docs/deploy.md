@@ -2,7 +2,8 @@
 
 Run the server with Docker, Docker Compose or Kubernetes, configure it and size it.
 
-The image is `loruorg/mossflux:latest` on Docker Hub (x86-64). It holds only the
+The image is `loruorg/mossflux:latest` on Docker Hub, for linux/amd64 and
+linux/arm64. It holds only the
 `mossflux` binary (distroless, non-root, user 65532). Give it a SMILES file; it
 builds the index in memory at start and serves REST and MCP on 8080 and gRPC on
 50051.
@@ -42,6 +43,9 @@ docker compose -f deploy/compose.yaml up -d
 docker build -t mossflux .                          # x86-64-v3 (AVX2) or arm64
 docker build --build-arg TARGET_CPU=native -t mossflux .   # this CPU only
 ```
+
+The published image is built on the architecture it targets, never emulated:
+`x86-64-v3` on amd64, `neoverse-n1` on arm64.
 
 ## Kubernetes
 

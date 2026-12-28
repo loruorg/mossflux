@@ -6,9 +6,9 @@ and matcher are all in this repository.
 
 | Crate | Holds |
 | --- | --- |
-| `mossflux-core` | Fingerprint packing, popcount, Tanimoto, BitBound bounds. `DEFAULT_NBITS = 2048`. |
+| `mossflux-core` | Fingerprint packing, popcount, the four coefficients, BitBound bounds. `DEFAULT_NBITS = 2048`. |
 | `mossflux-index` | Similarity: arena, FPS loader, threshold and kNN search, inverted bitmap, segments. |
-| `mossflux-substruct` | Substructure: SMILES, SMARTS, perception, screen, census, VF2, brute oracle. |
+| `mossflux-substruct` | Substructure: SMILES, SMARTS, perception, screen, census, VF2, brute oracle, exact structure, formula. |
 | `mossflux-server` | REST, gRPC and MCP over one engine; SMILES databases. |
 | `mossflux-cli` | The `mossflux` binary and benchmark harnesses. |
 
@@ -37,6 +37,13 @@ and matcher are all in this repository.
 - **Row store semantics.** Duplicate fingerprints under different ids are
   separate hits. `score == 1.0` means equal bits, not the same compound.
   Canonicalisation (salts, tautomers, stereo) is done before ingestion.
+- **Four coefficients, one filter.** Tanimoto, Dice, Cosine and Tversky, all
+  exact. Tanimoto keeps its own hand-proved BitBound path. The other three
+  binary-search, once per popcount bin, the smallest intersection popcount that
+  can reach the threshold, and the scan then compares integers. That verdict is
+  the same as scoring every row, so no inequality is derived by hand and no
+  bound can be wrong. Ranking compares exact integer fractions, never `f64`.
+  Tversky weights are thousandths, which keeps its fraction rational.
 
 ## Substructure engine
 
@@ -71,6 +78,32 @@ Pipeline: parse → perceive → screen → census → verify.
   component alone first.
 - **Brute oracle.** `brute.rs` is an exhaustive monomorphism search, kept slow
   and obvious. Every fast path is tested against it.
+- **Ring and chain locks.** Two options rewrite the query before the search: a
+  ring atom must keep its ring-bond count (`x<n>`), a chain atom must stay out
+  of a ring (`!R`). Benzene then misses naphthalene and hexane misses
+  cyclohexane. Query ring bonds are the non-bridge bonds, found with Tarjan's
+  low-link test. The rewritten query runs the normal pipeline, so it inherits
+  the exactness guarantee.
+
+## Exact structure
+
+`exact_search` answers "is this molecule here", not "does it contain this".
+The query molecule becomes a query graph over its heavy atoms, each atom
+pinned to its element, aromaticity, charge and total hydrogen count, each bond
+to its order. A row matches when its heavy atom and heavy bond counts equal the
+query's and the query embeds in it. A monomorphism is injective, so equal
+counts make it a bijection on both atoms and bonds: containment becomes
+equality. Hydrogens are compared as counts, never as nodes, so `C`, `[CH4]`
+and the same carbon written with four explicit `[H]` atoms are one molecule. Isotopes and stereochemistry are
+not compared, because the graph does not carry them. The census early accept
+proves containment only, so it is switched off for this query.
+
+## Formula
+
+A compact per-row element histogram (CSR of `(element, count)` pairs, about 5
+bytes per distinct element) and a pattern language with exact counts, ranges,
+bounds and the element classes `X`, `Q`, `M` and `R`. A formula search builds
+no substructure index: counts alone answer it.
 
 ## Limits and deadlines
 
@@ -117,16 +150,29 @@ it the search returns `SearchError::Timeout` and no rows, never a partial list.
 | Feature | Arthor | mossflux |
 | --- | --- | --- |
 | Substructure search, SMARTS | yes | yes, exact, recursive `$()` |
-| Similarity search, Tanimoto | yes | yes, threshold and kNN, exact |
+| Similarity search | yes | yes, threshold and kNN, exact |
+| Coefficients | Tanimoto, Dice, Manhattan, Tversky | Tanimoto, Dice, Cosine, Tversky |
+| Exact structure search | through a hash tool | yes, built in |
+| Formula search | yes | yes, with ranges and element classes |
+| Ring and chain locks | yes | yes |
 | Query by SMILES | yes | yes (own fingerprint) |
 | Multiple databases | yes | yes (`--db NAME=PATH`, repeat) |
 | REST API | yes | yes |
-| Web UI | yes | demo site only |
+| Hit list as TSV, CSV, SMILES | yes | yes |
+| Paging with an exact total | yes, counted in the background | yes, exact from the first reply |
+| gRPC and MCP | no | yes |
+| Deadline on every search | no | yes |
+| Web UI with a sketcher | yes | demo site only |
 | Prebuilt on-disk index | yes | no; built at start |
 | Billion-scale sharding | yes | no |
+| Licence | commercial | MIT or Apache-2.0 |
 
-mossflux also has gRPC and MCP endpoints, exact hit counts with paging, and a
-deadline on every substructure search.
+Arthor is faster to start on a big library, because its index is memory-mapped
+from disk; mossflux builds in RAM each time. Arthor also scales past one
+machine with Round Table. Against that, every mossflux answer is exact by
+construction and checked against a brute-force oracle, every search can carry a
+deadline, and the counts are exact in the first reply rather than counted in
+the background.
 
 ## Rejected ideas
 
@@ -169,6 +215,8 @@ Substructure:
 ## Not built yet
 
 - On-disk `.seg` segment format. Everything runs in memory.
+- Sharding across machines.
+- A sketcher in the web demo.
 - Persisted index; `mossflux substruct` and `mossflux serve` rebuild at start.
 - Write-ahead log, deletes, compaction.
 - Sharding, NUMA pinning, `u64` row ids (`Hit::index` is `u32`).

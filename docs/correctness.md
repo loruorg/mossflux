@@ -9,8 +9,12 @@ needs a rule below relaxed, the speed-up is rejected.
 
 Similarity:
 
-1. `search(q, t)` returns exactly the rows whose f64 Tanimoto on the stored bits
-   is `>= t`. No false negatives, no false positives.
+1. `search(q, t)` returns exactly the rows whose f64 score on the stored bits
+   is `>= t`, for each of the four coefficients. No false negatives, no false
+   positives. For Tanimoto the band comes from the proved BitBound inequality;
+   for the others it comes from the smallest intersection popcount that reaches
+   `t`, found per bin by binary search over the same score function, so the
+   filter and the score cannot disagree.
 2. A prune rejects only on a proven upper bound, never on an estimate.
 3. The inverted bitmap equals the linear scan, byte for byte
    (`bitmap_matches_linear`).
@@ -18,32 +22,50 @@ Similarity:
    the same rows, for threshold and kNN.
 5. Edges: `t <= 0` returns all rows (score 0 included); `t > 1` and `t = NaN`
    return empty without panic. `score == 1.0` means equal bits.
+6. kNN ranks by the exact coefficient, compared as integer fractions, with ties
+   to the lower popcount and then the earlier row. Cosine is irrational, so two
+   hits of equal exact similarity can print `f64` scores one unit in the last
+   place apart; the ranking is still exact.
 
 Substructure:
 
-6. `idx.search(q) == { i : brute::matches(parse_smarts(q), mols[i]) }`. The
-   oracle in `brute.rs` is ground truth. Do not optimise it.
-7. The screen is a superset filter. If a query breaks its guarantee (OR,
+7. `idx.search(q) == { i : brute::matches(parse_smarts(q), mols[i]) }`. The
+   oracle in `brute.rs` is ground truth. Do not optimise it. A ring or chain
+   lock rewrites the query, and the same equality must hold for the rewritten
+   query.
+8. The screen is a superset filter. If a query breaks its guarantee (OR,
    wildcards, recursion), it degrades to "verify everything".
-8. A census class may skip VF2 only with a proof in both directions. A
+9. A census class may skip VF2 only with a proof in both directions. A
    one-direction class (`PHENOL_C`) may accept, and still verifies the rest.
-9. SSSR-derived ring filters may never reject.
+   The early accept proves containment, so an exact-structure search switches
+   it off.
+10. SSSR-derived ring filters may never reject.
+11. `exact_search(m)` returns exactly the rows whose molecule equals `m`:
+    same heavy-atom graph, elements, charges, hydrogen counts and bond orders.
+    Equal heavy atom and bond counts turn the monomorphism into an isomorphism.
+12. `FormulaIndex::search(q)` returns exactly the rows whose element counts
+    satisfy `q`.
 
 Process:
 
-10. Never weaken a test, assertion or gate to make a change pass.
-11. `#![forbid(unsafe_code)]` stays in all three library crates.
-12. Every performance number states machine, ISA, dataset, width, threads,
+13. Never weaken a test, assertion or gate to make a change pass.
+14. `#![forbid(unsafe_code)]` stays in all four library crates.
+15. Every performance number states machine, ISA, dataset, width, threads,
     warm or cold, search-only or end to end.
-13. A limit may refuse; it may never change an answer. A timed-out search
+16. A limit may refuse; it may never change an answer. A timed-out search
     returns `SearchError::Timeout` and no rows. The screen's path budget
-    degrades only toward a superset.
+    degrades only toward a superset. An exact query refuses a hydrogen count
+    above 254 and a formula term above 65,535 rather than answer loosely.
 
 ## Gates
 
 | Gate | Proves |
 | --- | --- |
-| Unit tests in `crates/*/src` | `search == brute` on a curated corpus; census class proofs. |
+| Unit tests in `crates/*/src` | `search == brute` on a curated corpus; census class proofs; coefficient algebra. |
+| `mossflux-index/tests/metrics.rs` | Threshold and kNN equal a brute-force scan for all four coefficients, and Tversky reproduces Tanimoto and Dice. |
+| `mossflux-substruct/tests/exact_structure.rs` | Exact structure search equals the slow comparison; containment is not equality. |
+| `mossflux-substruct/tests/query_options.rs` | A locked query equals the oracle on the rewritten query, and a lock only narrows. |
+| `mossflux-substruct/tests/formula.rs` | Formula search equals a row-by-row oracle; every parse error names its position. |
 | `mossflux-index/tests/*` | Linear, bitmap, segmented and brute agree; threshold extremes; adversarial inputs. |
 | `golden_smarts.rs` | Known-answer parses and matches. |
 | `spelling_independence.rs` | Kekule and aromatic spellings give the same answer. |
