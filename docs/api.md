@@ -1,6 +1,6 @@
 # API
 
-`mossflux serve` answers the same searches over REST, MCP and gRPC. This page lists the endpoints, their fields and the limits.
+`mossflux serve` answers similarity, substructure, exact structure and formula searches over REST, MCP and gRPC.
 
 | Transport | Default address | Use |
 | --- | --- | --- |
@@ -10,24 +10,24 @@
 
 Public demo (ChEMBL 37): REST and MCP at `https://api.mossflux.com`.
 
-All three return the same answers. Counts are always exact; `limit` caps only
+All three return the same answers. Counts are always exact. `limit` caps only
 the hit list.
 
 ## Search semantics
 
-- **Similarity**: a coefficient over a 2048-bit ECFP4-style fingerprint
+- Similarity: a coefficient over a 2048-bit ECFP4-style fingerprint
   computed by mossflux from the SMILES. Four coefficients: `tanimoto`
   (default), `dice`, `cosine` and `tversky`. The hit set equals a brute-force
   scan. These bits are mossflux's own and do not match RDKit or other toolkits.
-- **Substructure**: SMARTS subgraph match (a SMILES is a valid SMARTS). The hit
+- Substructure: SMARTS subgraph match (a SMILES is a valid SMARTS). The hit
   set equals a brute-force match over every molecule. Hits are in database row
   order.
-- **Exact structure**: the molecules that *are* the query, not the ones that
-  contain it. Spelling does not matter: aromatic or Kekule rings, bracket or
-  implicit hydrogens and any atom order find the same compound. Isotopes and
-  stereochemistry are ignored.
-- **Formula**: molecular formula with counts, ranges and element classes.
-- **Deadline**: every substructure and exact search has one (default 10 s,
+- Exact structure: the molecules equal to the query. A molecule that only
+  contains the query does not match. Spelling does not matter: aromatic or
+  Kekule rings, bracket or implicit hydrogens and any atom order find the same
+  compound. Isotopes and stereochemistry are ignored.
+- Formula: molecular formula with counts, ranges and element classes.
+- Deadline: every substructure and exact search has one (default 10 s,
   maximum 60 s). Past it the answer is an error, never a partial list.
 
 ## Hit list formats
@@ -47,7 +47,7 @@ curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' \
 ```
 
 A text format carries the hits only. The counts and timings stay in the JSON
-reply. An error is always JSON. `limit` still caps the list: raise
+reply. An error is always JSON. `limit` still caps the list. Raise
 `--max-hits` to export more.
 
 ## REST
@@ -95,7 +95,7 @@ curl -s localhost:8080/v1/similarity \
  "count":14,"took_us":1699,"scanned":139065,"total":199946}
 ```
 
-`scanned` is the number of rows whose score was computed; BitBound skipped the
+`scanned` is the number of rows whose score was computed. BitBound skipped the
 rest. `took_us` is server time, fingerprinting included.
 
 ### `POST /v1/substructure`
@@ -128,7 +128,7 @@ exact matcher. When it equals `count`, the census answered the query exactly.
 
 ### `POST /v1/exact`
 
-The molecules equal to the query.
+Returns the molecules equal to the query.
 
 | Field | Default | Description |
 | --- | --- | --- |
@@ -178,7 +178,7 @@ curl -sG localhost:8080/v1/formula -d formula=C9H8O4 -d limit=3
 
 ### `POST /v1/molecule`
 
-Formula, weight and counts of one SMILES.
+Returns the formula, weight and counts of one SMILES.
 
 ```json
 {"formula":"C9H8O4","weight":180.159,"atoms":13,"heavy_atoms":13,"bonds":13,

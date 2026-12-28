@@ -1,12 +1,11 @@
 # Deploy
 
-Run the server with Docker, Docker Compose or Kubernetes, configure it and size it.
+The mossflux server runs from one image under Docker, Docker Compose or Kubernetes.
 
 The image is `loruorg/mossflux:latest` on Docker Hub, for linux/amd64 and
-linux/arm64. It holds only the
-`mossflux` binary (distroless, non-root, user 65532). Give it a SMILES file; it
-builds the index in memory at start and serves REST and MCP on 8080 and gRPC on
-50051.
+linux/arm64. It holds only the `mossflux` binary (distroless, non-root, user
+65532). Give it a SMILES file. It builds the index in memory at start and serves
+REST and MCP on 8080 and gRPC on 50051.
 
 ## Data
 
@@ -44,7 +43,7 @@ docker build -t mossflux .                          # x86-64-v3 (AVX2) or arm64
 docker build --build-arg TARGET_CPU=native -t mossflux .   # this CPU only
 ```
 
-The published image is built on the architecture it targets, never emulated:
+The published image is built without emulation, on the architecture it targets:
 `x86-64-v3` on amd64, `neoverse-n1` on arm64.
 
 ## Kubernetes
@@ -58,7 +57,7 @@ kubectl port-forward svc/mossflux 8080:8080
 ```
 
 - Readiness uses `/ready`, so no traffic arrives before the index is built.
-- More replicas need a `ReadWriteMany` volume, or bake the data into an image.
+- For more replicas, use a `ReadWriteMany` volume or bake the data into an image.
 - gRPC through an Ingress needs HTTP/2 to the backend (the Service port sets
   `appProtocol: kubernetes.io/h2c`).
 
@@ -90,14 +89,14 @@ Max, all cores, machine under load:
 | Index memory (`memory_bytes`) | 5.1 GB |
 | Process RSS after build | 7.2 GB |
 
-Plan for about 2.5 KB of RAM per molecule. The index is not saved to disk; each
+Plan for about 2.5 KB of RAM per molecule. The index is not saved to disk. Each
 start rebuilds it.
 
 ## Production notes
 
 - Put it behind a TLS proxy. The server speaks plain HTTP and h2c gRPC.
 - Set `MOSSFLUX_CORS_ORIGINS` to your site's origin.
-- `MOSSFLUX_MAX_CONCURRENT` bounds CPU use; extra requests wait.
-- Subgraph matching is NP-complete; keep `MOSSFLUX_MAX_TIMEOUT` low on a public
+- `MOSSFLUX_MAX_CONCURRENT` bounds CPU use. Extra requests wait.
+- Subgraph matching is NP-complete. Keep `MOSSFLUX_MAX_TIMEOUT` low on a public
   endpoint.
 - SIGTERM stops the server gracefully.

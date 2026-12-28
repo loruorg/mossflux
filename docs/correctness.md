@@ -1,9 +1,7 @@
 # Correctness
 
-What "exact" means in mossflux, and the tests that prove it.
-
-Both engines must return exactly what a brute-force scan returns. If a speed-up
-needs a rule below relaxed, the speed-up is rejected.
+Both mossflux engines must return exactly what a brute-force scan returns. If a
+speed-up needs a rule below relaxed, the speed-up is rejected.
 
 ## Invariants
 
@@ -11,8 +9,8 @@ Similarity:
 
 1. `search(q, t)` returns exactly the rows whose f64 score on the stored bits
    is `>= t`, for each of the four coefficients. No false negatives, no false
-   positives. For Tanimoto the band comes from the proved BitBound inequality;
-   for the others it comes from the smallest intersection popcount that reaches
+   positives. For Tanimoto the band comes from the proved BitBound inequality.
+   For the others it comes from the smallest intersection popcount that reaches
    `t`, found per bin by binary search over the same score function, so the
    filter and the score cannot disagree.
 2. A prune rejects only on a proven upper bound, never on an estimate.
@@ -20,12 +18,12 @@ Similarity:
    (`bitmap_matches_linear`).
 4. An append never changes an answer: `SegmentedIndex` equals one arena over
    the same rows, for threshold and kNN.
-5. Edges: `t <= 0` returns all rows (score 0 included); `t > 1` and `t = NaN`
+5. Edges: `t <= 0` returns all rows (score 0 included). `t > 1` and `t = NaN`
    return empty without panic. `score == 1.0` means equal bits.
 6. kNN ranks by the exact coefficient, compared as integer fractions, with ties
    to the lower popcount and then the earlier row. Cosine is irrational, so two
    hits of equal exact similarity can print `f64` scores one unit in the last
-   place apart; the ranking is still exact.
+   place apart. The ranking is still exact.
 
 Substructure:
 
@@ -52,7 +50,7 @@ Process:
 14. `#![forbid(unsafe_code)]` stays in all four library crates.
 15. Every performance number states machine, ISA, dataset, width, threads,
     warm or cold, search-only or end to end.
-16. A limit may refuse; it may never change an answer. A timed-out search
+16. A limit may refuse, but may never change an answer. A timed-out search
     returns `SearchError::Timeout` and no rows. The screen's path budget
     degrades only toward a superset. An exact query refuses a hydrogen count
     above 254 and a formula term above 65,535 rather than answer loosely.
@@ -93,7 +91,7 @@ variables are read in `crates/mossflux-substruct/tests/`.
 | `MOSSFLUX_SCALE_N` | 20,000 | Corpus size for `scale_exactness.rs`. |
 | `MOSSFLUX_RDKIT_PYTHON` | unset (reports not run) | Python with `rdkit`. When set, a broken interpreter fails. |
 
-`MOSSFLUX_DETERMINISM_CHILD` and `MOSSFLUX_DIGEST` are internal; do not set them.
+`MOSSFLUX_DETERMINISM_CHILD` and `MOSSFLUX_DIGEST` are internal. Do not set them.
 
 ```sh
 gzcat data/chembl_37_chemreps.txt.gz | head -20001 > /tmp/chembl_sample.tsv

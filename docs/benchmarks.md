@@ -1,14 +1,14 @@
 # Benchmarks
 
-Measured speed of mossflux against RDKit, FPSim2 and Arthor, with the machine, data and method of each run.
+Measured speed of mossflux against RDKit and FPSim2, and against Arthor's published figures.
 
-Every number has its conditions. A number without them is not a result.
-All runs are exact: each fast path is checked against a brute-force or f64
-reference on every query of the run, and the run fails on any difference.
+Each number is given with its machine, data and method. All runs are exact: each
+fast path is checked against a brute-force or f64 reference on every query of
+the run, and the run fails on any difference.
 
 Timings below were taken before the 2026-10-03 hardening pass (f64 scores,
 exact-fraction kNN heap, VF2 deadline counter). The exactness gates pass on the
-new code; the timings were not re-measured on it.
+new code. The timings were not re-measured on it.
 
 ## Machines
 
@@ -42,9 +42,9 @@ subsets. FPSim2 loads `chembl_37.h5`, the same fingerprints.
 | mossflux BitBound, 1 thread | 3.66 | 10.6 |
 | mossflux BitBound, 16 threads | 0.87 | 2.5 |
 
-FPSim2 `n_workers` splits one query over threads; the mossflux 16-thread figure
+FPSim2 `n_workers` splits one query over threads. The mossflux 16-thread figure
 is across-query throughput. Other M4 workloads, same conditions: t = 0.9 is
-4.4 ms (1 thread) and 1.4 ms (16 threads); kNN k = 1000 is 32.3 ms and 15.5 ms.
+4.4 ms (1 thread) and 1.4 ms (16 threads), and kNN k = 1000 is 32.3 ms and 15.5 ms.
 
 A re-run on 2026-08-29 under load average 8 to 57 did not reproduce these
 latencies (1.1x to 3.1x slower, with a 2.4x spread on identical runs), while
@@ -171,13 +171,13 @@ brute-force oracle on all probes.
 | benzene | `c1ccccc1` | 1,705,452 | 31.82 | 38.85 | 6.4 |
 | pyridine | `c1ccncc1` | 587,846 | 46.21 | 48.38 | 5.2 |
 
-\* Re-measured after the `SULFONAMIDE_S` and `C_TRP_N` census classes landed;
-the other columns of these two rows are from before. Range: 5.2 to 160 M
+\* Re-measured after the `SULFONAMIDE_S` and `C_TRP_N` census classes landed.
+The other columns of these two rows are from before. Range: 5.2 to 160 M
 molecules/s/thread. On the same box, the build took 37.6 s at 1,120
 B/molecule, before later census classes grew memory to the 1,330 above.
 
 Candidate counts have since moved slightly with screen and census changes
-(pyridine +2.37%, nitrile -6.92%, others under 0.5%); answers did not.
+(pyridine +2.37%, nitrile -6.92%, others under 0.5%). The answers did not change.
 The current battery has 21 probes: 14 are answered by the census without VF2.
 
 ## Comparison with Arthor
@@ -194,12 +194,12 @@ per-thread rate is 0.9 to 1.2 B/s.
   Enamine dataset are not available, and aggregates across different machines
   are not comparable. Caveats: znver3 code runs on Zen 5 silicon, the synthetic
   density is not Enamine's, and Enamine's tighter popcounts shrink the band.
-- Arthor's 409 GB/s is theoretical; no measured bandwidth is published.
+- Arthor's 409 GB/s is theoretical. No measured bandwidth is published.
 
 Substructure. No public Arthor source gives a per-thread rate at billion scale
 with named hardware. The one like-for-like point is benzene, full exact scan,
-single thread: Arthor about 4.0 M/s (Intel i7-6900K, ChEMBL22 1.68M, 2017);
-mossflux 6.4 to 7.4 M/s/thread (EPYC VM, ChEMBL 37 2M). Different CPU and era.
+single thread: Arthor about 4.0 M/s (Intel i7-6900K, ChEMBL22 1.68M, 2017),
+mossflux 6.4 to 7.4 M/s/thread (EPYC VM, ChEMBL 37 2M). The CPU and era differ.
 No billion-scale substructure claim is made.
 
 Sources:

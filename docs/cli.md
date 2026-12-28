@@ -80,7 +80,8 @@ Subgraph matching is NP-complete: a short query can take exponential time. Set
 
 ## Exact structure: `exact`
 
-Finds the molecule itself, not the molecules that contain it.
+Finds the molecules equal to the query. A molecule that only contains the query
+does not match.
 
 ```sh
 mossflux exact --smiles data/chembl_37_chemreps.txt.gz --query 'OC(=O)c1ccccc1OC(C)=O'
@@ -91,12 +92,12 @@ mossflux exact --smiles data/chembl_37_chemreps.txt.gz --query 'OC(=O)c1ccccc1OC
   CHEMBL25  CC(=O)Oc1ccccc1C(=O)O
 ```
 
-The query above is aspirin written backwards, and it still finds the stored
-spelling. An aromatic or Kekule ring, bracket or implicit hydrogens, salt
-components in any order: all the same molecule. Isotopes and stereochemistry
-are ignored, so `[13C]` and `[C@H]` match their plain forms.
+This query is aspirin written backwards, and it finds the stored spelling.
+Aromatic or Kekule rings, bracket or implicit hydrogens and the order of salt
+components make no difference. Isotopes and stereochemistry are ignored, so
+`[13C]` and `[C@H]` match their plain forms.
 
-Flags are those of `substruct` for the file and the output, plus `-q`,
+The file and output flags are those of `substruct`. `exact` also takes `-q`,
 `--query` (repeatable) and `--timeout`.
 
 ## Formula: `formula`
@@ -125,8 +126,8 @@ pattern does not name must be absent.
 | `R` | any element the pattern does not name |
 
 `H*` allows any number of hydrogens and `R*` allows elements the pattern does
-not name. This command builds no substructure index: it reads the file, counts
-elements and answers.
+not name. This command builds no substructure index: it reads the file and
+counts elements.
 
 ## Input files
 

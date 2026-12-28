@@ -1,6 +1,6 @@
 # Development
 
-Build and test mossflux, get the datasets, avoid the known traps, and publish this site.
+mossflux needs Rust 1.95 or later. All the commands below must pass before a change is done.
 
 ## Commands
 
@@ -15,8 +15,8 @@ cargo audit
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these, with tests on Linux and
-macOS. All must pass before a change is done. Tests at reduced sizes run by
-default; see [Correctness](correctness.md) to arm the full gates.
+macOS. Tests run at reduced sizes by default. See [Correctness](correctness.md)
+to arm the full gates.
 
 ## Datasets
 
@@ -29,7 +29,7 @@ default; see [Correctness](correctness.md) to arm the full gates.
 | `chembl_37.h5` | 314 MiB | FPSim2 index | EBI ChEMBL FTP, same directory |
 
 ChEMBL 37 has 2,897,819 compounds (2,897,820 lines with the header).
-`chembl_37.fps.gz` was not made by `scripts/gen_fingerprints.py`; do not
+`chembl_37.fps.gz` was not made by `scripts/gen_fingerprints.py`. Do not
 regenerate it. The 256-bit comparison builds its own `data/chembl_37_256.fps`
 and `.h5` with `scripts/reproduce_arthor_compare.sh`.
 
@@ -60,37 +60,37 @@ npx wrangler deploy             # runs the build, then deploys
 
 A push to main that changes the site deploys it (`.github/workflows/deploy.yml`).
 
-The build fails on a broken relative link. Share images need Google Chrome; without
+The build fails on a broken relative link. Share images need Google Chrome. Without
 it, every page uses `site/og.jpg`.
 
 ## Traps
 
-1. **rustfmt.** The tree is clean. If `cargo fmt` gives a diff much larger than
-   your change, stop and find why.
-2. **`MOSSFLUX_FUZZ_CHEMBL` path.** Tests run in the crate directory: use an
-   absolute path to a decompressed file (`.gz` is refused).
-3. **Fuzz cost.** Grows about quadratically. N=200 takes seconds; the default
-   3000 did not finish in 10 minutes.
-4. **`target-cpu=native`.** Binaries are not portable. For a znver3 build, set
+1. The tree is rustfmt-clean. If `cargo fmt` gives a diff much larger than your
+   change, stop and find why.
+2. `MOSSFLUX_FUZZ_CHEMBL` needs an absolute path to a decompressed file (`.gz` is
+   refused), because tests run in the crate directory.
+3. Fuzz cost grows about quadratically. N=200 takes seconds. The default 3000 did
+   not finish in 10 minutes.
+4. `target-cpu=native` binaries are not portable. For a znver3 build, set
    `RUSTFLAGS` and a separate `CARGO_TARGET_DIR`, or you overwrite the native
    binary.
-5. **Release profile.** `overflow-checks`, fat LTO and `codegen-units = 1` are
+5. In the release profile, `overflow-checks`, fat LTO and `codegen-units = 1` are
    deliberate. Do not change them for a benchmark.
-6. **No planner.** `bench --abandon auto` means off. Early abandon is opt-in
+6. There is no planner: `bench --abandon auto` means off. Early abandon is opt-in
    with `--abandon on`.
-7. **Query sampling.** `bench --queries` is seeded random sampling (seed
-   `0xB1054ED`). A different seed moves every number.
-8. **Two similarity paths.** If you touch the linear or bitmap path, run
+7. `bench --queries` is seeded random sampling (seed `0xB1054ED`). A different
+   seed moves every number.
+8. Similarity has two paths. If you touch the linear or bitmap path, run
    `bench --inverted`.
-9. **SMARTS scope.** Atom maps and chirality are parsed and ignored.
-   Unsupported constructs (for example aromatic `Se`, `Te`, `As`) are
-   `SmartsError::Unsupported` with a position.
-10. **Idle machine.** Load inflates timings about 1.5x. Check `uptime` first.
-11. **Time verify with `screen_query` + `verify_screened`.**
-    `verify_candidates` re-runs the census and measures a cost `search` does not
-    pay.
-12. **Perception changes.** Prove them neutral with the full-corpus hash check
-    in [Correctness](correctness.md); unit tests cannot see all molecules.
-13. **`--query-index`** is a file record number, not an arena row.
-14. **New census-exact classes.** Test with `verify_candidates` over every row:
-    the screen can hide false positives on small corpora.
+9. SMARTS atom maps and chirality are parsed and ignored. Unsupported constructs
+   (for example aromatic `Se`, `Te`, `As`) are `SmartsError::Unsupported` with a
+   position.
+10. Time on an idle machine. Load inflates timings about 1.5x. Check `uptime`
+    first.
+11. Time verify with `screen_query` + `verify_screened`. `verify_candidates`
+    re-runs the census and measures a cost `search` does not pay.
+12. Prove perception changes neutral with the full-corpus hash check in
+    [Correctness](correctness.md). Unit tests cannot see all molecules.
+13. `--query-index` is a file record number, not an arena row.
+14. Test new census-exact classes with `verify_candidates` over every row. The
+    screen can hide false positives on small corpora.

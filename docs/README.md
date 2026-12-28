@@ -18,7 +18,7 @@ curl -s https://api.mossflux.com/v1/similarity -H 'content-type: application/jso
  "count":4,"took_us":14007,"scanned":433325,"total":2896304}
 ```
 
-`count` is exact; `limit` caps only the hit list.
+`count` is exact. `limit` caps only the hit list.
 
 ## Serve your own library
 
@@ -45,8 +45,9 @@ curl -sG localhost:8080/v1/exact --data-urlencode 'smiles=OC(=O)c1ccccc1OC(C)=O'
 curl -sG localhost:8080/v1/formula -d formula=C9H8O4
 ```
 
-REST and MCP use port 8080, gRPC uses 50051. The image runs on x86-64 and arm64. Endpoints are in [API](api.md);
-Compose, Kubernetes and settings are in [Deploy](deploy.md).
+REST and MCP use port 8080, gRPC uses 50051. The image runs on x86-64 and arm64.
+Endpoints are in [API](api.md). Compose, Kubernetes and settings are in
+[Deploy](deploy.md).
 
 ## Install the CLI
 

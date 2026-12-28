@@ -46,7 +46,7 @@ All must pass. If `cargo fmt` gives a diff much larger than your change, stop.
 3. **Never weaken a test, assertion or gate** to make a change pass. That
    includes smaller corpora, deleted probes, equality loosened to subset, or an
    assertion moved behind a feature flag.
-4. **No `unsafe`.** `#![forbid(unsafe_code)]` stays in the three library
+4. **No `unsafe`.** `#![forbid(unsafe_code)]` stays in the four library
    crates. Code that needs `unsafe` needs a human decision.
 5. **Never quote a number you did not observe.** Every performance number
    states machine, ISA, dataset, width, threads, trials. Check `uptime` first;
