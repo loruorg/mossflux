@@ -31,7 +31,9 @@
 
 use crate::census::{query_min_census, target_census, Census, CensusColumns};
 use crate::compact::MatchMol;
+use crate::exact::{exact_query, heavy_counts, ExactQueryError};
 use crate::graph::MolGraph;
+use crate::options::{self, OptionsError, QueryOptions};
 use crate::query::QueryGraph;
 use crate::screen::{query_required_mask, target_fingerprint, Fingerprint, ScreenIndex};
 use crate::smarts::{parse as parse_smarts, SmartsError};
@@ -136,6 +138,8 @@ impl SearchLimits {
 pub enum SearchError {
     /// The query did not parse.
     Parse(SmartsError),
+    /// The query options could not be applied (see [`crate::options`]).
+    Options(OptionsError),
     /// The deadline passed before the search finished. No partial result is
     /// returned: a hit list cut short would look exact and not be.
     Timeout,
@@ -145,6 +149,7 @@ impl core::fmt::Display for SearchError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             SearchError::Parse(e) => write!(f, "{e}"),
+            SearchError::Options(e) => write!(f, "{e}"),
             SearchError::Timeout => write!(f, "search passed its deadline"),
         }
     }
@@ -154,6 +159,7 @@ impl std::error::Error for SearchError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             SearchError::Parse(e) => Some(e),
+            SearchError::Options(e) => Some(e),
             SearchError::Timeout => None,
         }
     }
@@ -167,6 +173,50 @@ impl From<SmartsError> for SearchError {
 
 /// The verify stage stopped at the deadline.
 struct TimedOut;
+
+/// Whether the verify kernel may use the census early accept, which proves that
+/// a molecule *contains* the query.
+///
+/// Containment is what a substructure search asks for, so those paths allow it.
+/// [`SubstructIndex::exact_search`] asks whether a molecule *is* the query, a
+/// stronger question, so it forbids it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CensusAccept {
+    Allowed,
+    Forbidden,
+}
+
+/// Why an [`exact_search`](SubstructIndex::exact_search) returned no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ExactError {
+    /// The query SMILES did not parse.
+    Parse(SmilesError),
+    /// The molecule is outside what an exact query can express.
+    Query(ExactQueryError),
+    /// The deadline passed. No partial list is returned.
+    Timeout,
+}
+
+impl core::fmt::Display for ExactError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ExactError::Parse(e) => write!(f, "{e}"),
+            ExactError::Query(e) => write!(f, "{e}"),
+            ExactError::Timeout => write!(f, "search passed its deadline"),
+        }
+    }
+}
+
+impl std::error::Error for ExactError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ExactError::Parse(e) => Some(e),
+            ExactError::Query(e) => Some(e),
+            ExactError::Timeout => None,
+        }
+    }
+}
 
 /// The screen's output for one query, made by [`SubstructIndex::screen_query`]: the
 /// parsed query and its candidate rows (a superset of the matches, sorted, no
@@ -475,7 +525,25 @@ impl SubstructIndex {
     /// # Errors
     /// Returns the [`SmartsError`] if `query` fails to parse.
     pub fn screen_query(&self, query: &str) -> Result<Screened, SmartsError> {
-        let q = parse_smarts(query)?;
+        match self.screen_query_with_options(query, QueryOptions::default()) {
+            Ok(s) => Ok(s),
+            Err(SearchError::Parse(e)) => Err(e),
+            Err(e) => unreachable!("no query options were set: {e}"),
+        }
+    }
+
+    /// [`screen_query`](Self::screen_query) with the ring and chain locks of
+    /// `opts` applied to the query first (see [`crate::options`]).
+    ///
+    /// # Errors
+    /// [`SearchError::Parse`] if `query` fails to parse, [`SearchError::Options`]
+    /// if the locks cannot be applied.
+    pub fn screen_query_with_options(
+        &self,
+        query: &str,
+        opts: QueryOptions,
+    ) -> Result<Screened, SearchError> {
+        let q = options::apply(parse_smarts(query)?, opts).map_err(SearchError::Options)?;
         let mask = query_required_mask(&q);
         let mask_bits = mask.count_ones();
         // Bit screen, then census filter: both supersets, so no true match is
@@ -508,7 +576,7 @@ impl SubstructIndex {
             return screened.rows.clone();
         }
         let planned = PlannedQuery::new(&screened.query);
-        self.verify_planned(&planned, &screened.rows, None)
+        self.verify_planned(&planned, &screened.rows, None, CensusAccept::Allowed)
             .unwrap_or_else(|TimedOut| unreachable!("no deadline was set"))
     }
 
@@ -534,8 +602,13 @@ impl SubstructIndex {
             return Ok(screened.rows.clone());
         }
         let planned = PlannedQuery::new(&screened.query);
-        self.verify_planned(&planned, &screened.rows, limits.deadline)
-            .map_err(|TimedOut| SearchError::Timeout)
+        self.verify_planned(
+            &planned,
+            &screened.rows,
+            limits.deadline,
+            CensusAccept::Allowed,
+        )
+        .map_err(|TimedOut| SearchError::Timeout)
     }
 
     /// The screen's candidate rows for `query`, as `(mask_bits, rows)`: the same
@@ -592,7 +665,7 @@ impl SubstructIndex {
         }
         let planned = PlannedQuery::new(&q);
         Ok(self
-            .verify_planned(&planned, candidates, None)
+            .verify_planned(&planned, candidates, None, CensusAccept::Allowed)
             .unwrap_or_else(|TimedOut| unreachable!("no deadline was set")))
     }
 
@@ -607,13 +680,17 @@ impl SubstructIndex {
         planned: &PlannedQuery,
         candidates: &[u32],
         deadline: Option<Instant>,
+        census_accept: CensusAccept,
     ) -> Result<Vec<u32>, TimedOut> {
         // Below this, the rayon fan-out costs more than it saves.
         const PARALLEL_VERIFY_MIN: usize = 256;
 
         // Census early-accept: a census count ≥ 1 for this class proves a match, so
         // VF2 is skipped. Other rows still run VF2, so the result stays exact.
-        let early = planned.early_accept_class();
+        let early = match census_accept {
+            CensusAccept::Allowed => planned.early_accept_class(),
+            CensusAccept::Forbidden => None,
+        };
         let accepted = |row: u32| early.is_some_and(|c| self.census.count_at(c, row) >= 1);
 
         let hits = if candidates.len() < PARALLEL_VERIFY_MIN {
@@ -700,6 +777,7 @@ impl SubstructIndex {
             Ok(hits) => Ok(hits),
             Err(SearchError::Parse(e)) => Err(e),
             Err(SearchError::Timeout) => unreachable!("no deadline was set"),
+            Err(SearchError::Options(e)) => unreachable!("no query options were set: {e}"),
         }
     }
 
@@ -719,24 +797,91 @@ impl SubstructIndex {
         query: &str,
         limits: SearchLimits,
     ) -> Result<Vec<u32>, SearchError> {
-        let q = parse_smarts(query)?;
+        self.search_graph(&parse_smarts(query)?, limits)
+    }
 
+    /// [`search_with_limits`](Self::search_with_limits) with the ring and chain
+    /// locks of `opts` added to the query first (see [`crate::options`]).
+    ///
+    /// With no lock set this is `search_with_limits`. With a lock the answer is
+    /// the exact match set of the rewritten query, which the oracle in
+    /// `tests/query_options.rs` checks row by row.
+    ///
+    /// # Errors
+    /// [`SearchError::Parse`] for a query that does not parse,
+    /// [`SearchError::Options`] for a lock this query cannot carry,
+    /// [`SearchError::Timeout`] if the deadline passes first.
+    pub fn search_with_options(
+        &self,
+        query: &str,
+        opts: QueryOptions,
+        limits: SearchLimits,
+    ) -> Result<Vec<u32>, SearchError> {
+        let q = options::apply(parse_smarts(query)?, opts).map_err(SearchError::Options)?;
+        self.search_graph(&q, limits)
+    }
+
+    /// The pipeline every substructure search runs: screen, census, verify.
+    fn search_graph(&self, q: &QueryGraph, limits: SearchLimits) -> Result<Vec<u32>, SearchError> {
         // Screen, then census: both supersets of the matches.
-        let mask = query_required_mask(&q);
+        let mask = query_required_mask(q);
         let candidates = self.screen.screen_contains(&mask);
-        let candidates = self.census.filter(&query_min_census(&q), &candidates);
+        let candidates = self.census.filter(&query_min_census(q), &candidates);
 
         // Census-exact query (see `census::is_census_exact`): census pass ⟺ match,
         // so the survivors are the answer.
-        if crate::census::is_census_exact(&q) {
+        if crate::census::is_census_exact(q) {
             return Ok(candidates);
         }
 
         // Verify. The plan is read-only and shared across threads; matcher
         // scratch is per thread.
+        let planned = PlannedQuery::new(q);
+        self.verify_planned(
+            &planned,
+            &candidates,
+            limits.deadline,
+            CensusAccept::Allowed,
+        )
+        .map_err(|TimedOut| SearchError::Timeout)
+    }
+
+    /// The rows holding the same molecule as the SMILES `query`, sorted
+    /// ascending. Usually one row, or none.
+    ///
+    /// "The same molecule" is defined in [`crate::exact`]: same heavy-atom
+    /// graph, same elements, charges, hydrogen counts and bond orders, with
+    /// isotopes and stereochemistry ignored. Containment is not enough, so
+    /// benzene does not match naphthalene.
+    ///
+    /// # Errors
+    /// [`ExactError`] for a SMILES that does not parse, a molecule the query
+    /// language cannot express, or a passed deadline.
+    pub fn exact_search(&self, query: &str, limits: SearchLimits) -> Result<Vec<u32>, ExactError> {
+        let mol = parse_smiles(query).map_err(ExactError::Parse)?;
+        let (q, counts) = exact_query(&mol).map_err(ExactError::Query)?;
+
+        // Screen and census as usual: both are supersets, so they cannot drop a
+        // row the exact test would keep.
+        let candidates = self.screen.screen_contains(&query_required_mask(&q));
+        let candidates = self.census.filter(&query_min_census(&q), &candidates);
+        // Equal heavy-atom and heavy-bond counts turn the containment test below
+        // into an equality test (see `crate::exact`).
+        let candidates: Vec<u32> = candidates
+            .into_iter()
+            .filter(|&r| heavy_counts(&self.mols[r as usize]) == counts)
+            .collect();
+
         let planned = PlannedQuery::new(&q);
-        self.verify_planned(&planned, &candidates, limits.deadline)
-            .map_err(|TimedOut| SearchError::Timeout)
+        // The census early accept proves containment, which is weaker than
+        // equality: it must stay off here.
+        self.verify_planned(
+            &planned,
+            &candidates,
+            limits.deadline,
+            CensusAccept::Forbidden,
+        )
+        .map_err(|TimedOut| ExactError::Timeout)
     }
 }
 

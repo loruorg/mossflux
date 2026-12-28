@@ -11,6 +11,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use mossflux_index::Metric;
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
@@ -252,8 +253,12 @@ impl Engine {
             Some(k) => req.limit.map_or(k, |l| l.min(k)),
             None => limit,
         };
-        self.blocking(move || db.similarity(&req.smiles, req.threshold, req.k, limit))
-            .await
+        let metric = metric_of(&req)?;
+        let offset = req.offset.unwrap_or(0);
+        self.blocking(move || {
+            db.similarity(&req.smiles, req.threshold, req.k, metric, offset, limit)
+        })
+        .await
     }
 
     /// Exact SMARTS search.
@@ -267,13 +272,49 @@ impl Engine {
         self.check_query("smarts", &req.smarts)?;
         let db = self.db(req.db.as_deref())?;
         let limit = self.hits(req.limit)?;
-        let timeout = req
-            .timeout_ms
-            .map_or(self.limits.default_timeout, Duration::from_millis)
-            .min(self.limits.max_timeout);
+        let timeout = self.timeout(req.timeout_ms);
         let offset = req.offset.unwrap_or(0);
-        self.blocking(move || db.substructure(&req.smarts, offset, limit, timeout))
+        let opts = mossflux_substruct::QueryOptions {
+            lock_rings: req.lock_rings.unwrap_or(false),
+            lock_chains: req.lock_chains.unwrap_or(false),
+        };
+        self.blocking(move || db.substructure(&req.smarts, opts, offset, limit, timeout))
             .await
+    }
+
+    /// Exact structure search: the molecules equal to the query, not the ones
+    /// that contain it.
+    ///
+    /// # Errors
+    /// Bad input, an unknown database, a timeout, or databases still loading.
+    pub async fn exact(&self, req: db::ExactRequest) -> ApiResult<db::MatchResponse> {
+        self.check_query("smiles", &req.smiles)?;
+        let db = self.db(req.db.as_deref())?;
+        let limit = self.hits(req.limit)?;
+        let timeout = self.timeout(req.timeout_ms);
+        let offset = req.offset.unwrap_or(0);
+        self.blocking(move || db.exact(&req.smiles, offset, limit, timeout))
+            .await
+    }
+
+    /// Molecular-formula search.
+    ///
+    /// # Errors
+    /// Bad input, an unknown database, or databases still loading.
+    pub async fn formula(&self, req: db::FormulaRequest) -> ApiResult<db::MatchResponse> {
+        self.check_query("formula", &req.formula)?;
+        let db = self.db(req.db.as_deref())?;
+        let limit = self.hits(req.limit)?;
+        let offset = req.offset.unwrap_or(0);
+        self.blocking(move || db.formula(&req.formula, offset, limit))
+            .await
+    }
+
+    /// The deadline for one request: the default, or what it asked for, capped.
+    fn timeout(&self, asked_ms: Option<u64>) -> Duration {
+        asked_ms
+            .map_or(self.limits.default_timeout, Duration::from_millis)
+            .min(self.limits.max_timeout)
     }
 
     /// Properties of one molecule.
@@ -302,6 +343,42 @@ impl Engine {
             })
         })
         .await
+    }
+}
+
+/// The coefficient a similarity request asks for, with its Tversky weights.
+///
+/// Weights are rounded to the nearest 0.001, which is what keeps the Tversky
+/// ranking exact (see [`mossflux_index::Metric`]).
+fn metric_of(req: &db::SimilarityRequest) -> ApiResult<Metric> {
+    let name = req.metric.as_deref().unwrap_or("tanimoto");
+    let metric = Metric::from_name(name).ok_or_else(|| {
+        ApiError::bad_request(format!(
+            "unknown metric {name:?}: use tanimoto, dice, cosine or tversky"
+        ))
+    })?;
+    match metric {
+        Metric::Tversky { .. } => {
+            let weight = |v: Option<f64>, what: &str| -> ApiResult<u32> {
+                let v = v.unwrap_or(1.0);
+                if !v.is_finite() || !(0.0..=10.0).contains(&v) {
+                    return Err(ApiError::bad_request(format!(
+                        "{what} must be a number from 0 to 10"
+                    )));
+                }
+                Ok((v * 1000.0).round() as u32)
+            };
+            let (a, b) = (weight(req.alpha, "alpha")?, weight(req.beta, "beta")?);
+            Metric::tversky(a, b).ok_or_else(|| ApiError::bad_request("tversky weight is too big"))
+        }
+        other => {
+            if req.alpha.is_some() || req.beta.is_some() {
+                return Err(ApiError::bad_request(
+                    "alpha and beta belong to metric=tversky",
+                ));
+            }
+            Ok(other)
+        }
     }
 }
 

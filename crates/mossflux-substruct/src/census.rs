@@ -1175,12 +1175,13 @@ impl CensusColumns {
     #[must_use]
     pub fn filter(&self, min: &Census, candidates: &[u32]) -> Vec<u32> {
         // The classes the query constrains.
-        let mut active: Vec<usize> = Vec::new();
-        for c in 0..NUM_CLASSES {
-            if min.counts[c] > 0 {
-                active.push(c);
-            }
-        }
+        let active: Vec<usize> = min
+            .counts
+            .iter()
+            .enumerate()
+            .filter(|(_, &n)| n > 0)
+            .map(|(c, _)| c)
+            .collect();
         if active.is_empty() {
             return candidates.to_vec();
         }

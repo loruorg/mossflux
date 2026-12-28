@@ -23,9 +23,12 @@ pub mod brute;
 pub mod census;
 pub mod compact;
 mod deadline;
+pub mod exact;
 pub mod fingerprint;
+pub mod formula;
 pub mod graph;
 pub mod index;
+pub mod options;
 pub mod perception;
 pub mod props;
 pub mod query;
@@ -36,8 +39,13 @@ pub mod vf2;
 
 pub use brute::matches as brute_matches;
 pub use census::{query_min_census, target_census, Census, CensusColumns, NUM_CLASSES};
+pub use exact::{exact_query, heavy_counts, ExactQueryError};
+pub use formula::{FormulaCounts, FormulaError, FormulaIndex, FormulaQuery};
 pub use graph::{atom_flags, bond_flags, bond_order, Bond, MolGraph, MolGraphBuilder, Neighbor};
-pub use index::{BuildError, BuildErrorKind, Screened, SearchError, SearchLimits, SubstructIndex};
+pub use index::{
+    BuildError, BuildErrorKind, ExactError, Screened, SearchError, SearchLimits, SubstructIndex,
+};
+pub use options::{apply as apply_query_options, OptionsError, QueryOptions};
 pub use query::{BondPred, Pred, QueryBond, QueryGraph, QueryGraphBuilder};
 pub use screen::{
     query_required_mask, target_fingerprint, Fingerprint, ScreenIndex, FP_BITS, MAX_PATH_ATOMS,

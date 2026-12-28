@@ -7,6 +7,10 @@ service Search {
   rpc ListDatabases(ListDatabasesRequest) returns (ListDatabasesResponse);
   rpc Similarity(SimilarityRequest) returns (SimilarityResponse);
   rpc Substructure(SubstructureRequest) returns (SubstructureResponse);
+  // Molecules equal to the query, not merely containing it.
+  rpc Exact(ExactRequest) returns (MatchResponse);
+  // Molecules whose formula matches a pattern such as "C9H8O4" or "C6H6O2-4".
+  rpc Formula(FormulaRequest) returns (MatchResponse);
   rpc Molecule(MoleculeRequest) returns (MoleculeResponse);
 }
 
@@ -26,11 +30,18 @@ message ListDatabasesResponse { repeated Database databases = 1; }
 message SimilarityRequest {
   string db = 1;
   string smiles = 2;
-  // Return every molecule with Tanimoto >= threshold. Ignored when k > 0.
+  // Return every molecule at or above this score. Ignored when k > 0.
   double threshold = 3;
   // Return the k nearest molecules.
   uint32 k = 4;
   uint32 limit = 5;
+  // Skip this many hits, best first.
+  uint32 offset = 6;
+  // "tanimoto" (default), "dice", "cosine" or "tversky".
+  string metric = 7;
+  // Tversky weights. Zero means the default of 1.0.
+  double alpha = 8;
+  double beta = 9;
 }
 
 message SimilarityHit {
@@ -45,6 +56,8 @@ message SimilarityResponse {
   uint64 took_us = 3;
   uint64 scanned = 4;
   uint64 total = 5;
+  // The coefficient used.
+  string metric = 6;
 }
 
 message SubstructureRequest {
@@ -53,6 +66,32 @@ message SubstructureRequest {
   uint32 limit = 3;
   uint32 offset = 4;
   uint32 timeout_ms = 5;
+  // A ring of the query may not be part of a larger ring system in the hit.
+  bool lock_rings = 6;
+  // A chain atom of the query may not be a ring atom in the hit.
+  bool lock_chains = 7;
+}
+
+message ExactRequest {
+  string db = 1;
+  string smiles = 2;
+  uint32 limit = 3;
+  uint32 offset = 4;
+  uint32 timeout_ms = 5;
+}
+
+message FormulaRequest {
+  string db = 1;
+  string formula = 2;
+  uint32 limit = 3;
+  uint32 offset = 4;
+}
+
+message MatchResponse {
+  repeated Hit hits = 1;
+  uint64 count = 2;
+  uint64 took_us = 3;
+  uint64 total = 4;
 }
 
 message Hit {

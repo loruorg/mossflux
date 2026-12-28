@@ -7,6 +7,7 @@ rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
+documentation.workspace = true
 description = "Command-line tool for mossflux similarity and substructure search"
 keywords = ["cheminformatics", "fingerprint", "similarity", "substructure", "cli"]
 categories = ["science", "command-line-utilities"]

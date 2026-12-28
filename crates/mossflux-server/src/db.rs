@@ -3,10 +3,11 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use mossflux_index::Arena;
+use mossflux_index::{Arena, Metric};
 use mossflux_substruct::fingerprint::{self, DEFAULT_BITS};
 use mossflux_substruct::{
-    parse_smiles, props, MolGraph, SearchError, SearchLimits, SubstructIndex,
+    parse_smiles, props, ExactError, FormulaCounts, FormulaIndex, FormulaQuery, MolGraph,
+    QueryOptions, SearchError, SearchLimits, SubstructIndex,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,20 @@ pub struct SimilarityRequest {
     /// Maximum hits returned; `count` is always exact.
     #[serde(default)]
     pub limit: Option<usize>,
+    /// Skip this many hits, best first, before returning `limit`.
+    #[serde(default)]
+    pub offset: Option<usize>,
+    /// Coefficient: `tanimoto` (default), `dice`, `cosine` or `tversky`.
+    #[serde(default)]
+    pub metric: Option<String>,
+    /// Tversky weight on the query's own bits. Default 1.0, rounded to the
+    /// nearest 0.001.
+    #[serde(default)]
+    pub alpha: Option<f64>,
+    /// Tversky weight on the target's own bits. Default 1.0, rounded to the
+    /// nearest 0.001.
+    #[serde(default)]
+    pub beta: Option<f64>,
 }
 
 /// A substructure request.
@@ -119,6 +134,47 @@ pub struct SubstructureRequest {
     /// Deadline in milliseconds, capped by the server.
     #[serde(default)]
     pub timeout_ms: Option<u64>,
+    /// A ring of the query may not be part of a larger ring system in the hit.
+    #[serde(default)]
+    pub lock_rings: Option<bool>,
+    /// A chain atom of the query may not be a ring atom in the hit.
+    #[serde(default)]
+    pub lock_chains: Option<bool>,
+}
+
+/// An exact-structure request.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ExactRequest {
+    /// Database name; the first database when absent.
+    #[serde(default)]
+    pub db: Option<String>,
+    /// The molecule to look for, as SMILES.
+    pub smiles: String,
+    /// Maximum hits returned; `count` is always exact.
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// Skip this many hits, in row order, before returning `limit`.
+    #[serde(default)]
+    pub offset: Option<usize>,
+    /// Deadline in milliseconds, capped by the server.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+/// A molecular-formula request.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FormulaRequest {
+    /// Database name; the first database when absent.
+    #[serde(default)]
+    pub db: Option<String>,
+    /// The formula pattern, for example `C9H8O4`, `C6H6O2-4` or `C6H6X*`.
+    pub formula: String,
+    /// Maximum hits returned; `count` is always exact.
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// Skip this many hits, in row order, before returning `limit`.
+    #[serde(default)]
+    pub offset: Option<usize>,
 }
 
 /// A molecule request.
@@ -151,6 +207,8 @@ pub struct Hit {
 /// Similarity response.
 #[derive(Clone, Debug, Serialize)]
 pub struct SimilarityResponse {
+    /// Coefficient used, as asked for.
+    pub metric: &'static str,
     /// Hits, best first.
     pub hits: Vec<SimilarityHit>,
     /// Exact number of matches.
@@ -159,6 +217,19 @@ pub struct SimilarityResponse {
     pub took_us: u64,
     /// Rows whose score was computed; the rest were pruned by BitBound.
     pub scanned: u64,
+    /// Molecules in the database.
+    pub total: u64,
+}
+
+/// Exact-structure and formula response.
+#[derive(Clone, Debug, Serialize)]
+pub struct MatchResponse {
+    /// Hits in row order.
+    pub hits: Vec<Hit>,
+    /// Exact number of matches.
+    pub count: u64,
+    /// Search time in microseconds.
+    pub took_us: u64,
     /// Molecules in the database.
     pub total: u64,
 }
@@ -205,6 +276,7 @@ pub struct Database {
     ids: Vec<Box<str>>,
     smiles: Vec<Box<str>>,
     substruct: SubstructIndex,
+    formula: FormulaIndex,
     arena: Arena,
     /// `arena_rows[sorted_row]` = molecule row.
     arena_rows: Vec<u32>,
@@ -247,26 +319,27 @@ impl Database {
         let mut rows = rows.into_iter();
         let mut skipped = Vec::new();
         // Parsed rows in order: (input position, id, smiles, fingerprint).
-        let mut kept: Vec<(usize, String, String, Vec<u64>)> = Vec::new();
+        let mut kept: Vec<(usize, String, String, Vec<u64>, FormulaCounts)> = Vec::new();
         let mut pos = 0;
         let chunks = std::iter::from_fn(|| {
             let chunk: Vec<(String, String)> = rows.by_ref().take(CHUNK).collect();
             if chunk.is_empty() {
                 return None;
             }
-            let parsed: Vec<Option<(MolGraph, Vec<u64>)>> = chunk
+            let parsed: Vec<Option<(MolGraph, Vec<u64>, FormulaCounts)>> = chunk
                 .par_iter()
                 .map(|(_, s)| {
                     let g = parse_smiles(s).ok()?;
                     let fp = fingerprint::ecfp4(&g);
-                    Some((g, fp))
+                    let counts = FormulaCounts::of(&g);
+                    Some((g, fp, counts))
                 })
                 .collect();
             let mut graphs = Vec::with_capacity(chunk.len());
             for ((id, smi), p) in chunk.into_iter().zip(parsed) {
                 match p {
-                    Some((g, fp)) => {
-                        kept.push((pos, id, smi, fp));
+                    Some((g, fp, counts)) => {
+                        kept.push((pos, id, smi, fp, counts));
                         graphs.push(g);
                     }
                     None => skipped.push(pos),
@@ -281,7 +354,8 @@ impl Database {
         let mut ids = Vec::with_capacity(kept.len());
         let mut smiles = Vec::with_capacity(kept.len());
         let mut words = Vec::with_capacity(kept.len() * DEFAULT_BITS / 64);
-        for (k, (i, id, smi, fp)) in kept.into_iter().enumerate() {
+        let mut formulas = Vec::with_capacity(kept.len());
+        for (k, (i, id, smi, fp, counts)) in kept.into_iter().enumerate() {
             if too_large.peek() == Some(&k) {
                 too_large.next();
                 skipped.push(i);
@@ -290,7 +364,11 @@ impl Database {
             ids.push(id.into_boxed_str());
             smiles.push(smi.into_boxed_str());
             words.extend_from_slice(&fp);
+            formulas.push(counts);
         }
+        // Rows were dropped in the same order in both loops, so a row id means
+        // the same molecule in the formula index and in the substructure index.
+        let formula = FormulaIndex::from_counts(formulas);
         skipped.sort_unstable();
         let n = ids.len();
         let (arena, arena_rows) =
@@ -300,12 +378,14 @@ impl Database {
             ids,
             smiles,
             substruct,
+            formula,
             arena,
             arena_rows,
             skipped: skipped.len(),
             build: start.elapsed(),
         };
         debug_assert_eq!(db.substruct.len(), db.ids.len());
+        debug_assert_eq!(db.formula.len(), db.ids.len());
         (db, skipped)
     }
 
@@ -346,6 +426,7 @@ impl Database {
             },
             build_ms: self.build.as_millis() as u64,
             memory_bytes: (self.substruct.mem_bytes()
+                + self.formula.mem_bytes()
                 + self.arena.len() * self.arena.nwords() * 8
                 + self.arena_rows.len() * 4
                 + strings) as u64,
@@ -374,6 +455,8 @@ impl Database {
         smiles: &str,
         threshold: Option<f64>,
         k: Option<usize>,
+        metric: Metric,
+        offset: usize,
         limit: usize,
     ) -> ApiResult<SimilarityResponse> {
         let start = Instant::now();
@@ -381,12 +464,12 @@ impl Database {
         let qpop = mossflux_core::popcount(&fp);
         let (mut hits, scanned) = match k {
             Some(k) => {
-                let hits = self.arena.search_knn(&fp, k);
+                let hits = self.arena.search_knn_with(&fp, k, metric);
                 let kth = hits.last().map_or(1.0, |h| h.score);
                 (
                     hits,
                     self.arena
-                        .band_candidate_count(qpop, kth.max(f64::MIN_POSITIVE)),
+                        .band_candidate_count_with(qpop, kth.max(f64::MIN_POSITIVE), metric),
                 )
             }
             None => {
@@ -394,8 +477,8 @@ impl Database {
                 if !(t > 0.0 && t <= 1.0) {
                     return Err(ApiError::bad_request("threshold must be in (0, 1]"));
                 }
-                let hits = self.arena.search_threshold(&fp, t);
-                (hits, self.arena.band_candidate_count(qpop, t))
+                let hits = self.arena.search_threshold_with(&fp, t, metric);
+                (hits, self.arena.band_candidate_count_with(qpop, t, metric))
             }
         };
         hits.sort_by(|a, b| {
@@ -406,6 +489,7 @@ impl Database {
         let count = hits.len() as u64;
         let hits = hits
             .iter()
+            .skip(offset)
             .take(limit)
             .map(|h| {
                 let (id, smiles) = self.molecule(self.arena_rows[h.index as usize]);
@@ -417,6 +501,7 @@ impl Database {
             })
             .collect();
         Ok(SimilarityResponse {
+            metric: metric.name(),
             hits,
             count,
             took_us: start.elapsed().as_micros() as u64,
@@ -433,6 +518,7 @@ impl Database {
     pub fn substructure(
         &self,
         smarts: &str,
+        opts: QueryOptions,
         offset: usize,
         limit: usize,
         timeout: Duration,
@@ -441,7 +527,7 @@ impl Database {
         let limits = SearchLimits::timeout(timeout);
         let screened = self
             .substruct
-            .screen_query(smarts)
+            .screen_query_with_options(smarts, opts)
             .map_err(|e| ApiError::bad_request(format!("invalid SMARTS: {e}")))?;
         let n_screened = screened.rows().len() as u64;
         let rows = self
@@ -470,6 +556,72 @@ impl Database {
             screened: n_screened,
             total: self.len() as u64,
         })
+    }
+
+    /// The molecules equal to `smiles`, not merely containing it.
+    ///
+    /// Equality is defined in [`mossflux_substruct::exact`]: the same heavy-atom
+    /// graph with the same elements, charges, hydrogen counts and bond orders.
+    /// Isotopes and stereochemistry are ignored.
+    ///
+    /// # Errors
+    /// A bad SMILES, a molecule the exact query cannot express, or a timeout.
+    pub fn exact(
+        &self,
+        smiles: &str,
+        offset: usize,
+        limit: usize,
+        timeout: Duration,
+    ) -> ApiResult<MatchResponse> {
+        let start = Instant::now();
+        let rows = self
+            .substruct
+            .exact_search(smiles, SearchLimits::timeout(timeout))
+            .map_err(|e| match e {
+                ExactError::Timeout => ApiError::timeout(),
+                e => ApiError::bad_request(format!("invalid molecule: {e}")),
+            })?;
+        Ok(self.rows_response(&rows, offset, limit, start))
+    }
+
+    /// The molecules whose formula matches the pattern `query`.
+    ///
+    /// # Errors
+    /// A formula pattern that does not parse.
+    pub fn formula(&self, query: &str, offset: usize, limit: usize) -> ApiResult<MatchResponse> {
+        let start = Instant::now();
+        let q = FormulaQuery::parse(query)
+            .map_err(|e| ApiError::bad_request(format!("invalid formula: {e}")))?;
+        let rows = self.formula.search(&q);
+        Ok(self.rows_response(&rows, offset, limit, start))
+    }
+
+    /// Packs a row list into the reply shared by exact and formula search.
+    fn rows_response(
+        &self,
+        rows: &[u32],
+        offset: usize,
+        limit: usize,
+        start: Instant,
+    ) -> MatchResponse {
+        let hits = rows
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .map(|&r| {
+                let (id, smiles) = self.molecule(r);
+                Hit {
+                    id: id.to_string(),
+                    smiles: smiles.to_string(),
+                }
+            })
+            .collect();
+        MatchResponse {
+            hits,
+            count: rows.len() as u64,
+            took_us: start.elapsed().as_micros() as u64,
+            total: self.len() as u64,
+        }
     }
 }
 

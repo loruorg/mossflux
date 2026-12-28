@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
-use mossflux_index::{fps, Arena, BitmapScratch, InvertedBitmap, MAX_NBITS};
+use mossflux_index::{fps, Arena, BitmapScratch, InvertedBitmap, Metric, MAX_NBITS};
 use rayon::prelude::*;
 
 mod serve;
@@ -75,13 +75,29 @@ enum Command {
     Search(SearchArgs),
     /// Exact SMARTS substructure search over a SMILES file.
     Substruct(substruct_search::SubstructArgs),
+    /// Find a molecule itself in a SMILES file, however it is written.
+    Exact(substruct_search::ExactArgs),
+    /// Find molecules by molecular formula, with ranges and element classes.
+    Formula(substruct_search::FormulaArgs),
     /// Load an FPS file and print arena statistics.
     Info {
         #[arg(short, long)]
         fps: PathBuf,
     },
-    /// Tanimoto similarity between two hex fingerprints (debug check).
-    Tanimoto { a: String, b: String },
+    /// Similarity between two hex fingerprints (debug check).
+    Tanimoto {
+        a: String,
+        b: String,
+        /// Coefficient: tanimoto (default), dice, cosine or tversky.
+        #[arg(long, default_value = "tanimoto")]
+        metric: String,
+        /// Tversky weight on the first fingerprint's own bits.
+        #[arg(long, default_value_t = 1.0)]
+        alpha: f64,
+        /// Tversky weight on the second fingerprint's own bits.
+        #[arg(long, default_value_t = 1.0)]
+        beta: f64,
+    },
     /// Benchmark the from-scratch SUBSTRUCTURE (SMARTS) engine at scale: build
     /// throughput, index memory, and per-query screen/verify/total latency over a
     /// battery of realistic SMARTS. Exact-gated at startup.
@@ -166,13 +182,23 @@ struct SearchArgs {
     /// exact width.
     #[arg(long, group = "query_source")]
     query: Option<String>,
-    /// Tanimoto threshold: return every row with score >= t.
+    /// Threshold: return every row with score >= t.
     #[arg(short, long, default_value_t = 0.7, allow_negative_numbers = true)]
     threshold: f64,
     /// k-nearest-neighbour search instead of threshold search. Ties at equal
     /// score go to the lower-popcount row, then the earlier record.
     #[arg(short, long, conflicts_with = "threshold")]
     knn: Option<usize>,
+    /// Coefficient: tanimoto (default), dice, cosine or tversky.
+    #[arg(long, default_value = "tanimoto")]
+    metric: String,
+    /// Tversky weight on the query's own bits.
+    #[arg(long, default_value_t = 1.0)]
+    alpha: f64,
+    /// Tversky weight on the target's own bits. Below alpha, the search favours
+    /// targets that contain the query.
+    #[arg(long, default_value_t = 1.0)]
+    beta: f64,
     /// Max hits to print (the hit count is always exact).
     #[arg(short, long, default_value_t = 20)]
     limit: usize,
@@ -188,8 +214,16 @@ fn main() -> ExitCode {
         Command::Bench(a) => cmd_bench(a, &mut out),
         Command::Search(a) => cmd_search(a, &mut out),
         Command::Substruct(a) => substruct_search::run(a, &mut out),
+        Command::Exact(a) => substruct_search::run_exact(a, &mut out),
+        Command::Formula(a) => substruct_search::run_formula(a, &mut out),
         Command::Info { fps } => cmd_info(&fps, &mut out),
-        Command::Tanimoto { a, b } => cmd_tanimoto(&a, &b, &mut out),
+        Command::Tanimoto {
+            a,
+            b,
+            metric,
+            alpha,
+            beta,
+        } => cmd_tanimoto(&a, &b, &metric, alpha, beta, &mut out),
         Command::SubstructBench(a) => substruct_bench::run(a, &mut out),
         Command::Serve(a) => serve::run_serve(a),
         Command::Mcp(a) => serve::run_mcp(a),
@@ -745,11 +779,12 @@ fn cmd_search(a: SearchArgs, out: &mut impl Write) -> Result<(), CliError> {
         return Err("provide --query-index, --query-id, or --query <hex>".into());
     };
 
+    let metric = metric_from(&a.metric, a.alpha, a.beta)?;
     let t0 = Instant::now();
     let mut hits = match a.knn {
-        Some(k) => arena.search_knn(&query, k),
+        Some(k) => arena.search_knn_with(&query, k, metric),
         None => {
-            let mut h = arena.search_threshold(&query, a.threshold);
+            let mut h = arena.search_threshold_with(&query, a.threshold, metric);
             // Same total order as kNN: score descending, then row ascending.
             h.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.index.cmp(&y.index)));
             h
@@ -822,7 +857,43 @@ fn cmd_info(path: &PathBuf, out: &mut impl Write) -> Result<(), CliError> {
     Ok(())
 }
 
-fn cmd_tanimoto(a_hex: &str, b_hex: &str, out: &mut impl Write) -> Result<(), CliError> {
+/// Resolves a coefficient name and its Tversky weights.
+///
+/// Weights are rounded to the nearest 0.001, which keeps the ranking exact.
+fn metric_from(name: &str, alpha: f64, beta: f64) -> Result<Metric, CliError> {
+    let metric = Metric::from_name(name).ok_or_else(|| {
+        CliError::from(format!(
+            "unknown metric {name:?}: use tanimoto, dice, cosine or tversky"
+        ))
+    })?;
+    match metric {
+        Metric::Tversky { .. } => {
+            let w = |v: f64, what: &str| -> Result<u32, CliError> {
+                if !v.is_finite() || !(0.0..=10.0).contains(&v) {
+                    return Err(format!("--{what} must be a number from 0 to 10").into());
+                }
+                Ok((v * 1000.0).round() as u32)
+            };
+            Metric::tversky(w(alpha, "alpha")?, w(beta, "beta")?)
+                .ok_or_else(|| "tversky weight is too big".into())
+        }
+        other => {
+            if alpha != 1.0 || beta != 1.0 {
+                return Err("--alpha and --beta belong to --metric tversky".into());
+            }
+            Ok(other)
+        }
+    }
+}
+
+fn cmd_tanimoto(
+    a_hex: &str,
+    b_hex: &str,
+    metric: &str,
+    alpha: f64,
+    beta: f64,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
     let a = parse_hex_fp(a_hex)?;
     let b = parse_hex_fp(b_hex)?;
     // Compare the hex lengths, not the lane counts: `ff` and `ff00` both fit one
@@ -838,7 +909,10 @@ fn cmd_tanimoto(a_hex: &str, b_hex: &str, out: &mut impl Write) -> Result<(), Cl
             lb * 4
         )));
     }
-    writeln!(out, "{:.6}", mossflux_core::tanimoto(&a, &b))?;
+    let metric = metric_from(metric, alpha, beta)?;
+    let (pa, pb) = (mossflux_core::popcount(&a), mossflux_core::popcount(&b));
+    let c = mossflux_core::intersection_popcount(&a, &b);
+    writeln!(out, "{:.6}", metric.score(pa, pb, c))?;
     Ok(())
 }
 

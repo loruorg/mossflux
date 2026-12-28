@@ -27,6 +27,23 @@ impl From<ApiError> for Status {
 
 struct Service(Arc<Engine>);
 
+/// The reply shared by exact and formula search.
+fn rows(res: db::MatchResponse) -> pb::MatchResponse {
+    pb::MatchResponse {
+        hits: res
+            .hits
+            .into_iter()
+            .map(|h| pb::Hit {
+                id: h.id,
+                smiles: h.smiles,
+            })
+            .collect(),
+        count: res.count,
+        took_us: res.took_us,
+        total: res.total,
+    }
+}
+
 fn opt<T: Default + PartialEq>(v: T) -> Option<T> {
     (v != T::default()).then_some(v)
 }
@@ -66,6 +83,10 @@ impl Search for Service {
                 threshold: opt(r.threshold),
                 k: opt(r.k as usize),
                 limit: opt(r.limit as usize),
+                offset: opt(r.offset as usize),
+                metric: opt(r.metric),
+                alpha: opt(r.alpha),
+                beta: opt(r.beta),
             })
             .await?;
         Ok(Response::new(pb::SimilarityResponse {
@@ -82,6 +103,7 @@ impl Search for Service {
             took_us: res.took_us,
             scanned: res.scanned,
             total: res.total,
+            metric: res.metric.to_string(),
         }))
     }
 
@@ -98,6 +120,8 @@ impl Search for Service {
                 limit: opt(r.limit as usize),
                 offset: opt(r.offset as usize),
                 timeout_ms: opt(u64::from(r.timeout_ms)),
+                lock_rings: opt(r.lock_rings),
+                lock_chains: opt(r.lock_chains),
             })
             .await?;
         Ok(Response::new(pb::SubstructureResponse {
@@ -114,6 +138,41 @@ impl Search for Service {
             screened: res.screened,
             total: res.total,
         }))
+    }
+
+    async fn exact(
+        &self,
+        req: Request<pb::ExactRequest>,
+    ) -> Result<Response<pb::MatchResponse>, Status> {
+        let r = req.into_inner();
+        let res = self
+            .0
+            .exact(db::ExactRequest {
+                db: opt(r.db),
+                smiles: r.smiles,
+                limit: opt(r.limit as usize),
+                offset: opt(r.offset as usize),
+                timeout_ms: opt(u64::from(r.timeout_ms)),
+            })
+            .await?;
+        Ok(Response::new(rows(res)))
+    }
+
+    async fn formula(
+        &self,
+        req: Request<pb::FormulaRequest>,
+    ) -> Result<Response<pb::MatchResponse>, Status> {
+        let r = req.into_inner();
+        let res = self
+            .0
+            .formula(db::FormulaRequest {
+                db: opt(r.db),
+                formula: r.formula,
+                limit: opt(r.limit as usize),
+                offset: opt(r.offset as usize),
+            })
+            .await?;
+        Ok(Response::new(rows(res)))
     }
 
     async fn molecule(

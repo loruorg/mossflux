@@ -28,24 +28,21 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use flate2::read::MultiGzDecoder;
-use mossflux_substruct::{parse_smarts, SearchError, SearchLimits, SubstructIndex};
+use mossflux_substruct::{
+    parse_smarts, parse_smiles, FormulaCounts, FormulaIndex, FormulaQuery, QueryOptions,
+    SearchError, SearchLimits, SubstructIndex,
+};
+use rayon::prelude::*;
 
 use crate::{fmt_int, CliError, OutputFormat};
 
-/// Arguments for `mossflux substruct`.
+/// The corpus flags shared by `substruct`, `exact` and `formula`.
 #[derive(clap::Args)]
-pub struct SubstructArgs {
+pub struct CorpusArgs {
     /// SMILES file (`.gz` is read transparently). See --smiles-col for the
     /// column rules.
     #[arg(short, long)]
     pub smiles: PathBuf,
-    /// SMARTS query. Repeat the flag to run several queries over one build.
-    #[arg(short = 'q', long = "smarts", required_unless_present = "smarts_file")]
-    pub smarts: Vec<String>,
-    /// File of SMARTS queries, one per line. Blank lines and lines that start
-    /// with `#` are skipped. Combines with --smarts.
-    #[arg(long)]
-    pub smarts_file: Option<PathBuf>,
     /// 1-based column that holds the SMILES. Default: auto (Daylight `.smi`
     /// layout, a `smiles` header column, or column 2 of a multi-column line).
     #[arg(long)]
@@ -57,26 +54,75 @@ pub struct SubstructArgs {
     /// Maximum hits printed per query (the hit count is always exact).
     #[arg(short, long, default_value_t = 20)]
     pub limit: usize,
-    /// Print only the hit count of each query.
-    #[arg(long, default_value_t = false)]
-    pub count: bool,
     /// Read at most this many molecule rows from the file.
     #[arg(long)]
     pub max_mols: Option<usize>,
     /// Fail if any row's SMILES does not parse (default: skip it and report).
     #[arg(long, default_value_t = false)]
     pub strict: bool,
-    /// Worker threads for the build and the verify stage (0 = all cores).
+    /// Worker threads for the build and the search (0 = all cores).
     #[arg(long, default_value_t = 0)]
     pub threads: usize,
+    /// Output format for results on stdout. Diagnostics always go to stderr.
+    #[arg(long, value_enum, default_value = "text")]
+    pub format: OutputFormat,
+}
+
+/// Arguments for `mossflux substruct`.
+#[derive(clap::Args)]
+pub struct SubstructArgs {
+    #[command(flatten)]
+    pub corpus: CorpusArgs,
+    /// SMARTS query. Repeat the flag to run several queries over one build.
+    #[arg(short = 'q', long = "smarts", required_unless_present = "smarts_file")]
+    pub smarts: Vec<String>,
+    /// File of SMARTS queries, one per line. Blank lines and lines that start
+    /// with `#` are skipped. Combines with --smarts.
+    #[arg(long)]
+    pub smarts_file: Option<PathBuf>,
+    /// Print only the hit count of each query.
+    #[arg(long, default_value_t = false)]
+    pub count: bool,
     /// Give up on a query after this many seconds, with an error (never a
     /// partial hit list). Subgraph matching is NP-complete, so a short query can
     /// take exponential time. Default: no limit.
     #[arg(long)]
     pub timeout: Option<f64>,
-    /// Output format for results on stdout. Diagnostics always go to stderr.
-    #[arg(long, value_enum, default_value = "text")]
-    pub format: OutputFormat,
+    /// A ring of the query may not be part of a larger ring system in the hit,
+    /// so benzene does not match naphthalene.
+    #[arg(long, default_value_t = false)]
+    pub lock_rings: bool,
+    /// A chain atom of the query may not be a ring atom in the hit, so hexane
+    /// does not match cyclohexane.
+    #[arg(long, default_value_t = false)]
+    pub lock_chains: bool,
+}
+
+/// Arguments for `mossflux exact`.
+#[derive(clap::Args)]
+pub struct ExactArgs {
+    #[command(flatten)]
+    pub corpus: CorpusArgs,
+    /// The molecule to look for, as SMILES. Repeat for several.
+    #[arg(short = 'q', long = "query", required = true)]
+    pub query: Vec<String>,
+    /// Give up on a query after this many seconds. Default: no limit.
+    #[arg(long)]
+    pub timeout: Option<f64>,
+}
+
+/// Arguments for `mossflux formula`.
+#[derive(clap::Args)]
+pub struct FormulaArgs {
+    #[command(flatten)]
+    pub corpus: CorpusArgs,
+    /// The formula pattern, for example `C9H8O4`, `C6H6O2-4` or `C6H4X2`.
+    /// Repeat for several.
+    #[arg(short = 'q', long = "query", required = true)]
+    pub query: Vec<String>,
+    /// Print only the hit count of each query.
+    #[arg(long, default_value_t = false)]
+    pub count: bool,
 }
 
 /// One molecule row as read from the file.
@@ -126,7 +172,7 @@ fn header_smiles_col(first: &[&str]) -> Option<usize> {
 
 /// Resolves the column layout from the flags, the path and the first line.
 /// Returns the layout and whether the first line is a header to skip.
-fn resolve_columns(a: &SubstructArgs, first: &[&str]) -> Result<(Columns, bool), CliError> {
+fn resolve_columns(a: &CorpusArgs, first: &[&str]) -> Result<(Columns, bool), CliError> {
     let header = header_smiles_col(first);
     let to_zero = |c: usize, flag: &str| -> Result<usize, CliError> {
         c.checked_sub(1)
@@ -171,7 +217,7 @@ fn open_text(path: &Path) -> Result<Box<dyn BufRead>, CliError> {
 
 /// Reads the molecule rows. A line with no SMILES column is an error naming the
 /// line: the column layout is wrong.
-fn read_rows(a: &SubstructArgs) -> Result<Vec<Row>, CliError> {
+fn read_rows(a: &CorpusArgs) -> Result<Vec<Row>, CliError> {
     let path = &a.smiles;
     let max = a.max_mols.unwrap_or(usize::MAX);
     let mut rows = Vec::new();
@@ -249,31 +295,87 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
     for q in &queries {
         parse_smarts(q).map_err(|e| format!("SMARTS {q:?}: {e}"))?;
     }
-    let timeout = match a.timeout {
-        None => None,
-        Some(t) if t.is_finite() && t > 0.0 => Some(std::time::Duration::from_secs_f64(t)),
-        Some(t) => {
-            return Err(format!("--timeout must be a positive number of seconds, got {t}").into())
-        }
+    let timeout = seconds(a.timeout)?;
+    let opts = QueryOptions {
+        lock_rings: a.lock_rings,
+        lock_chains: a.lock_chains,
     };
 
-    let pool = if a.threads == 0 {
-        rayon::ThreadPoolBuilder::new().build()
-    } else {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(a.threads)
-            .build()
-    }
-    .map_err(|e| e.to_string())?;
+    let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
+    let a_limit = a.corpus.limit;
+    let a_format = a.corpus.format;
 
-    let t = Instant::now();
-    let rows = read_rows(&a)?;
-    eprintln!(
-        "read {} rows from {:?} in {:.2}s",
-        fmt_int(rows.len() as u64),
-        a.smiles,
-        t.elapsed().as_secs_f64()
-    );
+    if a_format == OutputFormat::Tsv {
+        if a.count {
+            writeln!(out, "query\thits")?;
+        } else {
+            writeln!(out, "query\tid\tsmiles")?;
+        }
+    }
+    for q in &queries {
+        let t = Instant::now();
+        let limits = timeout.map_or(SearchLimits::none(), SearchLimits::timeout);
+        let hits = pool
+            .install(|| idx.search_with_options(q, opts, limits))
+            .map_err(|e| match e {
+                SearchError::Timeout => format!(
+                    "SMARTS {q:?}: no answer within --timeout {}s",
+                    a.timeout.unwrap_or_default()
+                ),
+                e => format!("SMARTS {q:?}: {e}"),
+            })?;
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let shown = if a.count { 0 } else { hits.len().min(a_limit) };
+        match a_format {
+            OutputFormat::Text if a.count => {
+                writeln!(
+                    out,
+                    "{} hits for {q} in {ms:.3} ms",
+                    fmt_int(hits.len() as u64)
+                )?;
+            }
+            OutputFormat::Text => {
+                writeln!(
+                    out,
+                    "{} hits for {q} in {ms:.3} ms (showing {shown})",
+                    fmt_int(hits.len() as u64)
+                )?;
+                for &h in &hits[..shown] {
+                    let r = &rows[kept[h as usize]];
+                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
+                }
+            }
+            OutputFormat::Tsv => {
+                eprintln!("{} hits for {q} in {ms:.3} ms", fmt_int(hits.len() as u64));
+                if a.count {
+                    writeln!(out, "{q}\t{}", hits.len())?;
+                }
+                for &h in &hits[..shown] {
+                    let r = &rows[kept[h as usize]];
+                    writeln!(out, "{q}\t{}\t{}", r.id, r.smiles)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A positive `--timeout` in seconds, or `None`.
+fn seconds(t: Option<f64>) -> Result<Option<std::time::Duration>, CliError> {
+    match t {
+        None => Ok(None),
+        Some(t) if t.is_finite() && t > 0.0 => Ok(Some(std::time::Duration::from_secs_f64(t))),
+        Some(t) => Err(format!("--timeout must be a positive number of seconds, got {t}").into()),
+    }
+}
+
+/// A thread pool, the rows of the file, the index over them, and the map from
+/// index row to input row. Shared by `substruct` and `exact`.
+fn build_corpus(
+    a: &CorpusArgs,
+) -> Result<(rayon::ThreadPool, Vec<Row>, SubstructIndex, Vec<usize>), CliError> {
+    let pool = pool(a)?;
+    let rows = read_file(a)?;
 
     let t = Instant::now();
     let smiles: Vec<&str> = rows.iter().map(|r| r.smiles.as_str()).collect();
@@ -309,36 +411,56 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
         fmt_int(idx.len() as u64),
         t.elapsed().as_secs_f64()
     );
+    Ok((pool, rows, idx, kept))
+}
 
-    if a.format == OutputFormat::Tsv {
-        if a.count {
-            writeln!(out, "query\thits")?;
-        } else {
-            writeln!(out, "query\tid\tsmiles")?;
-        }
+/// The worker pool named by `--threads`.
+fn pool(a: &CorpusArgs) -> Result<rayon::ThreadPool, CliError> {
+    if a.threads == 0 {
+        rayon::ThreadPoolBuilder::new().build()
+    } else {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(a.threads)
+            .build()
     }
-    for q in &queries {
+    .map_err(|e| e.to_string().into())
+}
+
+/// Reads the molecule rows and reports the time.
+fn read_file(a: &CorpusArgs) -> Result<Vec<Row>, CliError> {
+    let t = Instant::now();
+    let rows = read_rows(a)?;
+    eprintln!(
+        "read {} rows from {:?} in {:.2}s",
+        fmt_int(rows.len() as u64),
+        a.smiles,
+        t.elapsed().as_secs_f64()
+    );
+    Ok(rows)
+}
+
+/// Entry point for `mossflux exact`: the rows holding the query molecule
+/// itself.
+pub fn run_exact(a: ExactArgs, out: &mut impl Write) -> Result<(), CliError> {
+    // Parse every query before the build, so a typo fails fast.
+    for q in &a.query {
+        parse_smiles(q).map_err(|e| format!("SMILES {q:?}: {e}"))?;
+    }
+    let timeout = seconds(a.timeout)?;
+    let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
+
+    if a.corpus.format == OutputFormat::Tsv {
+        writeln!(out, "query	id	smiles")?;
+    }
+    for q in &a.query {
         let t = Instant::now();
         let limits = timeout.map_or(SearchLimits::none(), SearchLimits::timeout);
         let hits = pool
-            .install(|| idx.search_with_limits(q, limits))
-            .map_err(|e| match e {
-                SearchError::Timeout => format!(
-                    "SMARTS {q:?}: no answer within --timeout {}s",
-                    a.timeout.unwrap_or_default()
-                ),
-                e => format!("SMARTS {q:?}: {e}"),
-            })?;
+            .install(|| idx.exact_search(q, limits))
+            .map_err(|e| format!("SMILES {q:?}: {e}"))?;
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        let shown = if a.count { 0 } else { hits.len().min(a.limit) };
-        match a.format {
-            OutputFormat::Text if a.count => {
-                writeln!(
-                    out,
-                    "{} hits for {q} in {ms:.3} ms",
-                    fmt_int(hits.len() as u64)
-                )?;
-            }
+        let shown = hits.len().min(a.corpus.limit);
+        match a.corpus.format {
             OutputFormat::Text => {
                 writeln!(
                     out,
@@ -352,12 +474,112 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
             }
             OutputFormat::Tsv => {
                 eprintln!("{} hits for {q} in {ms:.3} ms", fmt_int(hits.len() as u64));
-                if a.count {
-                    writeln!(out, "{q}\t{}", hits.len())?;
-                }
                 for &h in &hits[..shown] {
                     let r = &rows[kept[h as usize]];
                     writeln!(out, "{q}\t{}\t{}", r.id, r.smiles)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Entry point for `mossflux formula`.
+///
+/// A formula search needs element counts only, so this builds no substructure
+/// index: it parses each row once and keeps its counts.
+pub fn run_formula(a: FormulaArgs, out: &mut impl Write) -> Result<(), CliError> {
+    let queries: Vec<FormulaQuery> = a
+        .query
+        .iter()
+        .map(|q| FormulaQuery::parse(q).map_err(|e| CliError::from(format!("formula {q:?}: {e}"))))
+        .collect::<Result<_, _>>()?;
+    let pool = pool(&a.corpus)?;
+    let rows = read_file(&a.corpus)?;
+
+    let t = Instant::now();
+    let parsed: Vec<Option<FormulaCounts>> = pool.install(|| {
+        rows.par_iter()
+            .map(|r| parse_smiles(&r.smiles).ok().map(|g| FormulaCounts::of(&g)))
+            .collect()
+    });
+    let mut kept = Vec::with_capacity(rows.len());
+    let mut counts = Vec::with_capacity(rows.len());
+    let mut bad: Option<&Row> = None;
+    for (i, c) in parsed.into_iter().enumerate() {
+        match c {
+            Some(c) => {
+                kept.push(i);
+                counts.push(c);
+            }
+            None => bad = bad.or(Some(&rows[i])),
+        }
+    }
+    if let Some(r) = bad {
+        let detail = format!(
+            "{} rows did not parse; first is line {} (id {})",
+            fmt_int((rows.len() - kept.len()) as u64),
+            r.line,
+            r.id
+        );
+        if a.corpus.strict {
+            return Err(format!("--strict: {detail}").into());
+        }
+        eprintln!("warning: {detail}");
+    }
+    let index = FormulaIndex::from_counts(counts);
+    eprintln!(
+        "counted {} molecules in {:.2}s",
+        fmt_int(index.len() as u64),
+        t.elapsed().as_secs_f64()
+    );
+
+    if a.corpus.format == OutputFormat::Tsv {
+        if a.count {
+            writeln!(out, "query\thits")?;
+        } else {
+            writeln!(out, "query\tid\tsmiles")?;
+        }
+    }
+    for (text, q) in a.query.iter().zip(&queries) {
+        let t = Instant::now();
+        let hits = pool.install(|| index.search(q));
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let shown = if a.count {
+            0
+        } else {
+            hits.len().min(a.corpus.limit)
+        };
+        match a.corpus.format {
+            OutputFormat::Text if a.count => {
+                writeln!(
+                    out,
+                    "{} hits for {text} in {ms:.3} ms",
+                    fmt_int(hits.len() as u64)
+                )?;
+            }
+            OutputFormat::Text => {
+                writeln!(
+                    out,
+                    "{} hits for {text} in {ms:.3} ms (showing {shown})",
+                    fmt_int(hits.len() as u64)
+                )?;
+                for &h in &hits[..shown] {
+                    let r = &rows[kept[h as usize]];
+                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
+                }
+            }
+            OutputFormat::Tsv => {
+                eprintln!(
+                    "{} hits for {text} in {ms:.3} ms",
+                    fmt_int(hits.len() as u64)
+                );
+                if a.count {
+                    writeln!(out, "{text}\t{}", hits.len())?;
+                }
+                for &h in &hits[..shown] {
+                    let r = &rows[kept[h as usize]];
+                    writeln!(out, "{text}\t{}\t{}", r.id, r.smiles)?;
                 }
             }
         }
@@ -369,19 +591,15 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
 mod tests {
     use super::*;
 
-    fn args(path: &str, smiles_col: Option<usize>, id_col: Option<usize>) -> SubstructArgs {
-        SubstructArgs {
+    fn args(path: &str, smiles_col: Option<usize>, id_col: Option<usize>) -> CorpusArgs {
+        CorpusArgs {
             smiles: PathBuf::from(path),
-            smarts: vec!["C".into()],
-            smarts_file: None,
             smiles_col,
             id_col,
             limit: 20,
-            count: false,
             max_mols: None,
             strict: false,
             threads: 1,
-            timeout: None,
             format: OutputFormat::Text,
         }
     }

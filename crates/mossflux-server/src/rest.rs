@@ -6,8 +6,13 @@
 //! | GET | `/ready` | 200 once every database is loaded, else 503 |
 //! | GET | `/v1/databases` | |
 //! | GET, POST | `/v1/similarity` | `smiles`, `threshold` or `k`, `limit`, `db` |
-//! | GET, POST | `/v1/substructure` | `smarts`, `limit`, `offset`, `timeout_ms`, `db` |
+//! | GET, POST | `/v1/substructure` | `smarts`, `limit`, `offset`, `timeout_ms`, `lock_rings`, `lock_chains`, `db` |
+//! | GET, POST | `/v1/exact` | `smiles`, `limit`, `offset`, `timeout_ms`, `db` |
+//! | GET, POST | `/v1/formula` | `formula`, `limit`, `offset`, `db` |
 //! | GET, POST | `/v1/molecule` | `smiles` |
+//!
+//! Every search endpoint also takes `format` in the query string: `json`
+//! (default), `tsv`, `csv` or `smi`.
 //! | GET | `/v1/databases/{db}/molecules/{id}` | |
 //! | POST | `/mcp` | MCP JSON-RPC (streamable HTTP, JSON responses) |
 
@@ -24,7 +29,11 @@ use serde_json::json;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
-use crate::db::{MoleculeRequest, SimilarityRequest, SubstructureRequest};
+use serde::Deserialize;
+
+use crate::db::{
+    ExactRequest, FormulaRequest, MoleculeRequest, SimilarityRequest, SubstructureRequest,
+};
 use crate::{mcp, ApiError, Engine, ErrorKind};
 
 impl IntoResponse for ApiError {
@@ -40,6 +49,144 @@ impl IntoResponse for ApiError {
 }
 
 type Reply<T> = Result<Json<T>, ApiError>;
+
+/// The `format` query parameter: how a hit list is written.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct FormatParam {
+    #[serde(default)]
+    format: Format,
+}
+
+/// Hit-list formats. JSON carries the counts and timings; the three text
+/// formats carry the hits alone, for a pipe or a spreadsheet.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    /// The full JSON reply.
+    #[default]
+    Json,
+    /// Tab-separated, with a header row.
+    Tsv,
+    /// Comma-separated (RFC 4180), with a header row.
+    Csv,
+    /// Daylight SMILES file: `SMILES<TAB>id`, no header.
+    Smi,
+}
+
+/// A reply that can be written as a table of hits.
+trait TextRows {
+    /// One row per hit: id, SMILES, and the score when the search has one.
+    fn text_rows(&self) -> Vec<(&str, &str, Option<f64>)>;
+}
+
+impl TextRows for crate::db::SimilarityResponse {
+    fn text_rows(&self) -> Vec<(&str, &str, Option<f64>)> {
+        self.hits
+            .iter()
+            .map(|h| (h.id.as_str(), h.smiles.as_str(), Some(h.score)))
+            .collect()
+    }
+}
+
+impl TextRows for crate::db::SubstructureResponse {
+    fn text_rows(&self) -> Vec<(&str, &str, Option<f64>)> {
+        self.hits
+            .iter()
+            .map(|h| (h.id.as_str(), h.smiles.as_str(), None))
+            .collect()
+    }
+}
+
+impl TextRows for crate::db::MatchResponse {
+    fn text_rows(&self) -> Vec<(&str, &str, Option<f64>)> {
+        self.hits
+            .iter()
+            .map(|h| (h.id.as_str(), h.smiles.as_str(), None))
+            .collect()
+    }
+}
+
+/// Quotes a field for CSV when it holds a comma, a quote or a line break.
+fn csv_field(v: &str) -> String {
+    if v.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", v.replace('"', "\"\""))
+    } else {
+        v.to_string()
+    }
+}
+
+/// The hit list as text. `count` and the timings stay in the JSON reply.
+fn to_text(fmt: Format, r: &impl TextRows) -> String {
+    let rows = r.text_rows();
+    let scored = rows.first().is_some_and(|(_, _, s)| s.is_some());
+    let mut out = String::new();
+    match fmt {
+        Format::Json => unreachable!("JSON is serialised, not written here"),
+        Format::Smi => {
+            for (id, smiles, _) in rows {
+                out.push_str(smiles);
+                out.push('\t');
+                out.push_str(id);
+                out.push('\n');
+            }
+        }
+        Format::Tsv => {
+            out.push_str(if scored {
+                "id\tsmiles\tscore\n"
+            } else {
+                "id\tsmiles\n"
+            });
+            for (id, smiles, score) in rows {
+                out.push_str(id);
+                out.push('\t');
+                out.push_str(smiles);
+                if let Some(s) = score {
+                    out.push('\t');
+                    out.push_str(&s.to_string());
+                }
+                out.push('\n');
+            }
+        }
+        Format::Csv => {
+            out.push_str(if scored {
+                "id,smiles,score\n"
+            } else {
+                "id,smiles\n"
+            });
+            for (id, smiles, score) in rows {
+                out.push_str(&csv_field(id));
+                out.push(',');
+                out.push_str(&csv_field(smiles));
+                if let Some(s) = score {
+                    out.push(',');
+                    out.push_str(&s.to_string());
+                }
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+/// Sends a search result in the format the request asked for. An error is
+/// always JSON, whatever `format` says, so a client can read it.
+fn reply<T: Serialize + TextRows>(f: FormatParam, r: Result<T, ApiError>) -> Response {
+    let value = match r {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    let content_type = match f.format {
+        Format::Json => return Json(value).into_response(),
+        Format::Tsv => "text/tab-separated-values; charset=utf-8",
+        Format::Csv => "text/csv; charset=utf-8",
+        Format::Smi => "text/plain; charset=utf-8",
+    };
+    (
+        [(axum::http::header::CONTENT_TYPE, content_type)],
+        to_text(f.format, &value),
+    )
+        .into_response()
+}
 
 fn body<T>(r: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     r.map(|Json(v)| v)
@@ -71,6 +218,8 @@ pub fn router(engine: Arc<Engine>, cors_origins: &[String]) -> Router {
         .route("/v1/databases/{db}/molecules/{id}", get(lookup))
         .route("/v1/similarity", get(similarity_get).post(similarity))
         .route("/v1/substructure", get(substructure_get).post(substructure))
+        .route("/v1/exact", get(exact_get).post(exact))
+        .route("/v1/formula", get(formula_get).post(formula))
         .route("/v1/molecule", get(molecule_get).post(molecule))
         .route("/mcp", post(mcp_http).get(mcp_get))
         .layer(RequestBodyLimitLayer::new(64 * 1024))
@@ -82,8 +231,9 @@ async fn index() -> Json<serde_json::Value> {
     Json(json!({
         "name": "mossflux",
         "version": env!("CARGO_PKG_VERSION"),
-        "endpoints": ["/v1/databases", "/v1/similarity", "/v1/substructure", "/v1/molecule", "/mcp"],
-        "docs": "https://github.com/zhom/mossflux/blob/main/docs/api.md"
+        "endpoints": ["/v1/databases", "/v1/similarity", "/v1/substructure", "/v1/exact",
+                      "/v1/formula", "/v1/molecule", "/mcp"],
+        "docs": "https://mossflux.com/docs/api"
     }))
 }
 
@@ -115,30 +265,78 @@ async fn lookup(
 
 async fn similarity(
     State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
     req: Result<Json<SimilarityRequest>, JsonRejection>,
-) -> Reply<crate::db::SimilarityResponse> {
-    e.similarity(body(req)?).await.map(Json)
+) -> Response {
+    match body(req) {
+        Ok(req) => reply(f, e.similarity(req).await),
+        Err(e) => e.into_response(),
+    }
 }
 
 async fn similarity_get(
     State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
     Query(req): Query<SimilarityRequest>,
-) -> Reply<crate::db::SimilarityResponse> {
-    e.similarity(req).await.map(Json)
+) -> Response {
+    reply(f, e.similarity(req).await)
 }
 
 async fn substructure(
     State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
     req: Result<Json<SubstructureRequest>, JsonRejection>,
-) -> Reply<crate::db::SubstructureResponse> {
-    e.substructure(body(req)?).await.map(Json)
+) -> Response {
+    match body(req) {
+        Ok(req) => reply(f, e.substructure(req).await),
+        Err(e) => e.into_response(),
+    }
 }
 
 async fn substructure_get(
     State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
     Query(req): Query<SubstructureRequest>,
-) -> Reply<crate::db::SubstructureResponse> {
-    e.substructure(req).await.map(Json)
+) -> Response {
+    reply(f, e.substructure(req).await)
+}
+
+async fn exact(
+    State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
+    req: Result<Json<ExactRequest>, JsonRejection>,
+) -> Response {
+    match body(req) {
+        Ok(req) => reply(f, e.exact(req).await),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn exact_get(
+    State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
+    Query(req): Query<ExactRequest>,
+) -> Response {
+    reply(f, e.exact(req).await)
+}
+
+async fn formula(
+    State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
+    req: Result<Json<FormulaRequest>, JsonRejection>,
+) -> Response {
+    match body(req) {
+        Ok(req) => reply(f, e.formula(req).await),
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn formula_get(
+    State(e): State<Arc<Engine>>,
+    Query(f): Query<FormatParam>,
+    Query(req): Query<FormulaRequest>,
+) -> Response {
+    reply(f, e.formula(req).await)
 }
 
 async fn molecule(

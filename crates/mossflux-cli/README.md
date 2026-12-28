@@ -1,0 +1,13 @@
+# mossflux-cli
+
+The `mossflux` command: exact molecular similarity, substructure, exact
+structure and formula search over SMILES and chemfp FPS files, plus the
+`serve` and `mcp` servers.
+
+```sh
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
+mossflux substruct --smiles my.smi --smarts 'C(=O)[OH]' --format tsv
+```
+
+Documentation: [mossflux.com/docs/cli](https://mossflux.com/docs/cli).
+Licence: MIT or Apache-2.0.

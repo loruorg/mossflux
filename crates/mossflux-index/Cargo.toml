@@ -7,6 +7,7 @@ rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
+documentation.workspace = true
 description = "In-memory fingerprint index with exact BitBound similarity search"
 keywords = ["cheminformatics", "fingerprint", "similarity", "bitbound", "index"]
 categories = ["science", "algorithms", "data-structures"]

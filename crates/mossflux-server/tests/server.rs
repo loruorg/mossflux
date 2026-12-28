@@ -6,10 +6,12 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use mossflux_core::{intersection_popcount, popcount};
+use mossflux_index::Metric;
 use mossflux_server::grpc::pb;
 use mossflux_server::{Database, Engine, Limits};
 use mossflux_substruct::fingerprint::ecfp4;
-use mossflux_substruct::{brute_matches, parse_smarts, parse_smiles};
+use mossflux_substruct::{brute_matches, parse_smarts, parse_smiles, QueryOptions};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -90,7 +92,7 @@ fn substructure_equals_brute_force() {
             .collect();
         want.sort();
         let r = db
-            .substructure(q, 0, 1000, Duration::from_secs(10))
+            .substructure(q, QueryOptions::default(), 0, 1000, Duration::from_secs(10))
             .unwrap();
         let mut got: Vec<String> = r.hits.into_iter().map(|h| h.id).collect();
         got.sort();
@@ -117,12 +119,16 @@ fn similarity_equals_brute_force() {
                 .filter(|(_, sc)| *sc >= t)
                 .collect();
             want.sort_by(|a, b| a.0.cmp(&b.0));
-            let r = db.similarity(q, Some(t), None, 1000).unwrap();
+            let r = db
+                .similarity(q, Some(t), None, Metric::Tanimoto, 0, 1000)
+                .unwrap();
             let mut got: Vec<(String, f64)> = r.hits.into_iter().map(|h| (h.id, h.score)).collect();
             got.sort_by(|a, b| a.0.cmp(&b.0));
             assert_eq!(got, want, "query {q} t {t}");
         }
-        let knn = db.similarity(q, None, Some(3), 3).unwrap();
+        let knn = db
+            .similarity(q, None, Some(3), Metric::Tanimoto, 0, 3)
+            .unwrap();
         assert_eq!(knn.hits.len(), 3);
         assert!(knn.hits.windows(2).all(|w| w[0].score >= w[1].score));
     }
@@ -259,7 +265,7 @@ async fn mcp_tools() {
     .await
     .unwrap();
     let v: Value = serde_json::from_str(&list).unwrap();
-    assert_eq!(v["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(v["result"]["tools"].as_array().unwrap().len(), 7);
 
     let (s, v) = call(
         &e,
@@ -335,4 +341,226 @@ async fn grpc_roundtrip() {
         .unwrap()
         .into_inner();
     assert_eq!(m.formula, "H2O");
+}
+
+/// Every coefficient must reach the server and come back named, and the scores
+/// must be the ones the engine computes.
+#[test]
+fn similarity_metrics_reach_the_database() {
+    let db = database();
+    let q = "CC(=O)Oc1ccccc1C(=O)O";
+    let qfp = ecfp4(&parse_smiles(q).unwrap());
+    for metric in [
+        Metric::Tanimoto,
+        Metric::Dice,
+        Metric::Cosine,
+        Metric::tversky(900, 100).unwrap(),
+    ] {
+        let r = db.similarity(q, Some(0.1), None, metric, 0, 1000).unwrap();
+        assert_eq!(r.metric, metric.name());
+        let want: Vec<(String, f64)> = kept()
+            .into_iter()
+            .map(|(id, s)| {
+                let t = ecfp4(&parse_smiles(s).unwrap());
+                let (a, b) = (popcount(&qfp), popcount(&t));
+                (id, metric.score(a, b, intersection_popcount(&qfp, &t)))
+            })
+            .filter(|(_, sc)| *sc >= 0.1)
+            .collect();
+        let mut got: Vec<(String, f64)> = r.hits.into_iter().map(|h| (h.id, h.score)).collect();
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut want = want;
+        want.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(got, want, "{metric:?}");
+    }
+}
+
+/// Exact search finds the molecule itself and not the ones that contain it.
+#[test]
+fn exact_search_is_not_substructure_search() {
+    let db = database();
+    let aspirin = db
+        .exact("CC(=O)Oc1ccccc1C(=O)O", 0, 10, Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(aspirin.count, 1);
+    assert_eq!(aspirin.hits[0].id, "M0");
+    // The same molecule written another way.
+    let other = db
+        .exact("OC(=O)c1ccccc1OC(C)=O", 0, 10, Duration::from_secs(5))
+        .unwrap();
+    assert_eq!(other.hits[0].id, "M0");
+    // Benzene is in the corpus only as part of bigger molecules.
+    let benzene = db.exact("c1ccccc1", 0, 10, Duration::from_secs(5)).unwrap();
+    assert_eq!(benzene.count, 0);
+    assert!(db.exact("[H][H]", 0, 10, Duration::from_secs(5)).is_err());
+}
+
+/// Formula search must agree with counting the formula of every row.
+#[test]
+fn formula_search_equals_counting_by_hand() {
+    let db = database();
+    for (pattern, ids) in [
+        ("C9H8O4", vec!["M0"]),
+        ("C2H6O", vec!["M7"]),
+        ("C8H10N4O2", vec!["M3"]),
+        ("C6H4Cl2", vec!["M12"]),
+        ("C0R*", vec!["M13"]),
+    ] {
+        let r = db.formula(pattern, 0, 100).unwrap();
+        let got: Vec<&str> = r.hits.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(got, ids, "formula {pattern}");
+        assert_eq!(r.count, ids.len() as u64);
+    }
+    assert!(db.formula("not a formula", 0, 10).is_err());
+}
+
+/// The ring and chain locks must reach the database through the server type.
+#[test]
+fn query_locks_reach_the_database() {
+    let db = database();
+    let plain = db
+        .substructure(
+            "c1ccccc1",
+            QueryOptions::default(),
+            0,
+            100,
+            Duration::from_secs(5),
+        )
+        .unwrap();
+    let locked = db
+        .substructure(
+            "c1ccccc1",
+            QueryOptions {
+                lock_rings: true,
+                lock_chains: false,
+            },
+            0,
+            100,
+            Duration::from_secs(5),
+        )
+        .unwrap();
+    assert!(locked.count < plain.count, "the indole row must drop out");
+    assert!(locked.count > 0);
+}
+
+#[tokio::test]
+async fn new_rest_endpoints_and_formats() {
+    let e = engine();
+    let (s, v) = call(&e, "GET", "/v1/exact?smiles=CCO", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["count"], 1);
+    assert_eq!(v["hits"][0]["id"], "M7");
+
+    let (s, v) = call(&e, "GET", "/v1/formula?formula=C9H8O4", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["hits"][0]["id"], "M0");
+
+    let (s, v) = call(
+        &e,
+        "POST",
+        "/v1/similarity",
+        Some(json!({"smiles": "CCO", "threshold": 0.1, "metric": "dice"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["metric"], "dice");
+
+    // An unknown metric, and weights without tversky, are refused.
+    let (s, _) = call(
+        &e,
+        "POST",
+        "/v1/similarity",
+        Some(json!({"smiles": "CCO", "metric": "nonesuch"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(
+        &e,
+        "POST",
+        "/v1/similarity",
+        Some(json!({"smiles": "CCO", "alpha": 0.5})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Text formats carry the same hits as the JSON reply.
+    let app = mossflux_server::rest::router(e.clone(), &[]);
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/v1/substructure?smarts=c1ccccc1&format=tsv&limit=100")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let ct = res
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(ct.starts_with("text/tab-separated-values"), "{ct}");
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8(body.to_vec()).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[0], "id\tsmiles");
+    let (_, json) = call(
+        &e,
+        "GET",
+        "/v1/substructure?smarts=c1ccccc1&limit=100",
+        None,
+    )
+    .await;
+    assert_eq!(lines.len() - 1, json["hits"].as_array().unwrap().len());
+
+    // SMILES output is `SMILES<TAB>id`, with no header.
+    let app = mossflux_server::rest::router(e.clone(), &[]);
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/v1/exact?smiles=CCO&format=smi")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(String::from_utf8(body.to_vec()).unwrap(), "CCO\tM7\n");
+}
+
+#[tokio::test]
+async fn new_mcp_tools_answer() {
+    let e = engine();
+    for (tool, args, field, want) in [
+        ("exact_search", json!({"smiles": "CCO"}), "count", json!(1)),
+        (
+            "formula_search",
+            json!({"formula": "C9H8O4"}),
+            "count",
+            json!(1),
+        ),
+        (
+            "similarity_search",
+            json!({"smiles": "CCO", "metric": "cosine", "threshold": 0.2}),
+            "metric",
+            json!("cosine"),
+        ),
+    ] {
+        let (s, v) = call(
+            &e,
+            "POST",
+            "/mcp",
+            Some(json!({"jsonrpc":"2.0","id":9,"method":"tools/call",
+                        "params":{"name": tool, "arguments": args}})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["result"]["isError"], false, "{tool}");
+        assert_eq!(v["result"]["structuredContent"][field], want, "{tool}");
+    }
 }

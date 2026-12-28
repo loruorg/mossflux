@@ -199,6 +199,8 @@ fn help_lists_exactly_the_real_subcommands() {
         names,
         vec![
             "bench".to_string(),
+            "exact".to_string(),
+            "formula".to_string(),
             "help".to_string(),
             "info".to_string(),
             "mcp".to_string(),
@@ -741,4 +743,101 @@ fn substruct_timeout_is_an_error_not_a_partial_answer() {
         let out = run(&["substruct", "-s", f.str(), "-q", "C", "--timeout", bad]);
         assert!(!out.status.success(), "--timeout {bad} must be refused");
     }
+}
+
+/// `mossflux exact` finds the molecule however it is written, and does not
+/// return the molecules that merely contain it.
+#[test]
+fn exact_finds_one_molecule_by_any_spelling() {
+    let f = TempFile::with_ext(
+        "exact",
+        "smi",
+        "CC(=O)Oc1ccccc1C(=O)O aspirin\nc1ccccc1 benzene\nc1ccc2ccccc2c1 naphthalene\nCCO ethanol\n",
+    );
+
+    // Another spelling of aspirin finds the row.
+    let out = run(&["exact", "--smiles", f.str(), "-q", "OC(=O)c1ccccc1OC(C)=O"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let text = stdout_of(&out);
+    assert!(text.contains("1 hits"), "{text}");
+    assert!(text.contains("aspirin"), "{text}");
+
+    // Benzene is inside naphthalene, but naphthalene is not benzene.
+    let out = run(&[
+        "exact",
+        "--smiles",
+        f.str(),
+        "-q",
+        "c1ccccc1",
+        "--format",
+        "tsv",
+    ]);
+    let text = stdout_of(&out);
+    assert_eq!(text.lines().count(), 2, "header plus one hit: {text}");
+    assert!(text.contains("benzene"), "{text}");
+    assert!(!text.contains("naphthalene"), "{text}");
+}
+
+/// `mossflux formula` counts elements, with ranges and element classes.
+#[test]
+fn formula_matches_counts_ranges_and_classes() {
+    let f = TempFile::with_ext(
+        "formula",
+        "smi",
+        "CC(=O)Oc1ccccc1C(=O)O aspirin\nCCO ethanol\nClc1ccc(Cl)cc1 dichlorobenzene\n",
+    );
+
+    let out = run(&["formula", "--smiles", f.str(), "-q", "C9H8O4"]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    assert!(stdout_of(&out).contains("aspirin"));
+
+    // A halogen class with a count.
+    let out = run(&[
+        "formula",
+        "--smiles",
+        f.str(),
+        "-q",
+        "C6H4X2",
+        "--format",
+        "tsv",
+    ]);
+    let text = stdout_of(&out);
+    assert!(text.contains("dichlorobenzene"), "{text}");
+    assert_eq!(text.lines().count(), 2, "{text}");
+
+    // A bad pattern fails before the file is read.
+    let out = run(&["formula", "--smiles", f.str(), "-q", "C6H4Zz"]);
+    assert!(!out.status.success());
+    assert!(stderr_of(&out).contains("formula"), "{}", stderr_of(&out));
+}
+
+/// The ring lock keeps a benzene query out of a fused ring system.
+#[test]
+fn substruct_ring_lock_refuses_a_fused_system() {
+    let f = TempFile::with_ext(
+        "locks",
+        "smi",
+        "c1ccccc1 benzene\nc1ccc2ccccc2c1 naphthalene\n",
+    );
+
+    let out = run(&[
+        "substruct",
+        "--smiles",
+        f.str(),
+        "-q",
+        "c1ccccc1",
+        "--count",
+    ]);
+    assert!(stdout_of(&out).contains("2 hits"), "{}", stdout_of(&out));
+
+    let out = run(&[
+        "substruct",
+        "--smiles",
+        f.str(),
+        "-q",
+        "c1ccccc1",
+        "--count",
+        "--lock-rings",
+    ]);
+    assert!(stdout_of(&out).contains("1 hits"), "{}", stdout_of(&out));
 }

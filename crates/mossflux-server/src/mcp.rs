@@ -6,14 +6,18 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use crate::db::{MoleculeRequest, SimilarityRequest, SubstructureRequest};
+use crate::db::{
+    ExactRequest, FormulaRequest, MoleculeRequest, SimilarityRequest, SubstructureRequest,
+};
 use crate::Engine;
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Exact molecular search. similarity_search finds molecules by \
-Tanimoto similarity to a SMILES; substructure_search finds every molecule that contains a \
-SMARTS pattern. Counts are exact; hit lists are capped by limit.";
+const INSTRUCTIONS: &str = "Exact molecular search over chemical databases. \
+similarity_search ranks molecules by fingerprint similarity to a SMILES. substructure_search \
+finds every molecule that contains a SMARTS pattern. exact_search finds the molecule itself, \
+whatever way it is written. formula_search finds molecules by molecular formula. Every count \
+is exact and every answer equals a brute-force scan; hit lists are capped by limit.";
 
 fn tools() -> Value {
     let db =
@@ -26,14 +30,18 @@ fn tools() -> Value {
         },
         {
             "name": "similarity_search",
-            "description": "Exact Tanimoto search (ECFP4, 2048 bits). Give threshold for every molecule at or above it, or k for the k nearest.",
+            "description": "Fingerprint similarity search (ECFP4, 2048 bits), exact and ranked. Give threshold for every molecule at or above it, or k for the k nearest.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "smiles": {"type": "string", "description": "Query molecule as SMILES."},
-                    "threshold": {"type": "number", "minimum": 0, "maximum": 1, "description": "Tanimoto threshold. Default 0.7."},
+                    "threshold": {"type": "number", "minimum": 0, "maximum": 1, "description": "Score threshold. Default 0.7."},
                     "k": {"type": "integer", "minimum": 1, "description": "Return the k nearest molecules instead."},
+                    "metric": {"type": "string", "enum": ["tanimoto", "dice", "cosine", "tversky"], "description": "Coefficient. Default tanimoto."},
+                    "alpha": {"type": "number", "minimum": 0, "maximum": 10, "description": "Tversky weight on the query's own bits. Default 1."},
+                    "beta": {"type": "number", "minimum": 0, "maximum": 10, "description": "Tversky weight on the target's own bits. Default 1. Below alpha, the search favours molecules that contain the query."},
                     "limit": {"type": "integer", "minimum": 0, "description": "Maximum hits returned. Default 100."},
+                    "offset": {"type": "integer", "minimum": 0, "description": "Hits to skip, best first."},
                     "db": db
                 },
                 "required": ["smiles"]
@@ -49,9 +57,40 @@ fn tools() -> Value {
                     "limit": {"type": "integer", "minimum": 0, "description": "Maximum hits returned. Default 100."},
                     "offset": {"type": "integer", "minimum": 0},
                     "timeout_ms": {"type": "integer", "minimum": 1},
+                    "lock_rings": {"type": "boolean", "description": "A ring of the query may not be part of a larger ring system, so benzene does not match naphthalene."},
+                    "lock_chains": {"type": "boolean", "description": "A chain atom of the query may not be a ring atom, so hexane does not match cyclohexane."},
                     "db": db
                 },
                 "required": ["smarts"]
+            }
+        },
+        {
+            "name": "exact_search",
+            "description": "Find the molecule itself, not the molecules that contain it. Spelling does not matter: an aromatic or Kekule ring, bracket or implicit hydrogens, and any atom order all find the same compound. Isotopes and stereochemistry are ignored.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "smiles": {"type": "string", "description": "The molecule as SMILES."},
+                    "limit": {"type": "integer", "minimum": 0},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "timeout_ms": {"type": "integer", "minimum": 1},
+                    "db": db
+                },
+                "required": ["smiles"]
+            }
+        },
+        {
+            "name": "formula_search",
+            "description": "Find molecules by molecular formula. C9H8O4 is exact. A count can be a range (O2-6), a bound (O<6, O>2) or any (O*). X is any halogen, Q any heteroatom, M any metal, R any other element: C6H6X2 is a dihalobenzene. Add R* to allow elements the pattern does not name.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "formula": {"type": "string", "description": "Formula pattern, for example C9H8O4 or C6H4X2."},
+                    "limit": {"type": "integer", "minimum": 0},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "db": db
+                },
+                "required": ["formula"]
             }
         },
         {
@@ -115,6 +154,14 @@ async fn call_tool(engine: &Engine, name: &str, a: Value) -> Option<Value> {
         },
         "substructure_search" => match args::<SubstructureRequest>(a) {
             Ok(req) => to_value(engine.substructure(req).await),
+            Err(e) => Err(e),
+        },
+        "exact_search" => match args::<ExactRequest>(a) {
+            Ok(req) => to_value(engine.exact(req).await),
+            Err(e) => Err(e),
+        },
+        "formula_search" => match args::<FormulaRequest>(a) {
+            Ok(req) => to_value(engine.formula(req).await),
             Err(e) => Err(e),
         },
         "molecule_properties" => match args::<MoleculeRequest>(a) {

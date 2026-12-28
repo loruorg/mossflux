@@ -13,6 +13,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod metric;
+
+pub use metric::Metric;
+
 /// Default fingerprint width in bits (ECFP4-style Morgan fingerprint).
 pub const DEFAULT_NBITS: usize = 2048;
 
