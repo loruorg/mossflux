@@ -123,6 +123,8 @@ enum Command {
     Serve(serve::ServeArgs),
     /// Serve MCP over stdio over SMILES databases.
     Mcp(serve::EngineArgs),
+    /// Exit 0 when a running server has loaded its databases (a health check).
+    Ready(serve::ReadyArgs),
     /// Print the guide for coding agents: examples, MCP setup and errors.
     Instructions,
 }
@@ -246,6 +248,7 @@ fn main() -> ExitCode {
         Command::SubstructBench(a) => substruct_bench::run(a, &mut out),
         Command::Serve(a) => serve::run_serve(a),
         Command::Mcp(a) => serve::run_mcp(a),
+        Command::Ready(a) => serve::run_ready(a),
         Command::Instructions => out
             .write_all(INSTRUCTIONS.as_bytes())
             .map_err(CliError::from),

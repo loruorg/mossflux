@@ -1,7 +1,8 @@
 //! `mossflux serve` (REST + MCP over HTTP, gRPC) and `mossflux mcp` (MCP over
 //! stdio). Every flag also reads an environment variable, for containers.
 
-use std::net::SocketAddr;
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use mossflux_server::input::Columns;
@@ -66,6 +67,14 @@ pub struct ServeArgs {
         value_delimiter = ','
     )]
     pub cors_origins: Vec<String>,
+}
+
+/// Arguments for `mossflux ready`.
+#[derive(clap::Args)]
+pub struct ReadyArgs {
+    /// HTTP address of the server. `0.0.0.0` means this machine.
+    #[arg(long, env = "MOSSFLUX_LISTEN", default_value = "0.0.0.0:8080")]
+    pub listen: SocketAddr,
 }
 
 fn secs(s: f64, flag: &str) -> Result<Duration, CliError> {
@@ -147,6 +156,35 @@ pub fn run_serve(a: ServeArgs) -> Result<(), CliError> {
         .map_err(|e| format!("{e}").into())
 }
 
+/// Entry point for `mossflux ready`: a health check for an image that has no
+/// shell and no curl.
+pub fn run_ready(a: ReadyArgs) -> Result<(), CliError> {
+    const WAIT: Duration = Duration::from_secs(5);
+    let mut addr = a.listen;
+    if addr.ip().is_unspecified() {
+        addr.set_ip(IpAddr::V4(Ipv4Addr::LOCALHOST));
+    }
+    let ask = || -> std::io::Result<String> {
+        let mut conn = TcpStream::connect_timeout(&addr, WAIT)?;
+        conn.set_read_timeout(Some(WAIT))?;
+        conn.set_write_timeout(Some(WAIT))?;
+        write!(conn, "GET /ready HTTP/1.0\r\nHost: {addr}\r\n\r\n")?;
+        let mut head = [0u8; 12]; // "HTTP/1.x 200"
+        conn.read_exact(&mut head)?;
+        Ok(String::from_utf8_lossy(&head[9..]).into_owned())
+    };
+    match ask() {
+        Ok(status) if status == "200" => Ok(()),
+        Ok(status) => {
+            Err(format!("the server at {addr} is not ready: /ready answered {status}").into())
+        }
+        Err(e) => Err(format!(
+            "no answer from {addr}: {e} (is `mossflux serve` running there? See --listen)"
+        )
+        .into()),
+    }
+}
+
 /// Entry point for `mossflux mcp`.
 pub fn run_mcp(a: EngineArgs) -> Result<(), CliError> {
     logging();
@@ -154,4 +192,43 @@ pub fn run_mcp(a: EngineArgs) -> Result<(), CliError> {
     runtime()?
         .block_on(mcp::serve_stdio(engine))
         .map_err(|e| format!("{e}").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    /// Answers one connection with `reply` and returns its address.
+    fn server(reply: &'static str) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = [0u8; 256];
+            let n = conn.read(&mut request).unwrap();
+            assert!(request[..n].starts_with(b"GET /ready HTTP/1.0\r\n"));
+            conn.write_all(reply.as_bytes()).unwrap();
+        });
+        addr
+    }
+
+    #[test]
+    fn ready_follows_the_status() {
+        let listen = server("HTTP/1.0 200 OK\r\n\r\nready");
+        assert!(run_ready(ReadyArgs { listen }).is_ok());
+        let listen = server("HTTP/1.0 503 Service Unavailable\r\n\r\n");
+        let Err(CliError::Msg(e)) = run_ready(ReadyArgs { listen }) else {
+            panic!("a loading server must not be ready");
+        };
+        assert!(e.contains("503"), "{e}");
+    }
+
+    #[test]
+    fn ready_fails_without_a_server() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listen = listener.local_addr().unwrap();
+        drop(listener);
+        assert!(run_ready(ReadyArgs { listen }).is_err());
+    }
 }

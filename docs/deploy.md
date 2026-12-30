@@ -100,3 +100,6 @@ start rebuilds it.
 - Subgraph matching is NP-complete. Keep `MOSSFLUX_MAX_TIMEOUT` low on a public
   endpoint.
 - SIGTERM stops the server gracefully.
+- To update without a gap, use `mossflux ready` as the Docker health check and start
+  the new container before you stop the old one. Both need the full memory
+  for that time.

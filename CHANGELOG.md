@@ -14,6 +14,8 @@
 - The server answers `/robots.txt` and `/llms.txt`.
 - `/v1/molecule`, `molecule_properties` and the gRPC `Molecule` call return the
   similarity fingerprint in hex when `fingerprint` is true.
+- `mossflux ready` exits 0 when a server has loaded its databases: a health
+  check for Docker.
 
 ## 0.1.0: initial release
 

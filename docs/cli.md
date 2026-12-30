@@ -10,6 +10,7 @@ The `mossflux` binary searches files from the shell and runs the server. Results
 | `formula` | Molecular formula search of a SMILES file |
 | `serve` | REST, gRPC and MCP server ([Deploy](deploy.md)) |
 | `mcp` | MCP server over stdio ([API](api.md#mcp)) |
+| `ready` | Exit 0 when a running server has loaded its databases, else 1 |
 | `info` | Statistics of an FPS file |
 | `tanimoto` | Similarity of two hex fingerprints |
 | `bench` | Similarity throughput ([Benchmarks](benchmarks.md#reproduce)) |
