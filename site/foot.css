@@ -1,0 +1,9 @@
+/* The footer of every page. --edge, --line, --mute and --dim come from the page's own CSS. */
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px 64px; padding: 36px var(--edge) 48px; border-top: 1px solid var(--line); background: #000; font-size: 14px; color: var(--dim); }
+.foot > p { max-width: 22em; margin: 0; }
+.foot nav { display: flex; flex-wrap: wrap; gap: 28px 64px; }
+.foot nav p { margin: 0 0 8px; color: #fff; }
+.foot ul { list-style: none; margin: 0; padding: 0; }
+.foot li { margin: 0 0 6px; }
+.foot a { color: var(--mute); text-decoration: none; }
+.foot a:hover { color: #fff; }

@@ -23,7 +23,7 @@ const WPM = 230;
 const TOPICS = [
   { slug: 'search-tools', label: 'Search tools', title: 'Molecular search tools compared', match: /fpsim2|chemfp-similarity|vs-chemfp|vs-rdkit|alternatives|software|license/,
     description: 'RDKit, chemfp, FPSim2, Arthor and mossflux side by side: what each tool searches, how fast, under which license, and which one fits a job.',
-    intro: 'Which program should search your compound library? These articles compare RDKit, chemfp, FPSim2, Arthor and mossflux. The [benchmarks](/docs/benchmarks) have the measured speed, with the machine and the data of each run.' },
+    intro: 'Which program should search your compound library? These articles compare RDKit, chemfp, FPSim2, Arthor and mossflux. The [benchmarks](/docs/benchmarks) have the measured speed, with the machine and the data of each run, and the [comparison pages](/compare/) put the facts in tables.' },
   { slug: 'servers', label: 'APIs and MCP', title: 'Molecular search servers, APIs and MCP', match: /mcp|api|docker|server|service|deployment|self-hosted/,
     description: 'Serve molecular similarity and substructure search over REST, gRPC or MCP: setup, sizing, Docker and Kubernetes, and access for AI agents.',
     intro: 'How to put molecular search behind an address that a web app, a script or an AI agent can call. The [API reference](/docs/api) lists each request field, and [Deploy](/docs/deploy) has the Docker and Kubernetes files.' },
@@ -32,13 +32,13 @@ const TOPICS = [
     intro: 'ChEMBL 37 has 2.9 million compounds, and one SMILES file holds them all. These articles show how to search it locally. To try a search first, use the [demo](/#demo), which runs on the same data.' },
   { slug: 'smarts', label: 'SMARTS', title: 'SMARTS and substructure search', match: /smarts|smiles|substructure|subgraph/,
     description: 'Write SMARTS patterns that match what you mean, find functional groups, and keep substructure search exact and inside a deadline.',
-    intro: 'How to write a SMARTS pattern that finds the right molecules and no others, and what a substructure search does with it.' },
+    intro: 'How to write a SMARTS pattern that finds the right molecules and no others, and what a substructure search does with it. The [SMARTS patterns page](/smarts-patterns) has 74 tested patterns with their counts in ChEMBL 37.' },
   { slug: 'fingerprints', label: 'Fingerprints', title: 'Molecular fingerprints: Morgan, ECFP4 and FPS files', match: /fingerprint|morgan|ecfp|fps/,
     description: 'Morgan and ECFP fingerprints explained: radius, width, folding, salts, FPS files, and why two toolkits give different bits for one molecule.',
-    intro: 'A similarity score depends on the fingerprint behind it. These articles explain Morgan and ECFP fingerprints, their settings, and what changes when you move them between programs.' },
+    intro: 'A similarity score depends on the fingerprint behind it. These articles explain Morgan and ECFP fingerprints, their settings, and what changes when you move them between programs. Short definitions are in the [glossary](/glossary).' },
   { slug: 'similarity', label: 'Similarity', title: 'Similarity search and Tanimoto scores', match: /./,
     description: 'Tanimoto, Dice and cosine scores, how to choose a cutoff, and how an index makes similarity search fast without losing a hit.',
-    intro: 'What a Tanimoto score says about two molecules, where to put the cutoff, and how a search can skip most of a library and still return every hit.' },
+    intro: 'What a Tanimoto score says about two molecules, where to put the cutoff, and how a search can skip most of a library and still return every hit. The [Tanimoto calculator](/tools/tanimoto-calculator) scores two molecules in the browser.' },
 ];
 
 const local = (href) => {

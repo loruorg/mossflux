@@ -1,0 +1,115 @@
+{
+ "about": "SMARTS patterns for functional groups and rings. hit and miss are example molecules, count is the number of ChEMBL 37 compounds with a match. scripts/site/smarts.mjs makes the page, the list and the CSV from this file.",
+ "total": 2896304,
+ "groups": [
+  {
+   "name": "Carbonyl groups",
+   "patterns": [
+    { "name": "Aldehyde", "smarts": "[CX3H1](=O)[#6]", "hit": "CC=O", "miss": "CC(=O)C", "count": 13187, "note": "Formaldehyde is left out: its carbon has no carbon neighbor." },
+    { "name": "Ketone", "smarts": "[#6][CX3](=O)[#6]", "hit": "CC(=O)C", "miss": "CC(=O)OC", "count": 245789, "note": "Both neighbors of the C=O are carbon." },
+    { "name": "Carboxylic acid or carboxylate", "smarts": "[CX3](=O)[OX1H0-,OX2H1]", "hit": "CC(=O)O", "miss": "CC(=O)OC", "count": 298662, "note": "The second oxygen is an OH or an O-." },
+    { "name": "Ester", "smarts": "[#6][CX3](=O)[OX2H0][#6]", "hit": "CC(=O)OC", "miss": "CC(=O)O", "count": 285335, "note": "Carbonates and carbamates do not match." },
+    { "name": "Lactone", "smarts": "[#6]@[CX3](=O)@[OX2]@[#6]", "hit": "O=C1CCCO1", "miss": "CC(=O)OC", "count": 53253, "note": "An ester whose bonds are in a ring." },
+    { "name": "Amide", "smarts": "[NX3][CX3](=[OX1])[#6]", "hit": "CC(=O)NC", "miss": "NC(=O)N", "count": 1433114, "note": "Ureas and carbamates do not match." },
+    { "name": "Primary amide", "smarts": "[NX3;H2][CX3](=[OX1])[#6]", "hit": "CC(=O)N", "miss": "CC(=O)NC", "count": 108534 },
+    { "name": "Lactam", "smarts": "[NX3]@[CX3](=[OX1])@[#6]", "hit": "O=C1CCCN1", "miss": "CC(=O)NC", "count": 309169, "note": "A 2-pyridone is aromatic, so it does not match." },
+    { "name": "Imide", "smarts": "[#6][CX3](=[OX1])[NX3][CX3](=[OX1])[#6]", "hit": "O=C1CCC(=O)N1", "miss": "CC(=O)NC", "count": 42795 },
+    { "name": "Urea", "smarts": "[NX3][CX3](=[OX1])[NX3]", "hit": "NC(=O)N", "miss": "CC(=O)N", "count": 161585 },
+    { "name": "Carbamate", "smarts": "[NX3][CX3](=[OX1])[OX2H0]", "hit": "CCOC(=O)N", "miss": "CC(=O)N", "count": 95710 },
+    { "name": "Acid anhydride", "smarts": "[CX3](=[OX1])[OX2][CX3]=[OX1]", "hit": "CC(=O)OC(=O)C", "miss": "CC(=O)OC", "count": 668 },
+    { "name": "Acyl chloride", "smarts": "[CX3](=[OX1])Cl", "hit": "CC(=O)Cl", "miss": "CCCl", "count": 92 },
+    { "name": "Hydroxamic acid", "smarts": "[CX3](=[OX1])[NX3][OX2H]", "hit": "CC(=O)NO", "miss": "CC(=O)NOC", "count": 25713 },
+    { "name": "Thioamide or thiourea", "smarts": "[NX3][CX3]=[SX1]", "hit": "CC(=S)N", "miss": "CC(=O)N", "count": 37502 },
+    { "name": "Enone", "smarts": "[CX3]=[CX3][CX3]=[OX1]", "hit": "C=CC(=O)C", "miss": "CCC(=O)C", "count": 232315, "note": "Acrylamides and acrylates match too." }
+   ]
+  },
+  {
+   "name": "Nitrogen groups",
+   "patterns": [
+    { "name": "Primary amine", "smarts": "[NX3;H2][CX4]", "hit": "CCN", "miss": "CC(=O)N", "count": 141620, "note": "The nitrogen is on an sp3 carbon, so amides and anilines do not match." },
+    { "name": "Secondary amine", "smarts": "[NX3;H1]([CX4])[CX4]", "hit": "CNC", "miss": "CCN", "count": 184871 },
+    { "name": "Tertiary amine", "smarts": "[NX3;H0]([CX4])([CX4])[CX4]", "hit": "CN(C)C", "miss": "CNC", "count": 513239 },
+    { "name": "Aniline, NH2", "smarts": "[NX3;H2]c", "hit": "Nc1ccccc1", "miss": "NCc1ccccc1", "count": 164266 },
+    { "name": "Quaternary ammonium", "smarts": "[NX4;H0;+]", "hit": "C[N+](C)(C)C", "miss": "CN(C)C", "count": 14973 },
+    { "name": "Nitro", "smarts": "[$([NX3](=O)=O),$([NX3+](=O)[O-])]", "hit": "C[N+](=O)[O-]", "miss": "CN=O", "count": 91827, "note": "Finds both ways to draw the group." },
+    { "name": "Nitrile", "smarts": "[CX2]#[NX1]", "hit": "CC#N", "miss": "CC#C", "count": 160162 },
+    { "name": "Azide", "smarts": "[NX2]=[NX2+]=[NX1-]", "hit": "CN=[N+]=[N-]", "miss": "CN=NC", "count": 4067 },
+    { "name": "Azo", "smarts": "[#6][NX2]=[NX2][#6]", "hit": "CN=NC", "miss": "CNNC", "count": 4926 },
+    { "name": "Hydrazone", "smarts": "[CX3]=[NX2][NX3]", "hit": "CC=NN", "miss": "CC=NC", "count": 64210 },
+    { "name": "Oxime", "smarts": "[CX3]=[NX2][OX2H]", "hit": "CC=NO", "miss": "CC=NOC", "count": 11050 },
+    { "name": "Amidine", "smarts": "[NX3][CX3](=[NX2])[#6]", "hit": "CC(=N)N", "miss": "NC(=N)N", "count": 37717 },
+    { "name": "Guanidine", "smarts": "[NX3][CX3](=[NX2])[NX3]", "hit": "NC(=N)N", "miss": "CC(=N)N", "count": 65789, "note": "A protonated guanidine, written with [NH2+], does not match." },
+    { "name": "Isocyanate", "smarts": "[NX2]=[CX2]=[OX1]", "hit": "CN=C=O", "miss": "CNC=O", "count": 67 },
+    { "name": "Isothiocyanate", "smarts": "[NX2]=[CX2]=[SX1]", "hit": "CN=C=S", "miss": "CN=C=O", "count": 1189 }
+   ]
+  },
+  {
+   "name": "Oxygen groups",
+   "patterns": [
+    { "name": "Alcohol", "smarts": "[OX2H][CX4]", "hit": "CCO", "miss": "Oc1ccccc1", "count": 425861, "note": "The oxygen is on an sp3 carbon, so phenols and acids do not match." },
+    { "name": "Phenol", "smarts": "[OX2H]c", "hit": "Oc1ccccc1", "miss": "CCO", "count": 255243 },
+    { "name": "Ether", "smarts": "[OX2H0]([CX4,c])[CX4,c]", "hit": "COC", "miss": "CC(=O)OC", "count": 1225382, "note": "Alkyl and aryl ethers. Esters do not match." },
+    { "name": "Aryl methoxy", "smarts": "[CH3][OX2]c", "hit": "COc1ccccc1", "miss": "COC", "count": 455794 },
+    { "name": "Acetal or ketal", "smarts": "[#6][OX2][CX4][OX2][#6]", "hit": "COC(C)OC", "miss": "COCCOC", "count": 94893 },
+    { "name": "Epoxide", "smarts": "C1OC1", "hit": "CC1CO1", "miss": "C1CCO1", "count": 10265 },
+    { "name": "Peroxide", "smarts": "[OX2][OX2]", "hit": "COOC", "miss": "COC", "count": 6173 }
+   ]
+  },
+  {
+   "name": "Sulfur, phosphorus and boron",
+   "patterns": [
+    { "name": "Thiol", "smarts": "[#6][SX2H]", "hit": "CS", "miss": "CSC", "count": 21892 },
+    { "name": "Thioether", "smarts": "[#6][SX2][#6]", "hit": "CSC", "miss": "CSSC", "count": 206763, "note": "Aromatic sulfur, as in thiophene, does not match." },
+    { "name": "Disulfide", "smarts": "[#6][SX2][SX2][#6]", "hit": "CSSC", "miss": "CSC", "count": 10164 },
+    { "name": "Sulfoxide", "smarts": "[$([SX3](=[OX1])([#6])[#6]),$([SX3+]([OX1-])([#6])[#6])]", "hit": "CS(=O)C", "miss": "CS(=O)(=O)C", "count": 7688, "note": "Finds both ways to draw the group." },
+    { "name": "Sulfone", "smarts": "[SX4](=[OX1])(=[OX1])([#6])[#6]", "hit": "CS(=O)(=O)C", "miss": "CS(=O)C", "count": 77015 },
+    { "name": "Sulfonamide", "smarts": "[SX4](=[OX1])(=[OX1])[NX3]", "hit": "CS(=O)(=O)N", "miss": "CS(=O)(=O)C", "count": 275066 },
+    { "name": "Sulfonic acid or sulfonate", "smarts": "[#6][SX4](=[OX1])(=[OX1])[OX2H,OX1-]", "hit": "CS(=O)(=O)O", "miss": "CS(=O)(=O)OC", "count": 8354 },
+    { "name": "Phosphate or phosphonate", "smarts": "[PX4](=[OX1])([OX2,OX1-])[OX2,OX1-]", "hit": "CP(=O)(O)O", "miss": "CP(=O)(C)O", "count": 31532 },
+    { "name": "Boronic acid", "smarts": "[#6][BX3]([OX2H])[OX2H]", "hit": "OB(O)c1ccccc1", "miss": "COB(OC)c1ccccc1", "count": 2953 }
+   ]
+  },
+  {
+   "name": "Halogens",
+   "patterns": [
+    { "name": "Any halogen", "smarts": "[F,Cl,Br,I]", "hit": "CCl", "miss": "CO", "count": 1198883 },
+    { "name": "Aryl fluoride", "smarts": "Fc", "hit": "Fc1ccccc1", "miss": "CF", "count": 414572 },
+    { "name": "Aryl chloride", "smarts": "Clc", "hit": "Clc1ccccc1", "miss": "CCl", "count": 483564 },
+    { "name": "Aryl bromide", "smarts": "Brc", "hit": "Brc1ccccc1", "miss": "CBr", "count": 104721 },
+    { "name": "Aryl iodide", "smarts": "Ic", "hit": "Ic1ccccc1", "miss": "CI", "count": 13078 },
+    { "name": "Trifluoromethyl", "smarts": "[CX4](F)(F)F", "hit": "FC(F)(F)c1ccccc1", "miss": "FC(F)c1ccccc1", "count": 235343 },
+    { "name": "Alkyl chloride, bromide or iodide", "smarts": "[CX4][Cl,Br,I]", "hit": "CCCl", "miss": "Clc1ccccc1", "count": 23334 }
+   ]
+  },
+  {
+   "name": "Aromatic rings",
+   "patterns": [
+    { "name": "Benzene ring", "smarts": "c1ccccc1", "hit": "Cc1ccccc1", "miss": "C1CCCCC1", "count": 2439128, "note": "Fused rings such as naphthalene match." },
+    { "name": "Pyridine", "smarts": "c1ccncc1", "hit": "c1ccncc1", "miss": "c1cncnc1", "count": 689990 },
+    { "name": "Pyrimidine", "smarts": "c1cncnc1", "hit": "c1cncnc1", "miss": "c1cnccn1", "count": 431858 },
+    { "name": "Pyrazine", "smarts": "c1cnccn1", "hit": "c1cnccn1", "miss": "c1cncnc1", "count": 75840 },
+    { "name": "Imidazole", "smarts": "c1cncn1", "hit": "c1c[nH]cn1", "miss": "c1cc[nH]n1", "count": 285059 },
+    { "name": "Pyrazole", "smarts": "c1cnnc1", "hit": "c1cc[nH]n1", "miss": "c1c[nH]cn1", "count": 284557 },
+    { "name": "1,2,3-Triazole", "smarts": "c1cnnn1", "hit": "Cn1ccnn1", "miss": "Cn1cncn1", "count": 65354 },
+    { "name": "1,2,4-Triazole", "smarts": "c1ncnn1", "hit": "Cn1cncn1", "miss": "Cn1ccnn1", "count": 103396 },
+    { "name": "Tetrazole", "smarts": "c1nnnn1", "hit": "c1nnn[nH]1", "miss": "Cn1ccnn1", "count": 31246 },
+    { "name": "Thiazole", "smarts": "c1cscn1", "hit": "c1cscn1", "miss": "c1ccsc1", "count": 140849 },
+    { "name": "Oxazole", "smarts": "c1cocn1", "hit": "c1cocn1", "miss": "c1ccoc1", "count": 40608 },
+    { "name": "Furan", "smarts": "c1ccoc1", "hit": "c1ccoc1", "miss": "c1ccsc1", "count": 105901 },
+    { "name": "Thiophene", "smarts": "c1ccsc1", "hit": "c1ccsc1", "miss": "c1ccoc1", "count": 148073 },
+    { "name": "Indole", "smarts": "c1ccc2c(c1)ccn2", "hit": "c1ccc2[nH]ccc2c1", "miss": "c1ccc2ncccc2c1", "count": 162326, "note": "N-substituted indoles match." },
+    { "name": "Quinoline", "smarts": "c1ccc2ncccc2c1", "hit": "c1ccc2ncccc2c1", "miss": "c1ccc2cnccc2c1", "count": 131752 }
+   ]
+  },
+  {
+   "name": "Saturated rings",
+   "patterns": [
+    { "name": "Cyclopropane", "smarts": "C1CC1", "hit": "CC1CC1", "miss": "CCC", "count": 150224 },
+    { "name": "Pyrrolidine", "smarts": "C1CCNC1", "hit": "C1CCNC1", "miss": "C1CCNCC1", "count": 270798 },
+    { "name": "Piperidine", "smarts": "C1CCNCC1", "hit": "C1CCNCC1", "miss": "C1CNCCN1", "count": 365395 },
+    { "name": "Piperazine", "smarts": "C1CNCCN1", "hit": "C1CNCCN1", "miss": "C1COCCN1", "count": 213517 },
+    { "name": "Morpholine", "smarts": "C1COCCN1", "hit": "C1COCCN1", "miss": "C1CNCCN1", "count": 107626 }
+   ]
+  }
+ ]
+}

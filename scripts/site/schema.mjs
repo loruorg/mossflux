@@ -57,8 +57,14 @@ export const faqPage = (url, faq) => ({
   mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.html } })),
 });
 
+/** terms: [{ id, name, description }] */
+export const definedTerms = (url, name, terms) => ({
+  '@type': 'DefinedTermSet', '@id': `${ORIGIN}${url}#terms`, name, url: ORIGIN + url,
+  hasDefinedTerm: terms.map((t) => ({ '@type': 'DefinedTerm', '@id': `${ORIGIN}${url}#${t.id}`, name: t.name, description: t.description, url: `${ORIGIN}${url}#${t.id}` })),
+});
+
 export const jsonLd = (...nodes) => `<script type="application/ld+json">${
   JSON.stringify({ '@context': 'https://schema.org', '@graph': [WEBSITE, ORGANIZATION, ...nodes.filter(Boolean)] }).replace(/</g, '\\u003c')}</script>`;
 
 /** A page title for the search results: the name of the site goes last, and only when there is room. */
-export const seoTitle = (t) => (/mossflux/i.test(t) || t.length > 52 ? t : `${t} · mossflux`);
+export const seoTitle = (t) => (/mossflux/i.test(t) || t.length > 49 ? t : `${t} · mossflux`);

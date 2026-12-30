@@ -14,6 +14,7 @@ import * as esbuild from 'esbuild';
 import { buildBlog, readPosts } from './blog.mjs';
 import { checkSite } from './check.mjs';
 import { buildPages, loadPages } from './pages.mjs';
+import { smartsCsv, smartsFile, smartsTables } from './smarts.mjs';
 import { ORIGIN, article, breadcrumbs, faqPage, jsonLd, seoTitle, software, sourceCode, webPage } from './schema.mjs';
 import { checkKeyFacts, facts, keyFactsList } from './facts.mjs';
 import { homeParts } from './home.mjs';
@@ -105,7 +106,8 @@ function markdownCopy(md, src) {
   return md.split('\n').map((line) => {
     if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; }
     if (fenced) { return line; }
-    return line.replace(/\]\(([^)\s]+)\)/g, (_, h) => `](${resolveLink(h, src, true)})`);
+    // A code span can hold a SMARTS such as [CX3](=O), which looks like a link.
+    return line.split(/(`[^`]*`)/).map((part, i) => (i % 2 ? part : part.replace(/\]\(([^)\s]+)\)/g, (_, h) => `](${resolveLink(h, src, true)})`))).join('');
   }).join('\n');
 }
 
@@ -132,15 +134,19 @@ for (const f of fs.readdirSync(path.join(SITE, 'fonts')).filter((f) => f.endsWit
 emit('vendor/smiles-drawer.min.js', fs.readFileSync(path.join(SITE, 'vendor/smiles-drawer.min.js')));
 // CSS is small, so each page inlines it: no render-blocking request.
 const css = {};
-for (const f of ['site.css', 'docs.css', 'blog.css']) {
-  css[f] = (await esbuild.transform(swap(read(path.join(SITE, f))), { loader: 'css', minify: true })).code.trim();
+for (const [f, ...more] of [['site.css', 'foot.css'], ['docs.css', 'foot.css'], ['blog.css']]) {
+  css[f] = (await esbuild.transform(swap([f, ...more].map((name) => read(path.join(SITE, name))).join('\n')), { loader: 'css', minify: true })).code.trim();
 }
-for (const f of ['app.js', 'docs.js', ...(fs.existsSync(path.join(SITE, 'tools')) ? fs.readdirSync(path.join(SITE, 'tools')).map((f) => `tools/${f}`) : [])]) {
+for (const f of ['app.js', 'docs.js']) {
   emit(f, (await esbuild.transform(swap(read(path.join(SITE, f))), { loader: 'js', minify: true })).code);
+}
+for (const f of fs.readdirSync(path.join(SITE, 'tools')).filter((f) => f.endsWith('.js'))) {
+  const out = await esbuild.build({ entryPoints: [path.join(SITE, 'tools', f)], bundle: true, minify: true, format: 'iife', write: false });
+  emit(`tools/${f}`, swap(out.outputFiles[0].text));
 }
 
 // Everything else in site/ is copied as is.
-const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', 'content', 'facts.json', ...STANDALONE.map((p) => p.src)]);
+const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', 'foot.css', 'content', 'tools', 'facts.json', 'smarts-patterns.json', ...STANDALONE.map((p) => p.src)]);
 (function copy(dir) {
   for (const e of fs.readdirSync(path.join(SITE, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
@@ -153,10 +159,6 @@ const parts = homeParts((text) => new Marked().parseInline(text));
 const home = swap(read(path.join(SITE, 'index.html'))).replace(/<!-- ([\w ]+) -->/g, (all, name) => parts[name] ?? all);
 if (!home.includes('<link rel="stylesheet" href="site.css">')) { throw new Error('site/index.html: no site.css link to inline'); }
 if (!home.includes('<!-- json-ld -->')) { throw new Error('site/index.html: no place for the JSON-LD'); }
-write('index.html', home.replace('<!-- json-ld -->', () => jsonLd(
-  webPage({ url: '/', title: 'mossflux', description: /<meta name="description" content="([^"]*)"/.exec(home)[1], date: updated('site/index.html'), image: '/og.jpg', about: { '@id': `${ORIGIN}/#software` } }),
-  program,
-  sourceCode, faqPage('/', facts.product.faq.map(([question, answer]) => ({ question, html: new Marked().parseInline(answer) }))))).replace('<link rel="stylesheet" href="site.css">', () => `<style>${css['site.css']}</style>\n${ANALYTICS}`));
 
 // ------------------------------------------------------------------ docs
 
@@ -214,13 +216,14 @@ function renderPage(page, md = read(path.join(ROOT, page.src))) {
   const html = marked.parse(md);
   const first = marked.lexer(md).find((t) => t.type === 'paragraph');
   const description = first ? plain(marked.parseInline(first.text)).replace(/\s+/g, ' ').trim() : title;
-  return { ...page, title, toc, ids, description, body: html, markdown: markdownCopy(md, page.src), date: updated(page.src) };
+  return { ...page, title, toc, ids, description, body: html, date: updated(page.src) };
 }
+const renderFile = (page) => ({ ...renderPage(page), markdown: markdownCopy(read(path.join(ROOT, page.src)), page.src) });
 
 checkKeyFacts();
-const docs = PAGES.map((p) => renderPage(p));
+const docs = PAGES.map(renderFile);
 const standalone = STANDALONE.map((p) => (p.ext === 'md'
-  ? { ...renderPage({ ...p, src: `site/${p.src}` }), ...p }
+  ? { ...renderFile({ ...p, src: `site/${p.src}` }), ...p }
   : { ...p, body: read(path.join(SITE, p.src)).trim() }));
 for (const [src, url] of anchors) {
   const [p, id] = url.split('#');
@@ -309,7 +312,7 @@ ${imageSize ? '<meta property="og:image:width" content="1200">\n<meta property="
 <style>${css['docs.css']}</style>
 ${ANALYTICS}`;
 
-const LINKS = [['/docs/', 'Docs'], ['/blog/', 'Blog']];
+const LINKS = [['/docs/', 'Docs'], ['/tools/', 'Tools'], ['/blog/', 'Blog']];
 const topbar = (url = '') => `<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="logo" href="/"><span class="mark" aria-hidden="true"></span>mossflux</a>
@@ -329,12 +332,12 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
 const crumbs = (trail) => `<nav class="crumb" aria-label="Breadcrumb"><ol>${trail.slice(0, -1).map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('')}</ol></nav>`;
 
 const FOOTER = [
-  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/pricing', 'Pricing'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
+  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/pricing', 'Pricing'], ['/docs/agents', 'For AI agents'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
   ['Learn', [['/blog/', 'Blog'], ['/glossary', 'Glossary'], ['/smarts-patterns', 'SMARTS patterns'], ['/tools/', 'Free tools']]],
   ['Project', [['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms'], ['/llms.txt', 'llms.txt'], [REPO, 'GitHub']]],
 ];
 const footerFor = (known) => `<footer class="foot">
-  <p>mossflux is free and open source, MIT or Apache-2.0.</p>
+  <p>mossflux is free and open source, MIT or Apache-2.0. Demo data: ChEMBL 37, CC BY-SA 3.0.</p>
   <nav aria-label="Footer">${FOOTER.map(([group, links]) => `<div><p>${group}</p><ul>${links.filter(([to]) => !/^\/[^.]*$/.test(to) || known.has(to)).map(([to, label]) =>
     `<li><a href="${to}">${label}</a></li>`).join('')}</ul></div>`).join('')}</nav>
 </footer>`;
@@ -375,11 +378,17 @@ ${footer}
 }
 
 // Every address of the site, for the footer and for titles of related pages.
-const content = loadPages({ root: ROOT, facts });
+const content = loadPages({ root: ROOT, facts, parts: { 'smarts-tables': smartsTables } });
 const posts = readPosts(ROOT);
 const titles = new Map([...docs.map((d) => [d.url, d.title]), ...STANDALONE.map((p) => [p.url, p.title]),
   ['/blog/', 'Blog'], ...posts.map((p) => [p.url, p.title]), ...content.map((p) => [p.url, p.h1])]);
 const footer = footerFor(titles);
+
+write('index.html', home.replace('<!-- json-ld -->', () => jsonLd(
+  webPage({ url: '/', title: 'mossflux', description: /<meta name="description" content="([^"]*)"/.exec(home)[1], date: updated('site/index.html'), image: '/og.jpg', about: { '@id': `${ORIGIN}/#software` } }),
+  program,
+  sourceCode, faqPage('/', facts.product.faq.map(([question, answer]) => ({ question, html: new Marked().parseInline(answer) }))))).replace('<link rel="stylesheet" href="site.css">', () => `<style>${css['site.css']}</style>\n${ANALYTICS}`).replace('<!-- footer -->', () => footer));
+
 
 docs.forEach((d, i) => {
   write(`${d.url === '/docs/' ? '/docs/index' : d.url}.html`, docPage(d, i));
@@ -417,7 +426,10 @@ ${footer}
 `);
 }
 
-const contentPages = buildPages(content, { write, esc, head, topbar, footer, crumbs, css, script: (rel) => assets.get(rel), renderPage, updated, shareImage, titles });
+const contentPages = buildPages(content, { write, esc, plain, head, topbar, footer, crumbs, css, script: (rel) => assets.get(rel), renderPage, updated, shareImage, titles });
+
+write('smarts-patterns.txt', smartsFile);
+write('smarts-patterns.csv', smartsCsv);
 
 const blog = await buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage });
 
@@ -452,6 +464,7 @@ ${['/docs/api', '/docs/cli', '/docs/deploy'].map((u) => llmsLink(u)).join('\n')}
 ## Optional
 
 ${['/docs/benchmarks', '/docs/correctness', '/docs/design', '/docs/security', '/docs/development'].map((u) => llmsLink(u)).join('\n')}
+${['/tools/', '/smarts-patterns', '/glossary', '/compare/'].map((u) => llmsLink(u)).join('\n')}
 - [Blog](${ORIGIN}/blog/index.md): ${blog.count} articles on molecular similarity, SMARTS and running mossflux.
 - [Source](${REPO})
 `);
