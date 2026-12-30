@@ -34,7 +34,7 @@ use mossflux_substruct::{
 };
 use rayon::prelude::*;
 
-use crate::{fmt_int, CliError, OutputFormat};
+use crate::{fmt_int, write_json, CliError, OutputFormat};
 
 /// The corpus flags shared by `substruct`, `exact` and `formula`.
 #[derive(clap::Args)]
@@ -288,6 +288,95 @@ fn read_queries(a: &SubstructArgs) -> Result<Vec<String>, CliError> {
     Ok(queries)
 }
 
+/// Writes the answer to each query of one run, in the format of the run.
+struct Answers<'a> {
+    rows: &'a [Row],
+    format: OutputFormat,
+    /// Hits written per query. `None` writes the count alone.
+    limit: Option<usize>,
+}
+
+impl<'a> Answers<'a> {
+    fn new(a: &CorpusArgs, count_only: bool, rows: &'a [Row]) -> Self {
+        Answers {
+            rows,
+            format: a.format,
+            limit: (!count_only).then_some(a.limit),
+        }
+    }
+
+    fn header(&self, out: &mut impl Write) -> Result<(), CliError> {
+        match (self.format, self.limit) {
+            (OutputFormat::Tsv, None) => writeln!(out, "query\thits")?,
+            (OutputFormat::Tsv, Some(_)) => writeln!(out, "query\tid\tsmiles")?,
+            (OutputFormat::Text | OutputFormat::Json, _) => {}
+        }
+        Ok(())
+    }
+
+    /// `hits` are index rows, and `kept` maps them to input rows.
+    fn write(
+        &self,
+        out: &mut impl Write,
+        query: &str,
+        hits: &[u32],
+        kept: &[usize],
+        ms: f64,
+    ) -> Result<(), CliError> {
+        let shown = self.limit.map_or(0, |l| hits.len().min(l));
+        let shown_rows = hits[..shown].iter().map(|&h| &self.rows[kept[h as usize]]);
+        let summary = format!(
+            "{} hits for {query} in {ms:.3} ms",
+            fmt_int(hits.len() as u64)
+        );
+        match self.format {
+            OutputFormat::Text => {
+                match self.limit {
+                    None => writeln!(out, "{summary}")?,
+                    Some(_) => writeln!(out, "{summary} (showing {shown})")?,
+                }
+                for r in shown_rows {
+                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
+                }
+            }
+            OutputFormat::Tsv => {
+                eprintln!("{summary}");
+                if self.limit.is_none() {
+                    writeln!(out, "{query}\t{}", hits.len())?;
+                }
+                for r in shown_rows {
+                    writeln!(out, "{query}\t{}\t{}", r.id, r.smiles)?;
+                }
+            }
+            OutputFormat::Json => {
+                #[derive(serde::Serialize)]
+                struct Hit<'a> {
+                    id: &'a str,
+                    smiles: &'a str,
+                }
+                #[derive(serde::Serialize)]
+                struct Answer<'a> {
+                    query: &'a str,
+                    count: usize,
+                    #[serde(skip_serializing_if = "Option::is_none")]
+                    hits: Option<Vec<Hit<'a>>>,
+                }
+                let hits_shown = shown_rows.map(|r| Hit {
+                    id: &r.id,
+                    smiles: &r.smiles,
+                });
+                let answer = Answer {
+                    query,
+                    count: hits.len(),
+                    hits: self.limit.is_some().then(|| hits_shown.collect()),
+                };
+                write_json(out, &answer)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Entry point for `mossflux substruct`.
 pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
     // Parse every query before the build, so a typo fails fast.
@@ -302,16 +391,8 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
     };
 
     let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
-    let a_limit = a.corpus.limit;
-    let a_format = a.corpus.format;
-
-    if a_format == OutputFormat::Tsv {
-        if a.count {
-            writeln!(out, "query\thits")?;
-        } else {
-            writeln!(out, "query\tid\tsmiles")?;
-        }
-    }
+    let answers = Answers::new(&a.corpus, a.count, &rows);
+    answers.header(out)?;
     for q in &queries {
         let t = Instant::now();
         let limits = timeout.map_or(SearchLimits::none(), SearchLimits::timeout);
@@ -325,37 +406,7 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
                 e => format!("SMARTS {q:?}: {e}"),
             })?;
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        let shown = if a.count { 0 } else { hits.len().min(a_limit) };
-        match a_format {
-            OutputFormat::Text if a.count => {
-                writeln!(
-                    out,
-                    "{} hits for {q} in {ms:.3} ms",
-                    fmt_int(hits.len() as u64)
-                )?;
-            }
-            OutputFormat::Text => {
-                writeln!(
-                    out,
-                    "{} hits for {q} in {ms:.3} ms (showing {shown})",
-                    fmt_int(hits.len() as u64)
-                )?;
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
-                }
-            }
-            OutputFormat::Tsv => {
-                eprintln!("{} hits for {q} in {ms:.3} ms", fmt_int(hits.len() as u64));
-                if a.count {
-                    writeln!(out, "{q}\t{}", hits.len())?;
-                }
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "{q}\t{}\t{}", r.id, r.smiles)?;
-                }
-            }
-        }
+        answers.write(out, q, &hits, &kept, ms)?;
     }
     Ok(())
 }
@@ -449,9 +500,8 @@ pub fn run_exact(a: ExactArgs, out: &mut impl Write) -> Result<(), CliError> {
     let timeout = seconds(a.timeout)?;
     let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
 
-    if a.corpus.format == OutputFormat::Tsv {
-        writeln!(out, "query	id	smiles")?;
-    }
+    let answers = Answers::new(&a.corpus, false, &rows);
+    answers.header(out)?;
     for q in &a.query {
         let t = Instant::now();
         let limits = timeout.map_or(SearchLimits::none(), SearchLimits::timeout);
@@ -459,27 +509,7 @@ pub fn run_exact(a: ExactArgs, out: &mut impl Write) -> Result<(), CliError> {
             .install(|| idx.exact_search(q, limits))
             .map_err(|e| format!("SMILES {q:?}: {e}"))?;
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        let shown = hits.len().min(a.corpus.limit);
-        match a.corpus.format {
-            OutputFormat::Text => {
-                writeln!(
-                    out,
-                    "{} hits for {q} in {ms:.3} ms (showing {shown})",
-                    fmt_int(hits.len() as u64)
-                )?;
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
-                }
-            }
-            OutputFormat::Tsv => {
-                eprintln!("{} hits for {q} in {ms:.3} ms", fmt_int(hits.len() as u64));
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "{q}\t{}\t{}", r.id, r.smiles)?;
-                }
-            }
-        }
+        answers.write(out, q, &hits, &kept, ms)?;
     }
     Ok(())
 }
@@ -534,55 +564,13 @@ pub fn run_formula(a: FormulaArgs, out: &mut impl Write) -> Result<(), CliError>
         t.elapsed().as_secs_f64()
     );
 
-    if a.corpus.format == OutputFormat::Tsv {
-        if a.count {
-            writeln!(out, "query\thits")?;
-        } else {
-            writeln!(out, "query\tid\tsmiles")?;
-        }
-    }
+    let answers = Answers::new(&a.corpus, a.count, &rows);
+    answers.header(out)?;
     for (text, q) in a.query.iter().zip(&queries) {
         let t = Instant::now();
         let hits = pool.install(|| index.search(q));
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        let shown = if a.count {
-            0
-        } else {
-            hits.len().min(a.corpus.limit)
-        };
-        match a.corpus.format {
-            OutputFormat::Text if a.count => {
-                writeln!(
-                    out,
-                    "{} hits for {text} in {ms:.3} ms",
-                    fmt_int(hits.len() as u64)
-                )?;
-            }
-            OutputFormat::Text => {
-                writeln!(
-                    out,
-                    "{} hits for {text} in {ms:.3} ms (showing {shown})",
-                    fmt_int(hits.len() as u64)
-                )?;
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
-                }
-            }
-            OutputFormat::Tsv => {
-                eprintln!(
-                    "{} hits for {text} in {ms:.3} ms",
-                    fmt_int(hits.len() as u64)
-                );
-                if a.count {
-                    writeln!(out, "{text}\t{}", hits.len())?;
-                }
-                for &h in &hits[..shown] {
-                    let r = &rows[kept[h as usize]];
-                    writeln!(out, "{text}\t{}\t{}", r.id, r.smiles)?;
-                }
-            }
-        }
+        answers.write(out, text, &hits, &kept, ms)?;
     }
     Ok(())
 }

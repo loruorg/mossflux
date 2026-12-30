@@ -10,26 +10,25 @@
 //! | GET, POST | `/v1/exact` | `smiles`, `limit`, `offset`, `timeout_ms`, `db` |
 //! | GET, POST | `/v1/formula` | `formula`, `limit`, `offset`, `db` |
 //! | GET, POST | `/v1/molecule` | `smiles` |
-//!
-//! Every search endpoint also takes `format` in the query string: `json`
-//! (default), `tsv`, `csv` or `smi`.
 //! | GET | `/v1/databases/{db}/molecules/{id}` | |
 //! | POST | `/mcp` | MCP JSON-RPC (streamable HTTP, JSON responses) |
+//!
+//! Every search endpoint also takes `format` in the query string: `json`
+//! (default), `tsv`, `csv` or `smi`. Every error is JSON that says what to
+//! change, also for a wrong path or method.
 
 use std::sync::Arc;
 
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, Method, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::extract::{FromRequest, Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
-
-use serde::Deserialize;
 
 use crate::db::{
     ExactRequest, FormulaRequest, MoleculeRequest, SimilarityRequest, SubstructureRequest,
@@ -182,15 +181,37 @@ fn reply<T: Serialize + TextRows>(f: FormatParam, r: Result<T, ApiError>) -> Res
         Format::Smi => "text/plain; charset=utf-8",
     };
     (
-        [(axum::http::header::CONTENT_TYPE, content_type)],
+        [(header::CONTENT_TYPE, content_type)],
         to_text(f.format, &value),
     )
         .into_response()
 }
 
-fn body<T>(r: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
-    r.map(|Json(v)| v)
-        .map_err(|e| ApiError::bad_request(e.body_text()))
+/// A request: its fields from the query string (`GET`) or a JSON body (`POST`),
+/// and the `format` from the query string of either.
+struct Input<T> {
+    fields: T,
+    format: FormatParam,
+}
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Input<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, ApiError> {
+        let Query(format) =
+            Query::try_from_uri(req.uri()).map_err(|e| ApiError::bad_request(e.body_text()))?;
+        let fields = if req.method() == Method::POST {
+            let Json(fields) = Json::from_request(req, state)
+                .await
+                .map_err(|e| ApiError::bad_request(e.body_text()))?;
+            fields
+        } else {
+            let Query(fields) =
+                Query::try_from_uri(req.uri()).map_err(|e| ApiError::bad_request(e.body_text()))?;
+            fields
+        };
+        Ok(Input { fields, format })
+    }
 }
 
 /// The HTTP router. `cors_origins` empty allows any origin.
@@ -216,25 +237,74 @@ pub fn router(engine: Arc<Engine>, cors_origins: &[String]) -> Router {
         .route("/ready", get(ready))
         .route("/v1/databases", get(databases))
         .route("/v1/databases/{db}/molecules/{id}", get(lookup))
-        .route("/v1/similarity", get(similarity_get).post(similarity))
-        .route("/v1/substructure", get(substructure_get).post(substructure))
-        .route("/v1/exact", get(exact_get).post(exact))
-        .route("/v1/formula", get(formula_get).post(formula))
-        .route("/v1/molecule", get(molecule_get).post(molecule))
-        .route("/mcp", post(mcp_http).get(mcp_get))
+        .route("/v1/similarity", get(similarity).post(similarity))
+        .route("/v1/substructure", get(substructure).post(substructure))
+        .route("/v1/exact", get(exact).post(exact))
+        .route("/v1/formula", get(formula).post(formula))
+        .route("/v1/molecule", get(molecule).post(molecule))
+        .route("/mcp", post(mcp_http))
+        .route("/robots.txt", get(|| async { "User-agent: *\nAllow: /\n" }))
+        .route(
+            "/llms.txt",
+            get(|| async { Redirect::permanent("https://mossflux.com/llms.txt") }),
+        )
+        .fallback(no_route)
+        .method_not_allowed_fallback(wrong_method)
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         .layer(cors)
         .with_state(engine)
 }
 
+const ENDPOINTS: [&str; 8] = [
+    "/v1/databases",
+    "/v1/databases/{db}/molecules/{id}",
+    "/v1/similarity",
+    "/v1/substructure",
+    "/v1/exact",
+    "/v1/formula",
+    "/v1/molecule",
+    "/mcp",
+];
+const DOCS: &str = "https://mossflux.com/docs/api";
+
 async fn index() -> Json<serde_json::Value> {
     Json(json!({
         "name": "mossflux",
         "version": env!("CARGO_PKG_VERSION"),
-        "endpoints": ["/v1/databases", "/v1/similarity", "/v1/substructure", "/v1/exact",
-                      "/v1/formula", "/v1/molecule", "/mcp"],
-        "docs": "https://mossflux.com/docs/api"
+        "endpoints": ENDPOINTS,
+        "docs": DOCS,
+        "agents": "https://mossflux.com/docs/agents.md"
     }))
+}
+
+async fn no_route(uri: Uri) -> impl IntoResponse {
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({
+            "error": format!("there is no {}: see endpoints", uri.path()),
+            "endpoints": ENDPOINTS,
+            "docs": DOCS
+        })),
+    )
+}
+
+async fn wrong_method(method: Method, uri: Uri) -> impl IntoResponse {
+    let allow = match uri.path() {
+        "/mcp" => "POST",
+        "/v1/similarity" | "/v1/substructure" | "/v1/exact" | "/v1/formula" | "/v1/molecule" => {
+            "GET, POST"
+        }
+        _ => "GET",
+    };
+    let what = match uri.path() {
+        "/mcp" => "this is the MCP endpoint: an MCP client sends it JSON-RPC with POST".to_string(),
+        path => format!("{path} does not take {method}: use {allow}"),
+    };
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(header::ALLOW, allow)],
+        Json(json!({"error": what, "docs": DOCS})),
+    )
 }
 
 async fn ready(State(e): State<Arc<Engine>>) -> Response {
@@ -263,108 +333,34 @@ async fn lookup(
     e.lookup(Some(db), id).await.map(Json)
 }
 
-async fn similarity(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    req: Result<Json<SimilarityRequest>, JsonRejection>,
-) -> Response {
-    match body(req) {
-        Ok(req) => reply(f, e.similarity(req).await),
-        Err(e) => e.into_response(),
-    }
+async fn similarity(State(e): State<Arc<Engine>>, i: Input<SimilarityRequest>) -> Response {
+    reply(i.format, e.similarity(i.fields).await)
 }
 
-async fn similarity_get(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    Query(req): Query<SimilarityRequest>,
-) -> Response {
-    reply(f, e.similarity(req).await)
+async fn substructure(State(e): State<Arc<Engine>>, i: Input<SubstructureRequest>) -> Response {
+    reply(i.format, e.substructure(i.fields).await)
 }
 
-async fn substructure(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    req: Result<Json<SubstructureRequest>, JsonRejection>,
-) -> Response {
-    match body(req) {
-        Ok(req) => reply(f, e.substructure(req).await),
-        Err(e) => e.into_response(),
-    }
+async fn exact(State(e): State<Arc<Engine>>, i: Input<ExactRequest>) -> Response {
+    reply(i.format, e.exact(i.fields).await)
 }
 
-async fn substructure_get(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    Query(req): Query<SubstructureRequest>,
-) -> Response {
-    reply(f, e.substructure(req).await)
-}
-
-async fn exact(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    req: Result<Json<ExactRequest>, JsonRejection>,
-) -> Response {
-    match body(req) {
-        Ok(req) => reply(f, e.exact(req).await),
-        Err(e) => e.into_response(),
-    }
-}
-
-async fn exact_get(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    Query(req): Query<ExactRequest>,
-) -> Response {
-    reply(f, e.exact(req).await)
-}
-
-async fn formula(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    req: Result<Json<FormulaRequest>, JsonRejection>,
-) -> Response {
-    match body(req) {
-        Ok(req) => reply(f, e.formula(req).await),
-        Err(e) => e.into_response(),
-    }
-}
-
-async fn formula_get(
-    State(e): State<Arc<Engine>>,
-    Query(f): Query<FormatParam>,
-    Query(req): Query<FormulaRequest>,
-) -> Response {
-    reply(f, e.formula(req).await)
+async fn formula(State(e): State<Arc<Engine>>, i: Input<FormulaRequest>) -> Response {
+    reply(i.format, e.formula(i.fields).await)
 }
 
 async fn molecule(
     State(e): State<Arc<Engine>>,
-    req: Result<Json<MoleculeRequest>, JsonRejection>,
+    i: Input<MoleculeRequest>,
 ) -> Reply<crate::db::MoleculeResponse> {
-    e.molecule(&body(req)?).map(Json)
+    e.molecule(&i.fields).map(Json)
 }
 
-async fn molecule_get(
-    State(e): State<Arc<Engine>>,
-    Query(req): Query<MoleculeRequest>,
-) -> Reply<crate::db::MoleculeResponse> {
-    e.molecule(&req).map(Json)
-}
-
-async fn mcp_http(State(e): State<Arc<Engine>>, body: String) -> Response {
-    match mcp::handle_message(&e, &body).await {
-        Some(reply) => (
-            [(axum::http::header::CONTENT_TYPE, "application/json")],
-            reply,
-        )
-            .into_response(),
+async fn mcp_http(State(e): State<Arc<Engine>>, headers: HeaderMap, body: String) -> Response {
+    match mcp::handle_http(&e, &headers, &body).await {
+        Some((status, reply)) => {
+            (status, [(header::CONTENT_TYPE, "application/json")], reply).into_response()
+        }
         None => StatusCode::ACCEPTED.into_response(),
     }
-}
-
-/// This server sends no server-initiated messages, so there is no SSE stream.
-async fn mcp_get() -> StatusCode {
-    StatusCode::METHOD_NOT_ALLOWED
 }
