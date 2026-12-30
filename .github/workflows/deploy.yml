@@ -14,6 +14,7 @@ on:
       - SECURITY.md
       - README.md
       - crates/mossflux-cli/src/instructions.md
+      - crates/mossflux-cli/Cargo.toml # the version in the pages
       - wrangler.jsonc
       - .github/workflows/deploy.yml
   workflow_dispatch:

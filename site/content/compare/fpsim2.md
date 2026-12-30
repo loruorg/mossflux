@@ -23,7 +23,7 @@ Use FPSim2 when your work is in Python with RDKit and you only need similarity. 
 
 | | mossflux | FPSim2 |
 | --- | --- | --- |
-| Version | 0.1.0 | {{competitors.fpsim2.version}}, {{competitors.fpsim2.released}} |
+| Version | {{product.version}} | {{competitors.fpsim2.version}}, {{competitors.fpsim2.released}} |
 | Runs as | One program: command line and server | {{competitors.fpsim2.form}} |
 | Similarity | Threshold and k nearest | Threshold and top k |
 | Coefficients | Tanimoto, Dice, cosine, Tversky | {{competitors.fpsim2.coefficients}} |

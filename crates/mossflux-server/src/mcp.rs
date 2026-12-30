@@ -140,7 +140,10 @@ static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
             "molecule_properties",
             "Molecule properties",
             "Formula, molecular weight, atom, bond and ring counts of a SMILES.",
-            json!({"smiles": {"type": "string", "description": "The molecule as SMILES."}}),
+            json!({
+                "smiles": {"type": "string", "description": "The molecule as SMILES."},
+                "fingerprint": {"type": "boolean", "description": "Also return the 2048-bit similarity fingerprint in hex, as in an FPS file. Default false."}
+            }),
             &["smiles"],
         ),
         tool(
