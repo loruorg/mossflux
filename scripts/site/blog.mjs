@@ -1,5 +1,6 @@
 // The blog: one page per post in blog/{slug}.md, the index (newest first, 20
-// per page), an RSS feed, and the post URLs for the sitemap and llms.txt.
+// per page), one page per topic, an RSS feed, and the URLs for the sitemap and
+// llms.txt.
 // Files in blog/{slug}/ (images) are served at /blog/{slug}/.
 // Front matter: title, description, publishDate (YYYY-MM-DD), and optionally
 // updatedDate, tags, faq [{question, answer}], author, image, image_alt and
@@ -11,18 +12,44 @@ import markedFootnote from 'marked-footnote';
 import GithubSlugger from 'github-slugger';
 import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
+import { imageSize } from 'image-size';
+import { ORIGIN, breadcrumbs, jsonLd, seoTitle, webPage } from './schema.mjs';
 
 const PER_PAGE = 20;
 const WPM = 230;
 
-export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar, footer, css, assets, shiki, shareImage }) {
+// Each post belongs to the first topic whose `match` finds something in its
+// slug. The last topic takes the rest. New posts need no change here.
+const TOPICS = [
+  { slug: 'search-tools', label: 'Search tools', title: 'Molecular search tools compared', match: /fpsim2|chemfp-similarity|vs-chemfp|vs-rdkit|alternatives|software|license/,
+    description: 'RDKit, chemfp, FPSim2, Arthor and mossflux side by side: what each tool searches, how fast, under which license, and which one fits a job.',
+    intro: 'Which program should search your compound library? These articles compare RDKit, chemfp, FPSim2, Arthor and mossflux. The [benchmarks](/docs/benchmarks) have the measured speed, with the machine and the data of each run.' },
+  { slug: 'servers', label: 'APIs and MCP', title: 'Molecular search servers, APIs and MCP', match: /mcp|api|docker|server|service|deployment|self-hosted/,
+    description: 'Serve molecular similarity and substructure search over REST, gRPC or MCP: setup, sizing, Docker and Kubernetes, and access for AI agents.',
+    intro: 'How to put molecular search behind an address that a web app, a script or an AI agent can call. The [API reference](/docs/api) lists each request field, and [Deploy](/docs/deploy) has the Docker and Kubernetes files.' },
+  { slug: 'chembl', label: 'ChEMBL', title: 'Searching ChEMBL on your own computer', match: /chembl/,
+    description: 'Search ChEMBL by similarity, substructure or SMILES on your own machine: the files to download, the memory you need and the commands.',
+    intro: 'ChEMBL 37 has 2.9 million compounds, and one SMILES file holds them all. These articles show how to search it locally. To try a search first, use the [demo](/#demo), which runs on the same data.' },
+  { slug: 'smarts', label: 'SMARTS', title: 'SMARTS and substructure search', match: /smarts|smiles|substructure|subgraph/,
+    description: 'Write SMARTS patterns that match what you mean, find functional groups, and keep substructure search exact and inside a deadline.',
+    intro: 'How to write a SMARTS pattern that finds the right molecules and no others, and what a substructure search does with it.' },
+  { slug: 'fingerprints', label: 'Fingerprints', title: 'Molecular fingerprints: Morgan, ECFP4 and FPS files', match: /fingerprint|morgan|ecfp|fps/,
+    description: 'Morgan and ECFP fingerprints explained: radius, width, folding, salts, FPS files, and why two toolkits give different bits for one molecule.',
+    intro: 'A similarity score depends on the fingerprint behind it. These articles explain Morgan and ECFP fingerprints, their settings, and what changes when you move them between programs.' },
+  { slug: 'similarity', label: 'Similarity', title: 'Similarity search and Tanimoto scores', match: /./,
+    description: 'Tanimoto, Dice and cosine scores, how to choose a cutoff, and how an index makes similarity search fast without losing a hit.',
+    intro: 'What a Tanimoto score says about two molecules, where to put the cutoff, and how a search can skip most of a library and still return every hit.' },
+];
+
+const local = (href) => {
+  if (/^([a-z][a-z0-9+.-]*:|#|\/\/|\/)/i.test(href)) { return href; }
+  return path.posix.join('/blog/', href).replace(/\.mdx?(?=$|#)/, '');
+};
+
+/** The posts, newest first: front matter and Markdown body. */
+export function readPosts(ROOT) {
   const dir = path.join(ROOT, 'blog');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^[^._].*\.mdx?$/.test(f)) : [];
-  const abs = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
-  const local = (href) => {
-    if (/^([a-z][a-z0-9+.-]*:|#|\/\/|\/)/i.test(href)) { return href; }
-    return path.posix.join('/blog/', href).replace(/\.mdx?(?=$|#)/, '');
-  };
   const day = (v, file, key) => {
     if (v instanceof Date) { v = v.toISOString(); }
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? '').trim());
@@ -30,14 +57,9 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
     if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== m[0]) { throw new Error(`blog/${file}: ${key} must be YYYY-MM-DD`); }
     return m[0];
   };
-  const human = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-  const time = (d) => `<time datetime="${d}">${human(d)}</time>`;
   const str = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 
-  // Code languages the posts use, loaded once into the shared highlighter.
-  const langs = new Set();
-
-  const posts = files.map((file) => {
+  return files.map((file) => {
     const slug = file.replace(/\.mdx?$/, '');
     if (!/^[a-z0-9][a-z0-9._-]*$/i.test(slug) || slug === 'index') { throw new Error(`blog/${file}: the file name is not a usable slug`); }
     const raw = fs.readFileSync(path.join(dir, file), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -47,9 +69,6 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
     const body = raw.slice(fm[0].length);
     const title = str(data.title);
     if (!title) { throw new Error(`blog/${file}: no title`); }
-    for (const m of body.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)) {
-      if (bundledLanguages[m[1].toLowerCase()]) { langs.add(m[1].toLowerCase()); }
-    }
     const tags = (Array.isArray(data.tags) ? data.tags : typeof data.tags === 'string' ? data.tags.split(',') : []).map(str).filter(Boolean);
     const faq = (Array.isArray(data.faq) ? data.faq : [])
       .map((f) => ({ question: str(f?.question), answer: str(f?.answer) }))
@@ -65,8 +84,26 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
       imageAlt: str(data.image_alt),
       schema: str(data.schema_json),
       url: `/blog/${slug}`,
+      topic: TOPICS.find((t) => t.match.test(slug)),
     };
-  });
+  }).sort((a, b) => b.date.localeCompare(a.date) || (b.updated || b.date).localeCompare(a.updated || a.date) || a.title.localeCompare(b.title));
+}
+
+export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage }) {
+  const dir = path.join(ROOT, 'blog');
+  const abs = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
+  const human = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const time = (d) => `<time datetime="${d}">${human(d)}</time>`;
+  // The size of an image in blog/, so that the page keeps its place while it loads.
+  const size = (src) => {
+    const file = path.join(ROOT, src);
+    if (!src.startsWith('/blog/') || !fs.existsSync(file)) { return ''; }
+    const { width, height } = imageSize(fs.readFileSync(file));
+    return ` width="${width}" height="${height}"`;
+  };
+
+  // Code languages the posts use, loaded once into the shared highlighter.
+  const langs = new Set(posts.flatMap((p) => [...p.body.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)].map((m) => m[1].toLowerCase())).filter((l) => bundledLanguages[l]));
   for (const l of langs) { await shiki.loadLanguage(l); }
 
   // ------------------------------------------------------------------ render
@@ -83,11 +120,13 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
           section = plain(inner);
           return `<h${level} id="${id}"><a class="h" href="#${id}">${inner}</a></h${level}>\n`;
         },
-        link({ href, title: t, tokens }) {
+        link({ raw, href, title: t, tokens }) {
+          // A SMARTS branch in the text, such as [CX3](=[OX1]), looks like a link.
+          if (!/^(https?:|mailto:|[/#])/i.test(href) && !fs.existsSync(path.join(ROOT, local(href)))) { return esc(raw); }
           return `<a href="${esc(local(href))}"${t ? ` title="${esc(t)}"` : ''}>${this.parser.parseInline(tokens)}</a>`;
         },
         image({ href, title: t, text }) {
-          return `<img src="${esc(local(href))}" alt="${esc(text)}"${t ? ` title="${esc(t)}"` : ''} loading="lazy" decoding="async">`;
+          return `<img src="${esc(local(href))}" alt="${esc(text)}"${size(local(href))}${t ? ` title="${esc(t)}"` : ''} loading="lazy" decoding="async">`;
         },
         code({ text, lang }) {
           const l = (lang || '').trim().toLowerCase();
@@ -130,14 +169,13 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
         `<h3>${esc(f.question)}</h3>\n${f.html}`).join('\n')}</section>\n`;
     }
   }
-  posts.sort((a, b) => b.date.localeCompare(a.date) || (b.updated || b.date).localeCompare(a.updated || a.date) || a.title.localeCompare(b.title));
-
   // ------------------------------------------------------------------ pages
 
   const blogCss = `<style>${css['blog.css']}</style>`;
   const rss = `<link rel="alternate" type="application/rss+xml" title="mossflux blog" href="${ORIGIN}/blog/rss.xml">`;
   const tagList = (tags) => (tags.length ? `<ul class="tags" aria-label="Tags">${tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
   const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
+  const topicUrl = (t) => `/blog/topics/${t.slug}`;
   const cta = `<aside class="cta" aria-labelledby="cta-h">
   <p class="cta-h" id="cta-h">Exact search at billions of molecules per second</p>
   <p>mossflux runs Tanimoto similarity and SMARTS substructure search in Rust. Every result matches a brute-force scan.</p>
@@ -146,7 +184,7 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
 
   function related(p) {
     const others = posts.filter((o) => o !== p);
-    const shared = (o) => o.tags.filter((t) => p.tags.includes(t)).length;
+    const shared = (o) => (o.topic === p.topic ? 10 : 0) + o.tags.filter((t) => p.tags.includes(t)).length;
     return others.map((o, i) => ({ o, s: shared(o), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 3).map((x) => x.o);
   }
 
@@ -171,32 +209,29 @@ export async function buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar,
         ...(p.faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.faq.map((f) => ({
           '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.html } })) }] : []),
       ]);
-    const crumbs = ld({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Blog', item: `${ORIGIN}/blog/` },
-      { '@type': 'ListItem', position: 2, name: p.title, item: ORIGIN + p.url },
-    ] });
+    const trail = [['mossflux', '/'], ['Blog', '/blog/'], [p.topic.label, topicUrl(p.topic)], [p.title, p.url]];
     const more = related(p);
-    write(`${p.url}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: share,
+    write(`${p.url}.html`, `${head({ title: seoTitle(p.title), description: p.description, url: p.url, image: share,
       imageAlt: p.image ? p.imageAlt || p.title : p.title, imageSize: !p.image })}
 ${blogCss}
 <meta property="article:published_time" content="${p.date}">
 ${p.updated ? `<meta property="article:modified_time" content="${p.updated}">\n` : ''}${p.tags.map((t) => `<meta property="article:tag" content="${esc(t)}">\n`).join('')}${rss}
 ${schema}
-${crumbs}
+${ld({ '@context': 'https://schema.org', ...breadcrumbs(trail) })}
 <script src="${assets.get('docs.js')}" defer></script>
 </head>
 <body>
-${topbar(false, true)}
+${topbar('/blog/')}
 <main id="main" class="blog" tabindex="-1">
+  ${crumbs(trail)}
   <article class="prose">
-    <nav class="crumb" aria-label="Breadcrumb"><a href="/blog/">Blog</a></nav>
     <h1>${esc(p.title)}</h1>
     <p class="meta">${time(p.date)}${p.updated ? `<span>Updated ${time(p.updated)}</span>` : ''}<span>${p.minutes} min read</span>${p.author ? `<span>By ${esc(p.author)}</span>` : ''}</p>
     ${tagList(p.tags)}
-${p.image ? `<figure class="hero"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" fetchpriority="high" decoding="async"></figure>\n` : ''}${p.html}${p.faqHtml || ''}
+${p.image ? `<figure class="hero"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}"${size(p.image)} fetchpriority="high" decoding="async"></figure>\n` : ''}${p.html}${p.faqHtml || ''}
   </article>
   ${cta}
-${more.length ? `  <section class="more" aria-labelledby="more-h"><h2 id="more-h">More posts</h2><ul class="posts">${more.map((o) => card(o, 'h3')).join('')}</ul></section>\n` : ''}</main>
+${more.length ? `  <section class="more" aria-labelledby="more-h"><h2 id="more-h">More on ${esc(p.topic.label)}</h2><ul class="posts">${more.map((o) => card(o, 'h3')).join('')}</ul><p><a href="${topicUrl(p.topic)}">All articles: ${esc(p.topic.title)}</a></p></section>\n` : ''}</main>
 ${footer}
 </body>
 </html>
@@ -208,18 +243,19 @@ ${footer}
   const pageUrl = (n) => (n === 1 ? '/blog/' : `/blog/page/${n}`);
   for (let n = 1; n <= pages; n++) {
     const list = posts.slice((n - 1) * PER_PAGE, n * PER_PAGE);
-    const title = n === 1 ? 'Blog · mossflux' : `Blog, page ${n} · mossflux`;
-    const description = 'Articles on exact molecular similarity and substructure search, fingerprints and mossflux.';
+    const title = `Blog: molecular similarity and SMARTS search${n === 1 ? '' : `, page ${n}`} · mossflux`;
+    const description = `Articles on molecular similarity search, SMARTS patterns, fingerprints, ChEMBL and chemistry search APIs, with commands you can run.${n === 1 ? '' : ` Page ${n} of ${pages}.`}`;
     const pn = pages > 1 ? `<nav class="pn" aria-label="Pages">${n > 1 ? `<a class="prev" href="${pageUrl(n - 1)}"><span>Previous</span>Newer posts</a>` : '<span></span>'}${n < pages ? `<a class="next" href="${pageUrl(n + 1)}"><span>Next</span>Older posts</a>` : '<span></span>'}</nav>` : '';
     write(n === 1 ? '/blog/index.html' : `${pageUrl(n)}.html`, `${head({ title, description, url: pageUrl(n), image: '/og.jpg', type: 'website' })}
 ${blogCss}
 ${posts.length ? '' : '<meta name="robots" content="noindex">\n'}${n > 1 ? `<link rel="prev" href="${ORIGIN}${pageUrl(n - 1)}">\n` : ''}${n < pages ? `<link rel="next" href="${ORIGIN}${pageUrl(n + 1)}">\n` : ''}${rss}
-${posts.length ? ld({ '@context': 'https://schema.org', '@type': 'Blog', name: 'mossflux blog', url: `${ORIGIN}/blog/`, description }) : ''}
+${jsonLd({ '@type': 'Blog', '@id': `${ORIGIN}/blog/#blog`, name: 'mossflux blog', url: `${ORIGIN}/blog/`, description, publisher: { '@id': `${ORIGIN}/#organization` } })}
 </head>
 <body>
-${topbar(false, true)}
+${topbar('/blog/')}
 <main id="main" class="blog" tabindex="-1">
   <header class="bh"><h1>Blog${n > 1 ? `<span>Page ${n}</span>` : ''}</h1><a class="act" href="/blog/rss.xml">RSS</a></header>
+  <nav class="topics" aria-label="Topics"><ul>${TOPICS.map((t) => `<li><a href="${topicUrl(t)}">${esc(t.title)}</a></li>`).join('')}</ul></nav>
   ${list.length ? `<ul class="posts">${list.map((p) => card(p)).join('')}</ul>` : '<p class="none">No posts yet.</p>'}
   ${pn}
 </main>
@@ -228,6 +264,30 @@ ${footer}
 </html>
 `);
   }
+
+  // Topic pages: every post of a topic.
+  const topics = TOPICS.map((t) => {
+    const list = posts.filter((p) => p.topic === t);
+    const date = list.map((p) => p.updated || p.date).sort().at(-1);
+    const url = topicUrl(t);
+    const trail = [['mossflux', '/'], ['Blog', '/blog/'], [t.label, url]];
+    write(`${url}.html`, `${head({ title: seoTitle(t.title), description: t.description, url, image: '/og.jpg', type: 'website' })}
+${blogCss}
+${jsonLd(webPage({ type: 'CollectionPage', url, title: t.title, description: t.description, date, trail }), breadcrumbs(trail))}
+</head>
+<body>
+${topbar('/blog/')}
+<main id="main" class="blog" tabindex="-1">
+  ${crumbs(trail)}
+  <article class="prose"><h1>${esc(t.title)}</h1>${markdown(t.intro, new GithubSlugger())}</article>
+  <ul class="posts">${list.map((p) => card(p)).join('')}</ul>
+</main>
+${footer}
+</body>
+</html>
+`);
+    return { url, date, title: t.title, description: t.description };
+  });
 
   // RSS 2.0, newest 50 posts.
   const rfc822 = (d) => new Date(`${d}T00:00:00Z`).toUTCString();
@@ -264,7 +324,7 @@ ${p.tags.map((t) => `    <category>${x(t)}</category>\n`).join('')}  </item>
   return {
     count: posts.length,
     // The index joins the sitemap only once a post exists.
-    urls: posts.length ? [{ url: '/blog/', date: posts.map((p) => p.updated || p.date).sort().at(-1) }, ...posts.map((p) => ({ url: p.url, date: p.updated || p.date }))] : [],
+    urls: posts.length ? [{ url: '/blog/', date: posts.map((p) => p.updated || p.date).sort().at(-1) }, ...topics, ...posts.map((p) => ({ url: p.url, date: p.updated || p.date }))] : [],
     llms: posts.length ? `## Blog\n\n${posts.map((p) => `- [${p.title}](${ORIGIN}${p.url}): ${p.description}`).join('\n')}\n\n` : '',
   };
 }

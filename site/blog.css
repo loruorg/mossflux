@@ -16,6 +16,13 @@
 .pt a:hover { text-decoration: underline; text-decoration-color: rgba(255,255,255,0.42); text-underline-offset: 4px; }
 .pd { margin: 0 0 12px; color: var(--mute); }
 
+/* topics on the index, related pages on content pages */
+.topics ul { display: flex; flex-wrap: wrap; gap: 6px 20px; list-style: none; margin: 0 0 12px; padding: 0; }
+.topics a, .links a { color: var(--mute); text-decoration-color: rgba(255,255,255,0.3); text-underline-offset: 3px; }
+.topics a:hover, .links a:hover { color: #fff; }
+.links { list-style: none; margin: 14px 0 0; padding: 0; }
+.links li { margin: 0 0 8px; }
+
 /* meta line and tags */
 .meta { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0; font: 13px/1.5 var(--mono); color: var(--dim); }
 .meta > span::before { content: "·"; margin: 0 9px; }
@@ -24,10 +31,6 @@
 .prose .tags { margin: 14px 0 0; padding: 0; }
 
 /* post */
-.crumb { margin: 0 0 14px; font-size: 14px; }
-.blog .prose .crumb a { color: var(--mute); text-decoration: none; }
-.blog .prose .crumb a::before { content: "← "; }
-.blog .prose .crumb a:hover { color: #fff; }
 .blog .prose h1 { margin-bottom: 14px; }
 .blog .prose > .meta, .blog .prose > .tags { margin-bottom: 0; }
 .blog .prose > .tags + *, .blog .prose > .meta + :not(.tags) { margin-top: 32px; }
@@ -61,6 +64,7 @@
 .more { max-width: 70ch; margin-top: 56px; }
 .more h2 { margin: 0; font: 11px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .more .pt { font-size: 21px; }
+.more > p { margin: 8px 0 0; }
 .blog .pn { max-width: 70ch; margin-top: 40px; }
 
 @media (max-width: 860px) {

@@ -45,6 +45,15 @@ mossflux.com is built from `site/` (the home page), `docs/` (these pages)
 and `blog/` into `dist/`. Each doc page is also published as Markdown, and
 `/llms.txt` lists them all. Add a new page to `NAV` in `scripts/site/build.mjs`.
 
+A content page is `site/content/{section}/{slug}.md`, served at
+`/{section}/{slug}`. `index.md` is the hub of its section and lists the other
+pages. The front matter keys are at the top of `scripts/site/pages.mjs`.
+`{{a.b}}` prints a value from `site/facts.json`.
+
+The build stops on a broken internal link or anchor, a page that no other page
+links to, and a repeated title or description (`scripts/site/check.mjs`). For
+blog posts it only warns.
+
 A blog post is `blog/{slug}.md`, served at `/blog/{slug}`. Front matter:
 `title`, `description`, `publishDate` (YYYY-MM-DD), and optionally `updatedDate`,
 `tags`, `faq` (a list of `question` and `answer`), `author`, `image`, `image_alt`
@@ -64,7 +73,7 @@ and sends the new and changed pages to IndexNow (`scripts/site/indexnow.mjs`).
 Visit counts: `scripts/site/worker/` reports crawlers and AI agents, the page
 script counts visits without cookies. Neither sends the query of a page address.
 
-The build fails on a broken relative link. Share images need Google Chrome. Without
+Share images need Google Chrome. Without
 it, every page uses `site/og.jpg`.
 
 ## Traps

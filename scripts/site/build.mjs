@@ -11,14 +11,16 @@ import { Marked, Renderer } from 'marked';
 import GithubSlugger from 'github-slugger';
 import { createHighlighter } from 'shiki';
 import * as esbuild from 'esbuild';
-import { buildBlog } from './blog.mjs';
+import { buildBlog, readPosts } from './blog.mjs';
+import { checkSite } from './check.mjs';
+import { buildPages, loadPages } from './pages.mjs';
+import { ORIGIN, article, breadcrumbs, jsonLd, seoTitle, software, sourceCode, webPage } from './schema.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SITE = path.join(ROOT, 'site');
 const DIST = path.join(ROOT, 'dist');
 const OUT = `${DIST}.tmp-${process.pid}`; // swapped into dist/ when complete
 const CACHE = path.join(import.meta.dirname, '.cache');
-const ORIGIN = 'https://mossflux.com';
 const REPO = 'https://github.com/loruorg/mossflux';
 // Cookieless visit counts. The page address can hold a molecule (?q= of the demo)
 // and hits link to their compound, so the query and link clicks are not sent.
@@ -36,6 +38,18 @@ const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => 
   url: slug ? `/docs/${slug}` : '/docs/',
   md: `/docs/${slug || 'index'}.md`,
 })));
+// Search titles and descriptions of the docs. A page that is not here uses its
+// H1 and its first paragraph.
+const SEARCH = {
+  '/docs/': ['mossflux docs: install and run your first search', 'Search ChEMBL 37 with one curl call, serve your own SMILES file with Docker, or install the command line with cargo. Commands and real output for each.'],
+  '/docs/cli': ['mossflux CLI: search SMILES and FPS files', 'Every mossflux command and flag: similarity over chemfp FPS files, SMARTS substructure, exact structure and formula search over SMILES files, and the server.'],
+  '/docs/api': ['Molecular search API: REST, gRPC and MCP · mossflux', 'Request fields, answers and limits of the mossflux API: similarity, SMARTS substructure, exact structure and formula search over REST, gRPC and MCP.'],
+  '/docs/deploy': ['Deploy mossflux with Docker or Kubernetes', 'Run the mossflux server with Docker, Docker Compose or Kubernetes: the image, every setting, the memory per molecule and notes for production.'],
+  '/docs/design': ['How mossflux searches: index, screen and matcher', 'How the mossflux engines work: popcount-sorted fingerprints, BitBound pruning, an inverted bitmap, a path screen, a census of features and a VF2 matcher.'],
+  '/docs/correctness': ['How mossflux proves its answers are exact', 'The rules that keep every mossflux answer equal to a brute-force scan, the tests that check them, and how to run the full gates on ChEMBL.'],
+  '/docs/benchmarks': ['mossflux benchmarks: RDKit, FPSim2 and Arthor', 'Similarity and substructure search speed on ChEMBL 37 against RDKit and FPSim2, and against the published Arthor figures. Machine, data and method for each.'],
+  '/docs/development': ['Build and test mossflux from source', 'Build, test and lint the mossflux Rust workspace, get the ChEMBL 37 datasets, and build the website. With the traps that cost time.'],
+};
 // Standalone pages. The body is site/pages/{slug}.html. Change the date with the text.
 const STANDALONE = [
   { slug: 'privacy', title: 'Privacy Policy', date: '2026-12-30', description: 'What data mossflux.com, the demo and the public API collect, why, who else gets it, and your rights.' },
@@ -69,7 +83,7 @@ function updated(src) {
 
 // A link in a source file: a doc page, a repo file on GitHub, or unchanged.
 function resolveLink(href, src, asMarkdown) {
-  if (/^([a-z]+:|#|\/\/)/i.test(href)) { return href; }
+  if (/^([a-z]+:|#|\/)/i.test(href)) { return href; }
   const [file, frag] = href.split('#');
   const target = path.posix.normalize(path.posix.join(path.posix.dirname(src), file));
   const page = BY_SRC.get(target);
@@ -116,12 +130,12 @@ const css = {};
 for (const f of ['site.css', 'docs.css', 'blog.css']) {
   css[f] = (await esbuild.transform(swap(read(path.join(SITE, f))), { loader: 'css', minify: true })).code.trim();
 }
-for (const f of ['app.js', 'docs.js']) {
+for (const f of ['app.js', 'docs.js', ...(fs.existsSync(path.join(SITE, 'tools')) ? fs.readdirSync(path.join(SITE, 'tools')).map((f) => `tools/${f}`) : [])]) {
   emit(f, (await esbuild.transform(swap(read(path.join(SITE, f))), { loader: 'js', minify: true })).code);
 }
 
 // Everything else in site/ is copied as is.
-const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ...STANDALONE.map((p) => p.src)]);
+const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', 'content', 'facts.json', ...STANDALONE.map((p) => p.src)]);
 (function copy(dir) {
   for (const e of fs.readdirSync(path.join(SITE, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
@@ -131,7 +145,11 @@ const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ..
 })('');
 const home = swap(read(path.join(SITE, 'index.html')));
 if (!home.includes('<link rel="stylesheet" href="site.css">')) { throw new Error('site/index.html: no site.css link to inline'); }
-write('index.html', home.replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>\n${ANALYTICS}`));
+if (!home.includes('<!-- json-ld -->')) { throw new Error('site/index.html: no place for the JSON-LD'); }
+write('index.html', home.replace('<!-- json-ld -->', jsonLd(
+  webPage({ url: '/', title: 'mossflux', description: /<meta name="description" content="([^"]*)"/.exec(home)[1], date: updated('site/index.html'), image: '/og.jpg', about: { '@id': `${ORIGIN}/#software` } }),
+  software({ version: /^version = "(.+)"/m.exec(read(path.join(ROOT, 'crates/mossflux-cli/Cargo.toml')))[1], description: 'An exact molecular search engine: similarity, SMARTS substructure, exact structure and molecular formula over a SMILES file, from the command line or over REST, gRPC and MCP.' }),
+  sourceCode)).replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>\n${ANALYTICS}`));
 
 // ------------------------------------------------------------------ docs
 
@@ -151,8 +169,7 @@ const THEME = {
 };
 const shiki = await createHighlighter({ themes: [THEME], langs: [...new Set(Object.values(LANGS))] });
 
-function renderPage(page) {
-  const md = read(path.join(ROOT, page.src));
+function renderPage(page, md = read(path.join(ROOT, page.src))) {
   const slugger = new GithubSlugger();
   const toc = [];
   const ids = new Set();
@@ -193,7 +210,7 @@ function renderPage(page) {
   return { ...page, title, toc, ids, description, body: html, markdown: markdownCopy(md, page.src), date: updated(page.src) };
 }
 
-const docs = PAGES.map(renderPage);
+const docs = PAGES.map((p) => renderPage(p));
 for (const [src, url] of anchors) {
   const [p, id] = url.split('#');
   const d = docs.find((x) => x.url === p);
@@ -260,7 +277,8 @@ const head = ({ title, description, url, image, type = 'article', md, imageAlt =
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${ORIGIN}${url}">
-${md ? `<link rel="alternate" type="text/markdown" href="${md}" title="Markdown">\n` : ''}<meta name="color-scheme" content="dark">
+${md ? `<link rel="alternate" type="text/markdown" href="${md}" title="Markdown">\n` : ''}<meta name="robots" content="max-image-preview:large">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="mossflux">
@@ -280,12 +298,12 @@ ${imageSize ? '<meta property="og:image:width" content="1200">\n<meta property="
 <style>${css['docs.css']}</style>
 ${ANALYTICS}`;
 
-const topbar = (current, blog = false) => `<a class="skip" href="#main">Skip to content</a>
+const LINKS = [['/docs/', 'Docs'], ['/blog/', 'Blog']];
+const topbar = (url = '') => `<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="logo" href="/"><span class="mark" aria-hidden="true"></span>mossflux</a>
   <nav aria-label="Site">
-    <a href="/docs/"${current ? ' aria-current="true"' : ''}>Docs</a>
-    <a href="/blog/"${blog ? ' aria-current="true"' : ''}>Blog</a>
+    ${LINKS.map(([to, label]) => `<a href="${to}"${url.startsWith(to) ? ' aria-current="true"' : ''}>${label}</a>`).join('\n    ')}
     <a href="/#demo">Demo</a>
     <a class="pill" href="${REPO}">GitHub</a>
   </nav>
@@ -296,37 +314,40 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
   return `<li><a href="${p.url}"${p === cur ? ' aria-current="page"' : ''}>${label}</a></li>`;
 }).join('')}</ul>`).join('');
 
-const footer = `<footer class="foot">
-  <p>mossflux · MIT or Apache-2.0</p>
-  <p><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><a href="/llms.txt">llms.txt</a><a href="/sitemap.xml">Sitemap</a><a href="${REPO}">GitHub</a></p>
+// The parents of a page, as links. The page itself follows as the H1.
+const crumbs = (trail) => `<nav class="crumb" aria-label="Breadcrumb"><ol>${trail.slice(0, -1).map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('')}</ol></nav>`;
+
+const FOOTER = [
+  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
+  ['Learn', [['/blog/', 'Blog'], ['/glossary', 'Glossary'], ['/smarts-patterns', 'SMARTS patterns'], ['/tools/', 'Free tools']]],
+  ['Project', [['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms'], [REPO, 'GitHub']]],
+];
+const footerFor = (known) => `<footer class="foot">
+  <p>mossflux is free and open source, MIT or Apache-2.0.</p>
+  <nav aria-label="Footer">${FOOTER.map(([group, links]) => `<div><p>${group}</p><ul>${links.filter(([to]) => !to.startsWith('/') || known.has(to)).map(([to, label]) =>
+    `<li><a href="${to}">${label}</a></li>`).join('')}</ul></div>`).join('')}</nav>
 </footer>`;
 
 function docPage(d, i) {
   const prev = docs[i - 1], next = docs[i + 1];
   const image = shareImage(d);
-  const pageTitle = d.slug ? `${d.title} · mossflux docs` : 'mossflux docs';
-  const ld = JSON.stringify([
-    { '@context': 'https://schema.org', '@type': 'TechArticle', headline: d.title, description: d.description,
-      url: ORIGIN + d.url, dateModified: d.date, image: ORIGIN + image, inLanguage: 'en',
-      isPartOf: { '@type': 'WebSite', name: 'mossflux', url: `${ORIGIN}/` } },
-    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Docs', item: `${ORIGIN}/docs/` },
-      ...(d.slug ? [{ '@type': 'ListItem', position: 2, name: d.label, item: ORIGIN + d.url }] : []),
-    ] },
-  ]).replace(/</g, '\\u003c');
+  const [pageTitle, description] = SEARCH[d.url] ?? [seoTitle(d.title), d.description];
+  const trail = [['mossflux', '/'], ['Docs', '/docs/'], ...(d.slug ? [[d.label, d.url]] : [])];
+  const facts = { url: d.url, title: d.title, description, date: d.date, image };
   const [h1, ...rest] = d.body.split(/(?<=<\/h1>\n)/);
   const toc = d.toc.length > 1 ? `<aside class="toc" aria-labelledby="toc-h"><p class="g" id="toc-h">On this page</p><ul>${d.toc.map((t) =>
     `<li class="d${t.depth}"><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ul></aside>` : '<div class="toc"></div>';
-  return `${head({ title: pageTitle, description: d.description, url: d.url, image, md: d.md })}
-<script type="application/ld+json">${ld}</script>
+  return `${head({ title: pageTitle, description, url: d.url, image, md: d.md })}
+${jsonLd(webPage({ ...facts, trail }), breadcrumbs(trail), article({ ...facts, type: 'TechArticle' }))}
 <script src="${assets.get('docs.js')}" defer></script>
 </head>
 <body>
-${topbar(true)}
+${topbar('/docs/')}
 <div class="wrap">
   <nav class="side" aria-label="Docs">${sidebar(d)}</nav>
   <main id="main" tabindex="-1">
     <details class="mnav"><summary>${esc(d.label)}<span>Menu</span></summary><nav aria-label="Docs">${sidebar(d)}</nav></details>
+    ${crumbs(trail)}
     <article class="prose">
 ${h1}<div class="acts"><button type="button" class="act wait" data-copy-md="${d.md}">Copy page</button><a class="act" href="${d.md}">Markdown</a><a class="act" href="${REPO}/edit/main/${d.src}">Edit</a></div>
 ${rest.join('')}
@@ -342,6 +363,13 @@ ${footer}
 `;
 }
 
+// Every address of the site, for the footer and for titles of related pages.
+const content = loadPages({ root: ROOT, facts: fs.existsSync(path.join(SITE, 'facts.json')) ? JSON.parse(read(path.join(SITE, 'facts.json'))) : {} });
+const posts = readPosts(ROOT);
+const titles = new Map([...docs.map((d) => [d.url, d.title]), ...STANDALONE.map((p) => [p.url, p.title]),
+  ['/blog/', 'Blog'], ...posts.map((p) => [p.url, p.title]), ...content.map((p) => [p.url, p.h1])]);
+const footer = footerFor(titles);
+
 docs.forEach((d, i) => {
   write(`${d.url === '/docs/' ? '/docs/index' : d.url}.html`, docPage(d, i));
   write(d.md, d.markdown);
@@ -351,7 +379,7 @@ write('404.html', `${head({ title: 'Page not found · mossflux', description: 'T
 <meta name="robots" content="noindex">
 </head>
 <body>
-${topbar(false)}
+${topbar()}
 <main id="main" class="lost" tabindex="-1">
   <h1>Page not found.</h1>
   <p>This page does not exist. Try the <a href="/docs/">docs</a> or the <a href="/">home page</a>.</p>
@@ -363,9 +391,10 @@ ${footer}
 
 for (const p of STANDALONE) {
   write(`${p.slug}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: '/og.jpg', type: 'website' })}
+${jsonLd(webPage({ ...p, type: p.slug === 'contact' ? 'ContactPage' : 'WebPage' }))}
 </head>
 <body>
-${topbar(false)}
+${topbar()}
 <main id="main" class="page" tabindex="-1">
   <article class="prose">
 ${read(path.join(SITE, p.src)).trim()}
@@ -378,7 +407,9 @@ ${footer}
 `);
 }
 
-const blog = await buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar, footer, css, assets, shiki, shareImage });
+const pages = buildPages(content, { write, esc, head, topbar, footer, crumbs, css, script: (rel) => assets.get(rel), renderPage, updated, shareImage, titles });
+
+const blog = await buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage });
 
 // ------------------------------------------------------------------ indexes
 
@@ -401,7 +432,7 @@ ${blog.llms}## Links
 `);
 write('llms-full.txt', docs.map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
 
-const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...blog.urls];
+const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...pages, ...blog.urls];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${ORIGIN}${u.url}</loc><lastmod>${u.date}</lastmod></url>`).join('\n')}
@@ -431,11 +462,14 @@ write('_headers', `/*
 `);
 
 // Removed pages.
-write('_redirects', `/docs/changelog /docs/ 301
+const redirects = `/docs/changelog /docs/ 301
 /docs/changelog/ /docs/ 301
 /docs/changelog.md /docs/ 301
-`);
+`;
+write('_redirects', redirects);
+
+checkSite(OUT, { origin: ORIGIN, redirects: new Map(redirects.trim().split('\n').map((l) => l.split(' ').slice(0, 2))) });
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.renameSync(OUT, DIST);
-console.log(`built dist/: ${docs.length} doc pages, ${blog.count} blog posts, ${assets.size} hashed assets`);
+console.log(`built dist/: ${docs.length} doc pages, ${pages.length} content pages, ${blog.count} blog posts, ${assets.size} hashed assets`);
