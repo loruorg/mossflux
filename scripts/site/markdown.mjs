@@ -96,6 +96,7 @@ export function writeMarkdown(dir, { origin, sources, write }) {
     if (size > MAX_BYTES) { throw new Error(`${page.url}: the Markdown copy has ${size} bytes, above ${MAX_BYTES}. Split the page.`); }
     write(markdownPath(page.url), md);
   }
-  write('pages.json', JSON.stringify({ pages: pages.map(({ url, title, description }) => ({ path: url, title, description })) }));
+  // Page 2 of a list answers no address that someone looks for.
+  write('pages.json', JSON.stringify({ pages: pages.filter(({ url }) => !/\/page\/\d+$/.test(url)).map(({ url, title, description }) => ({ path: url, title, description })) }));
   return pages.map(({ url, title, description }) => ({ url, title, description }));
 }
