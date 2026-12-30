@@ -168,7 +168,8 @@ pub fn run_ready(a: ReadyArgs) -> Result<(), CliError> {
         let mut conn = TcpStream::connect_timeout(&addr, WAIT)?;
         conn.set_read_timeout(Some(WAIT))?;
         conn.set_write_timeout(Some(WAIT))?;
-        write!(conn, "GET /ready HTTP/1.0\r\nHost: {addr}\r\n\r\n")?;
+        // One write: `write!` on the socket would send the request in pieces.
+        conn.write_all(format!("GET /ready HTTP/1.0\r\nHost: {addr}\r\n\r\n").as_bytes())?;
         let mut head = [0u8; 12]; // "HTTP/1.x 200"
         conn.read_exact(&mut head)?;
         Ok(String::from_utf8_lossy(&head[9..]).into_owned())
@@ -205,9 +206,15 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         std::thread::spawn(move || {
             let (mut conn, _) = listener.accept().unwrap();
-            let mut request = [0u8; 256];
-            let n = conn.read(&mut request).unwrap();
-            assert!(request[..n].starts_with(b"GET /ready HTTP/1.0\r\n"));
+            // Read the whole request: to close with unread bytes resets the
+            // connection, and the client can lose the answer.
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                conn.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            assert!(request.starts_with(b"GET /ready HTTP/1.0\r\n"));
             conn.write_all(reply.as_bytes()).unwrap();
         });
         addr
