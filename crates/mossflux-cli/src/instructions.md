@@ -120,7 +120,7 @@ curl -sG localhost:8080/v1/similarity --data-urlencode 'smiles=CCO' -d k=2
 - A CSV file is not a SMILES file. Put a tab or a space between the columns.
 - Isotopes and stereochemistry are ignored in each search.
 - The server's fingerprints are its own. Do not mix its scores with RDKit scores.
-- A search past its deadline returns status 408 and no hits. Raise `timeout_ms` (60000 at most by default), or use a more specific pattern.
+- A search past its deadline returns status 408 and no hits. Raise `timeout_ms` (at most 15000 on the demo and 60000 by default on your own server), or use a more specific pattern.
 - The public demo runs 4 searches at a time and returns at most 1,000 hits per request. Run your own server for bulk work.
 
 Errors are `{"error": "..."}`, and the text says what to change.

@@ -271,7 +271,7 @@ grpcurl -plaintext -import-path crates/mossflux-server/proto -proto mossflux.pro
 ## Limits
 
 `GET /` shows the limits of a running server. The public demo returns at most
-1,000 hits per request. Its other limits are the defaults.
+1,000 hits per request, and its longest deadline is 15 s.
 
 | Flag | Env | Default |
 | --- | --- | --- |
