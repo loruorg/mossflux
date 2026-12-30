@@ -7,7 +7,7 @@
  * that page. Any other wrong address gets the closest pages: in the 404 page,
  * or as Markdown for a client that does not ask for HTML (curl, most agents).
  */
-import { markdownPath } from '../paths.ts';
+import { escapeLinks, markdownPath } from '../links.ts';
 
 export interface Assets { fetch(request: Request): Promise<Response> }
 
@@ -63,8 +63,8 @@ async function missing(request: Request, response: Response, url: URL, assets: A
     const text = [
       '# Page not found',
       `There is no page at ${url.origin}${url.pathname} (status 404).`,
-      ...(closest.length ? ['The closest pages:', closest.map((p) => `- [${p.title}](${url.origin}${markdownPath(p.path)}): ${p.description}`).join('\n')] : []),
-      `All pages: ${url.origin}/llms.txt and ${url.origin}/blog/index.md`,
+      ...(closest.length ? ['The closest pages:', closest.map((p) => `- [${p.title}](${url.origin}${markdownPath(p.path)}): ${escapeLinks(p.description)}`).join('\n')] : []),
+      `How to use mossflux: ${url.origin}/docs/agents.md. All pages: ${url.origin}/llms.txt and ${url.origin}/blog/index.md.`,
     ].join('\n\n');
     return new Response(request.method === 'HEAD' ? null : `${text}\n`, {
       status: 404, headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store', vary: 'Accept' },

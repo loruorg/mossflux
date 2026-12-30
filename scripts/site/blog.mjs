@@ -11,7 +11,7 @@ import markedFootnote from 'marked-footnote';
 import GithubSlugger from 'github-slugger';
 import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
-import { escapeLinks } from './markdown.mjs';
+import { escapeLinks } from './links.ts';
 
 const PER_PAGE = 20;
 const WPM = 230;

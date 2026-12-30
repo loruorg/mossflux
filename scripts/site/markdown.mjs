@@ -12,13 +12,10 @@ import rehypeRemark from 'rehype-remark';
 import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import { select, selectAll } from 'hast-util-select';
-import { markdownPath } from './paths.ts';
+import { markdownPath } from './links.ts';
 
 /** An agent reads a page in one piece up to about this size. */
 const MAX_BYTES = 50 * 1024;
-
-/** Plain text for a Markdown line. The SMARTS "[CX3](=[OX1])" must not read as a link. */
-export const escapeLinks = (text) => text.replace(/\]\(/g, ']\\(');
 
 /** The built pages: [{ url, title, description, tree }]. The 404 page is not one. */
 function builtPages(dir) {

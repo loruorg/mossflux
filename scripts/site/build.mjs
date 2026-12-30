@@ -15,7 +15,7 @@ import { buildBlog } from './blog.mjs';
 import { checkKeyFacts, facts, keyFactsList } from './facts.mjs';
 import { homeParts } from './home.mjs';
 import { writeMarkdown } from './markdown.mjs';
-import { markdownPath } from './paths.ts';
+import { markdownPath } from './links.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SITE = path.join(ROOT, 'site');
