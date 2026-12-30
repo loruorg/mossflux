@@ -67,7 +67,7 @@ The data is ChEMBL 37 (2.9M molecules), fingerprinted as 256-bit Morgan r=2. The
 
 The mossflux home page rounds the same result to "2.6 to 2.8 times faster". The [mossflux benchmarks page](https://mossflux.com/) gives the per-threshold rows, with the machine, data and method of each run.
 
-The release measured is mossflux 0.1.0, the initial release, according to the [mossflux changelog](https://mossflux.com/docs/changelog).
+The release measured is mossflux 0.1.0, the initial release, according to the [mossflux changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md).
 
 ### Two ChEMBL 37 counts
 
@@ -222,6 +222,6 @@ Every mossflux result matches a brute-force scan, and a bench run fails on any d
 
 ## Sources
 
-[mossflux · exact similarity search at billions of molecules…](https://mossflux.com/) · [mossflux/docs/benchmarks.md at main · loruorg/mossflux ·…](https://github.com/loruorg/mossflux/blob/main/docs/benchmarks.md) · [Benchmarks · mossflux docs](https://mossflux.com/docs/benchmarks) · [mossflux changelog](https://mossflux.com/docs/changelog) · [mossflux deploy docs](https://mossflux.com/docs/deploy) · [Design · mossflux docs](https://mossflux.com/docs/design) · [CLI · mossflux docs](https://mossflux.com/docs/cli) · [API · mossflux docs](https://mossflux.com/docs/api). Every other source is linked where the article cites it.
+[mossflux · exact similarity search at billions of molecules…](https://mossflux.com/) · [mossflux/docs/benchmarks.md at main · loruorg/mossflux ·…](https://github.com/loruorg/mossflux/blob/main/docs/benchmarks.md) · [Benchmarks · mossflux docs](https://mossflux.com/docs/benchmarks) · [mossflux changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) · [mossflux deploy docs](https://mossflux.com/docs/deploy) · [Design · mossflux docs](https://mossflux.com/docs/design) · [CLI · mossflux docs](https://mossflux.com/docs/cli) · [API · mossflux docs](https://mossflux.com/docs/api). Every other source is linked where the article cites it.
 
 Facts checked on 18 November 2026 against 9 sources.

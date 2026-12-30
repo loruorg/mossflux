@@ -7,6 +7,7 @@ structure and formula search over SMILES and chemfp FPS files, plus the
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 mossflux substruct --smiles my.smi --smarts 'C(=O)[OH]' --format tsv
+mossflux instructions   # the guide for coding agents
 ```
 
 Documentation: [mossflux.com/docs/cli](https://mossflux.com/docs/cli).
