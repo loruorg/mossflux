@@ -7,6 +7,8 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 export const facts = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/facts.json'), 'utf8'));
+// {{product.version}} in a page: the version of the CLI crate.
+facts.product.version = /^version = "([^"]+)"/m.exec(fs.readFileSync(path.join(ROOT, 'crates/mossflux-cli/Cargo.toml'), 'utf8'))?.[1];
 
 const COPIES = ['README.md', 'docs/README.md', 'crates/mossflux-cli/src/instructions.md'];
 const HEADING = '## Key facts\n';

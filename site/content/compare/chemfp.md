@@ -23,7 +23,7 @@ chemfp does more with fingerprints than any other tool here: it generates them w
 
 | | mossflux | chemfp |
 | --- | --- | --- |
-| Version | 0.1.0 | {{competitors.chemfp.version}}, {{competitors.chemfp.released}} |
+| Version | {{product.version}} | {{competitors.chemfp.version}}, {{competitors.chemfp.released}} |
 | License | MIT or Apache-2.0 | {{competitors.chemfp.license}} |
 | Price | Free | {{competitors.chemfp.price}} |
 | Runs as | Command line, REST, gRPC and MCP server | {{competitors.chemfp.form}} |
