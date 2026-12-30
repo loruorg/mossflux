@@ -203,6 +203,7 @@ fn help_lists_exactly_the_real_subcommands() {
             "formula".to_string(),
             "help".to_string(),
             "info".to_string(),
+            "instructions".to_string(),
             "mcp".to_string(),
             "search".to_string(),
             "serve".to_string(),
@@ -840,4 +841,102 @@ fn substruct_ring_lock_refuses_a_fused_system() {
         "--lock-rings",
     ]);
     assert!(stdout_of(&out).contains("1 hits"), "{}", stdout_of(&out));
+}
+
+// ---------------------------------------------------------------------------
+// what a coding agent uses: JSON output and the guide
+// ---------------------------------------------------------------------------
+
+const LIBRARY: &str = "CC(=O)Oc1ccccc1C(=O)O aspirin\n\
+                       CC(C)Cc1ccc(cc1)C(C)C(=O)O ibuprofen\n\
+                       CCO ethanol\n";
+
+/// The guide shows this library, these commands and this answer.
+#[test]
+fn the_examples_of_the_guide_give_the_answers_it_shows() {
+    let out = run(&["instructions"]);
+    assert!(out.status.success());
+    assert_eq!(stderr_of(&out), "");
+    let guide = stdout_of(&out);
+    assert!(guide.contains(&LIBRARY.replace('\n', "\\n")), "the library");
+
+    let f = TempFile::with_ext("guide", "smi", LIBRARY);
+    let acids = run(&[
+        "substruct",
+        "--smiles",
+        f.str(),
+        "--smarts",
+        "C(=O)[OH]",
+        "--format",
+        "json",
+    ]);
+    assert!(acids.status.success(), "{}", stderr_of(&acids));
+    assert_eq!(
+        stdout_of(&acids),
+        "{\"query\":\"C(=O)[OH]\",\"count\":2,\"hits\":[\
+         {\"id\":\"aspirin\",\"smiles\":\"CC(=O)Oc1ccccc1C(=O)O\"},\
+         {\"id\":\"ibuprofen\",\"smiles\":\"CC(C)Cc1ccc(cc1)C(C)C(=O)O\"}]}\n"
+    );
+    assert!(guide.contains(&stdout_of(&acids)), "the answer");
+
+    let ethanol = run(&[
+        "exact",
+        "--smiles",
+        f.str(),
+        "--query",
+        "OCC",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        stdout_of(&ethanol),
+        "{\"query\":\"OCC\",\"count\":1,\"hits\":[{\"id\":\"ethanol\",\"smiles\":\"CCO\"}]}\n"
+    );
+    let formula = run(&[
+        "formula",
+        "--smiles",
+        f.str(),
+        "--query",
+        "C9H8O4",
+        "--count",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(stdout_of(&formula), "{\"query\":\"C9H8O4\",\"count\":1}\n");
+}
+
+#[test]
+fn search_prints_json_with_the_exact_score() {
+    let f = TempFile::new("search-json", FPS);
+    let out = run(&[
+        "search",
+        "-f",
+        f.str(),
+        "--query",
+        "0f0f",
+        "-t",
+        "0.5",
+        "-l",
+        "2",
+        "--format",
+        "json",
+    ]);
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    // `count` is all three hits, and the limit cuts the list to two.
+    assert_eq!(
+        stdout_of(&out),
+        format!(
+            "{{\"count\":3,\"hits\":[{{\"id\":\"B\",\"score\":1.0}},{{\"id\":\"D\",\"score\":{}}}]}}\n",
+            8.0 / 15.0
+        )
+    );
+}
+
+#[test]
+fn help_sends_agents_to_the_guide() {
+    let help = stdout_of(&run(&["--help"]));
+    assert!(
+        help.contains("For agents: run `mossflux instructions` first."),
+        "{help}"
+    );
 }

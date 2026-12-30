@@ -1,0 +1,6 @@
+{
+  "name": "mossflux",
+  "owner": { "name": "mossflux", "email": "contact@mossflux.com", "url": "https://mossflux.com" },
+  "description": "Molecular search for coding agents.",
+  "plugins": [{ "name": "mossflux", "source": "./", "category": "science" }]
+}

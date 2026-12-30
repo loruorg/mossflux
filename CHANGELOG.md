@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0: for coding agents
+
+- `mossflux instructions` prints a guide for coding agents: examples of each
+  search, the MCP setup and the errors.
+- `--format json` for `search`, `substruct`, `exact` and `formula`: one JSON
+  object per query.
+- MCP: the stateless protocol 2026-07-28 and version 2025-11-25. Tools have
+  titles and read-only hints. An unknown argument is an error that lists the
+  known ones.
+- REST: each error is JSON and says what to change, also for a wrong path, a
+  wrong method and a bad query string.
+- The server answers `/robots.txt` and `/llms.txt`.
+
 ## 0.1.0: initial release
 
 - Exact similarity search (threshold and kNN) under Tanimoto, Dice, Cosine or

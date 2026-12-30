@@ -57,11 +57,28 @@ pub(crate) enum OutputFormat {
     Text,
     /// Tab-separated values with a header row, one hit per row.
     Tsv,
+    /// One JSON object per query, on one line.
+    Json,
 }
 
-/// Fast molecular similarity search.
+/// Writes one JSON object and a line break.
+pub(crate) fn write_json(out: &mut impl Write, v: &impl serde::Serialize) -> Result<(), CliError> {
+    serde_json::to_writer(&mut *out, v).map_err(io::Error::from)?;
+    Ok(writeln!(out)?)
+}
+
+/// The guide that `mossflux instructions` prints. The website shows the same
+/// file at mossflux.com/docs/agents.
+const INSTRUCTIONS: &str = include_str!("instructions.md");
+
+const FOR_AGENTS: &str = "\
+For agents: run `mossflux instructions` first. It has a working example of each
+search, the MCP server and the errors. No command asks a question or needs a
+key. `--format json` prints results that a program can read.";
+
+/// Exact molecular search by similarity, substructure, structure and formula.
 #[derive(Parser)]
-#[command(name = "mossflux", version, about)]
+#[command(name = "mossflux", version, about, after_help = FOR_AGENTS)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -106,6 +123,8 @@ enum Command {
     Serve(serve::ServeArgs),
     /// Serve MCP over stdio over SMILES databases.
     Mcp(serve::EngineArgs),
+    /// Print the guide for coding agents: examples, MCP setup and errors.
+    Instructions,
 }
 
 #[derive(clap::Args)]
@@ -227,6 +246,9 @@ fn main() -> ExitCode {
         Command::SubstructBench(a) => substruct_bench::run(a, &mut out),
         Command::Serve(a) => serve::run_serve(a),
         Command::Mcp(a) => serve::run_mcp(a),
+        Command::Instructions => out
+            .write_all(INSTRUCTIONS.as_bytes())
+            .map_err(CliError::from),
     }
     .and_then(|()| out.flush().map_err(CliError::from));
     match r {
@@ -819,6 +841,26 @@ fn cmd_search(a: SearchArgs, out: &mut impl Write) -> Result<(), CliError> {
             for h in &hits {
                 writeln!(out, "{}\t{}", arena.id(h.index as usize), h.score)?;
             }
+        }
+        OutputFormat::Json => {
+            #[derive(serde::Serialize)]
+            struct Hit {
+                id: String,
+                score: f64,
+            }
+            #[derive(serde::Serialize)]
+            struct Answer {
+                count: usize,
+                hits: Vec<Hit>,
+            }
+            let hits = hits
+                .iter()
+                .map(|h| Hit {
+                    id: arena.id(h.index as usize),
+                    score: h.score,
+                })
+                .collect();
+            write_json(out, &Answer { count: total, hits })?;
         }
     }
     Ok(())

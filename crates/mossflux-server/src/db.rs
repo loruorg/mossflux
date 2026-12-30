@@ -284,9 +284,13 @@ pub struct Database {
     build: Duration,
 }
 
+/// Clients often send a compound name where a structure is due.
+const NOT_A_NAME: &str = "give a structure such as CCO, not a compound name";
+
 /// Parses a query SMILES into a perceived graph.
 pub(crate) fn parse_query_smiles(smiles: &str) -> ApiResult<MolGraph> {
-    parse_smiles(smiles).map_err(|e| ApiError::bad_request(format!("invalid SMILES: {e}")))
+    parse_smiles(smiles)
+        .map_err(|e| ApiError::bad_request(format!("invalid SMILES: {e} ({NOT_A_NAME})")))
 }
 
 impl Database {
@@ -534,7 +538,7 @@ impl Database {
             .substruct
             .verify_screened_with_limits(&screened, limits)
             .map_err(|e| match e {
-                SearchError::Timeout => ApiError::timeout(),
+                SearchError::Timeout => ApiError::timeout(timeout),
                 e => ApiError::bad_request(format!("invalid SMARTS: {e:?}")),
             })?;
         let hits = rows
@@ -578,8 +582,8 @@ impl Database {
             .substruct
             .exact_search(smiles, SearchLimits::timeout(timeout))
             .map_err(|e| match e {
-                ExactError::Timeout => ApiError::timeout(),
-                e => ApiError::bad_request(format!("invalid molecule: {e}")),
+                ExactError::Timeout => ApiError::timeout(timeout),
+                e => ApiError::bad_request(format!("invalid molecule: {e} ({NOT_A_NAME})")),
             })?;
         Ok(self.rows_response(&rows, offset, limit, start))
     }

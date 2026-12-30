@@ -564,3 +564,184 @@ async fn new_mcp_tools_answer() {
         assert_eq!(v["result"]["structuredContent"][field], want, "{tool}");
     }
 }
+
+/// Sends one MCP message over HTTP with the given headers.
+async fn mcp_post(headers: &[(&str, &str)], body: Value) -> (StatusCode, Value) {
+    let app = mossflux_server::rest::router(engine(), &[]);
+    let mut req = Request::builder().method("POST").uri("/mcp");
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    let res = app
+        .oneshot(req.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+const STATELESS: &str = "2026-07-28";
+
+fn stateless(method: &str, mut params: Value) -> Value {
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": STATELESS,
+        "io.modelcontextprotocol/clientCapabilities": {}
+    });
+    json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+}
+
+#[tokio::test]
+async fn mcp_without_a_handshake() {
+    let version = ("mcp-protocol-version", STATELESS);
+    let (s, v) = mcp_post(
+        &[version, ("mcp-method", "server/discover")],
+        stateless("server/discover", json!({})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["result"]["resultType"], "complete");
+    assert_eq!(v["result"]["supportedVersions"][0], STATELESS);
+    assert_eq!(
+        v["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+        "mossflux"
+    );
+
+    let (_, v) = mcp_post(
+        &[version, ("mcp-method", "tools/list")],
+        stateless("tools/list", json!({})),
+    )
+    .await;
+    assert_eq!(v["result"]["cacheScope"], "public");
+    for tool in v["result"]["tools"].as_array().unwrap() {
+        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
+        assert!(tool["title"].is_string(), "{tool}");
+    }
+
+    let call = stateless(
+        "tools/call",
+        json!({"name": "exact_search", "arguments": {"smiles": "OCC"}}),
+    );
+    let method = ("mcp-method", "tools/call");
+    // "exact_search" as it is, and in the encoded form.
+    for name in ["exact_search", "=?base64?ZXhhY3Rfc2VhcmNo?="] {
+        let (s, v) = mcp_post(&[version, method, ("mcp-name", name)], call.clone()).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["result"]["structuredContent"]["hits"][0]["id"], "M7");
+    }
+    for headers in [
+        vec![version, method],
+        vec![version, method, ("mcp-name", "get_molecule")],
+        vec![method, ("mcp-name", "exact_search")],
+    ] {
+        let (s, v) = mcp_post(&headers, call.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert_eq!(v["error"]["code"], -32020);
+    }
+}
+
+#[tokio::test]
+async fn mcp_refuses_what_it_cannot_serve() {
+    let (s, v) = mcp_post(
+        &[],
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {
+            "io.modelcontextprotocol/protocolVersion": "1900-01-01"}}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(v["error"]["code"], -32022);
+    assert_eq!(v["error"]["data"]["requested"], "1900-01-01");
+
+    // The header alone, or a request without the capabilities, is incomplete.
+    let version = ("mcp-protocol-version", STATELESS);
+    let mut bare = stateless("tools/list", json!({}));
+    bare["params"]["_meta"]
+        .as_object_mut()
+        .unwrap()
+        .remove("io.modelcontextprotocol/clientCapabilities");
+    for body in [
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+        bare,
+    ] {
+        let (s, v) = mcp_post(&[version, ("mcp-method", "tools/list")], body).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert_eq!(v["error"]["code"], -32602);
+    }
+
+    let (s, v) = mcp_post(
+        &[version, ("mcp-method", "resources/list")],
+        stateless("resources/list", json!({})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(v["error"]["code"], -32601);
+    // An older client takes a 404 for a server that is gone.
+    let (s, _) = mcp_post(
+        &[("mcp-protocol-version", "2025-06-18")],
+        json!({"jsonrpc": "2.0", "id": 1, "method": "resources/list"}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    let (_, v) = mcp_post(
+        &[],
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "similarity_search", "arguments": {"smiles": "CCO", "top_k": 3}}}),
+    )
+    .await;
+    assert_eq!(v["result"]["isError"], true);
+    let text = v["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("\"top_k\"") && text.contains("k, "), "{text}");
+}
+
+/// A client that reads only the body must learn what to change.
+#[tokio::test]
+async fn every_rest_error_is_json_that_says_what_to_change() {
+    let e = engine();
+    for (method, uri, body, status, says) in [
+        ("GET", "/v1/search?q=CCO", None, 404, "/v1/search"),
+        ("DELETE", "/v1/exact", None, 405, "use GET, POST"),
+        ("GET", "/mcp", None, 405, "POST"),
+        ("GET", "/v1/exact?smile=CCO", None, 400, "smiles"),
+        ("GET", "/v1/exact?smiles=CCO&format=xml", None, 400, "tsv"),
+        (
+            "GET",
+            "/v1/exact?smiles=aspirin",
+            None,
+            400,
+            "not a compound name",
+        ),
+        ("GET", "/v1/exact?smiles=CCO&db=nope", None, 404, "use test"),
+        (
+            "GET",
+            "/v1/databases/test/molecules/m7",
+            None,
+            404,
+            "case-sensitive",
+        ),
+        (
+            "GET",
+            "/v1/exact?smiles=CCO&limit=10001",
+            None,
+            400,
+            "offset",
+        ),
+        (
+            "POST",
+            "/v1/exact",
+            Some(json!({"q": "CCO"})),
+            400,
+            "smiles",
+        ),
+    ] {
+        let (s, v) = call(&e, method, uri, body).await;
+        assert_eq!(s.as_u16(), status, "{method} {uri}: {v}");
+        let error = v["error"].as_str().unwrap_or_default();
+        assert!(error.contains(says), "{method} {uri}: {v}");
+    }
+    let (s, v) = call(&e, "GET", "/robots.txt", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(v.as_str().unwrap().starts_with("User-agent: *"));
+    let (s, _) = call(&e, "GET", "/llms.txt", None).await;
+    assert_eq!(s, StatusCode::PERMANENT_REDIRECT);
+}
