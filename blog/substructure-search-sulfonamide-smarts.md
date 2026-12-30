@@ -155,7 +155,7 @@ Not always. Check borderline aromatic rings in both tools, because the models ca
 
 Pick the pattern that matches your definition of a sulfonamide, check it against the six controls, then run it on your SMILES file with a timeout set. The controls show whether a sulfamide, a sulfonate ester or an acylsulfonamide slips through your query.
 
-mossflux installs [from source](https://github.com/loruorg/mossflux) with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
+mossflux installs [from source](https://github.com/loruorg/mossflux) with `cargo install mossflux-cli`.
 
 It's free and open source under MIT OR Apache-2.0, and the [mossflux docs](https://mossflux.com/docs/) list the flags and endpoint fields. [Run it on your library](https://mossflux.com/#get).
 

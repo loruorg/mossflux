@@ -125,7 +125,7 @@ Reduce count fingerprints to bits before you write the FPS file.
 
 Write down one fingerprint recipe and run an exact search over it.
 
-Install [mossflux](https://mossflux.com) from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli` and [run it on your library](https://mossflux.com/#get).
+Install [mossflux](https://mossflux.com) from source with `cargo install mossflux-cli` and [run it on your library](https://mossflux.com/#get).
 
 ## Sources
 

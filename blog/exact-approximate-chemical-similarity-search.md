@@ -184,9 +184,9 @@ A request returns at most 10,000 hits, and 4 searches run at once by default whi
 
 The [security page](https://mossflux.com/docs/security) allows queries up to 4,096 bytes and request bodies up to 64 KiB. The exact over-limit response is listed in the [API docs](https://mossflux.com/docs/api).
 
-Row ids are u32, and the Docker image is x86-64 only.
+Row ids are u32.
 
-`mossflux serve` runs REST (JSON) and MCP on port 8080 and gRPC on 50051, all over one engine. The MCP tools are `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties` and `get_molecule`. An AI agent calling `similarity_search` and a service posting to REST reach the same code, so they get the same rows.
+`mossflux serve` runs REST (JSON) and MCP on port 8080 and gRPC on 50051, all over one engine. The MCP tools are `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties` and `get_molecule`. An AI agent calling `similarity_search` and a service posting to REST reach the same code, so they get the same rows.
 
 The demo at https://api.mossflux.com and mossflux.com/#demo searches ChEMBL 37 (2.9 million molecules) on one small 4-thread server. The data is ChEMBL 37, CC BY-SA 3.0. [Try the demo](https://mossflux.com/#demo): send one SMILES through REST and through MCP, and compare the two answers.
 
@@ -209,7 +209,7 @@ The [design page](https://mossflux.com/docs/design) says a SMILES is a valid SMA
 The [CLI docs](https://mossflux.com/docs/cli) say mossflux has no prebuilt binaries, so build it from source with Rust 1.95 or later:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Run a threshold search with `mossflux search` on one of your FPS files. Scan the same file with your own brute-force script at the same threshold, and compare the two hit lists row for row.

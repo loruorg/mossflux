@@ -125,10 +125,10 @@ If a threshold sized for 2.9 million molecules would return more than 10,000 hit
 
 Send the SMILES, a minimum score and a hit cap to mossflux, which returns every database molecule whose Tanimoto score is at least that minimum.
 
-1. Install the CLI. The [mossflux docs](https://mossflux.com/docs/) install it from source with Rust 1.95 or later (release 0.1.0). There are no prebuilt binaries and no crates.io release. A `target-cpu=native` binary runs only on CPUs like the build machine, so build on the machine that will run it.
+1. Install the CLI. The [mossflux docs](https://mossflux.com/docs/) install it from source with Rust 1.95 or later. There are no prebuilt binaries. A `target-cpu=native` binary runs only on CPUs like the build machine, so build on the machine that will run it.
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
 2. Serve a database. Start `mossflux serve --db chembl=PATH`, with your SMILES file as `PATH`. The server answers REST on port 8080 once `GET /ready` stops returning 503.
