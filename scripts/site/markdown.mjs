@@ -37,8 +37,10 @@ function fromHtml(page) {
   const main = select('main', page.tree);
   if (!main) { throw new Error(`${page.url}: no <main> to make the Markdown copy from`); }
   const drop = new Set(selectAll('[data-md=skip], [aria-hidden=true], script, canvas, form, button, nav', main));
+  // A line break between two cells would become text in the first one.
+  const gap = (node, c) => /^(table|thead|tbody|tfoot|tr)$/.test(node.tagName ?? '') && c.type === 'text' && !c.value.trim();
   (function prune(node) {
-    node.children = (node.children ?? []).filter((c) => !drop.has(c));
+    node.children = (node.children ?? []).filter((c) => !drop.has(c) && !gap(node, c));
     node.children.forEach(prune);
   })(main);
   const text = (node) => node.value ?? (node.children ?? []).map(text).join('');
