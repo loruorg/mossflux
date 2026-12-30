@@ -32,7 +32,8 @@ ORDER BY score DESC
 LIMIT 10;
 ```
 
-Compounds that two tables share, however their SMILES are written. The formula makes the join fast:
+Compounds that two tables share, however their SMILES are written. DuckDB joins on the formula first, and compares the
+structures only when the formulas are equal:
 
 ```sql
 SELECT a.name, b.name
