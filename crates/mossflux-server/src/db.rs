@@ -182,6 +182,9 @@ pub struct FormulaRequest {
 pub struct MoleculeRequest {
     /// The molecule.
     pub smiles: String,
+    /// Also return the similarity fingerprint. Default false.
+    #[serde(default)]
+    pub fingerprint: Option<bool>,
 }
 
 /// A similarity hit.
@@ -268,6 +271,10 @@ pub struct MoleculeResponse {
     pub aromatic_atoms: u32,
     /// Bits set in the similarity fingerprint.
     pub fingerprint_bits_set: u32,
+    /// The similarity fingerprint in hex, byte order of the FPS format. Only
+    /// when the request asks for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// An indexed database.
@@ -633,8 +640,8 @@ impl Database {
 ///
 /// # Errors
 /// A bad SMILES.
-pub fn molecule(smiles: &str) -> ApiResult<MoleculeResponse> {
-    let g = parse_query_smiles(smiles)?;
+pub fn molecule(req: &MoleculeRequest) -> ApiResult<MoleculeResponse> {
+    let g = parse_query_smiles(&req.smiles)?;
     let heavy = g.element.iter().filter(|&&z| z != 1).count();
     let aromatic = (0..g.atom_count() as u32)
         .filter(|&i| g.is_aromatic(i))
@@ -650,7 +657,16 @@ pub fn molecule(smiles: &str) -> ApiResult<MoleculeResponse> {
         rings: (g.bond_count() + components).saturating_sub(g.atom_count()) as u32,
         aromatic_atoms: aromatic as u32,
         fingerprint_bits_set: mossflux_core::popcount(&fp),
+        fingerprint: req.fingerprint.unwrap_or(false).then(|| fps_hex(&fp)),
     })
+}
+
+/// A packed fingerprint as an FPS file writes it: hex, lowest byte first.
+fn fps_hex(fp: &[u64]) -> String {
+    fp.iter()
+        .flat_map(|lane| lane.to_le_bytes())
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Connected components.

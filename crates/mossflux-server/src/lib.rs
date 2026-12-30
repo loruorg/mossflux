@@ -328,7 +328,7 @@ impl Engine {
     /// A bad SMILES.
     pub fn molecule(&self, req: &db::MoleculeRequest) -> ApiResult<db::MoleculeResponse> {
         self.check_query("smiles", &req.smiles)?;
-        db::molecule(&req.smiles)
+        db::molecule(req)
     }
 
     /// One stored molecule by id.

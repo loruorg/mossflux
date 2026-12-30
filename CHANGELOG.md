@@ -12,6 +12,8 @@
 - REST: each error is JSON and says what to change, also for a wrong path, a
   wrong method and a bad query string.
 - The server answers `/robots.txt` and `/llms.txt`.
+- `/v1/molecule`, `molecule_properties` and the gRPC `Molecule` call return the
+  similarity fingerprint in hex when `fingerprint` is true.
 - `mossflux ready` exits 0 when a server has loaded its databases: a health
   check for Docker.
 
