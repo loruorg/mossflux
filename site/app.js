@@ -398,6 +398,9 @@
     });
   }
 
+  // Counts the use of the demo and of the install commands, never the query.
+  function count(name, props) { if (window.micaforge) { window.micaforge('event', name, props); } }
+
   var seedN = 1;
   function run(user) {
     var text = q.value.trim();
@@ -411,6 +414,7 @@
     var p = api(kind.path, body);
     p.then(function (r) {
       r.mode = m; r.seed = seedN++;
+      if (user) { count('demo_search', { mode: m }); }
       tween($('r-hits'), r.count, fmt);
       $('r-hits-k').textContent = r.count === 1 ? 'hit' : 'hits';
       var ms = r.took_us / 1000;
@@ -447,7 +451,7 @@
       b.type = 'button'; b.className = 'copy'; label('Copy');
       b.onclick = function () {
         navigator.clipboard.writeText(cb.querySelector('pre').textContent.trim()).then(function () {
-          label('Copied'); setTimeout(function () { label('Copy'); }, 1600);
+          count('copy_command'); label('Copied'); setTimeout(function () { label('Copy'); }, 1600);
         }, function () {});
       };
       cb.appendChild(b);

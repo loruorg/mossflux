@@ -2,6 +2,7 @@
 // one Markdown copy per doc, the blog (blog.mjs), llms.txt, sitemap, _headers
 // and share images.
 // Run: npm install --prefix scripts/site && node scripts/site/build.mjs
+// --no-images draws no new share images: a fast build to check pages.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,6 +20,9 @@ const OUT = `${DIST}.tmp-${process.pid}`; // swapped into dist/ when complete
 const CACHE = path.join(import.meta.dirname, '.cache');
 const ORIGIN = 'https://mossflux.com';
 const REPO = 'https://github.com/loruorg/mossflux';
+// Cookieless visit counts. The page address can hold a molecule (?q= of the demo)
+// and hits link to their compound, so the query and link clicks are not sent.
+const ANALYTICS = '<script defer data-site="62" data-strip-query="true" data-spa="false" data-outbound="false" data-downloads="false" src="https://api.micaforge.com/mf.js"></script>';
 
 // Sidebar order. Each page: [source file, slug, sidebar label].
 const NAV = [
@@ -127,7 +131,7 @@ const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ..
 })('');
 const home = swap(read(path.join(SITE, 'index.html')));
 if (!home.includes('<link rel="stylesheet" href="site.css">')) { throw new Error('site/index.html: no site.css link to inline'); }
-write('index.html', home.replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>`));
+write('index.html', home.replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>\n${ANALYTICS}`));
 
 // ------------------------------------------------------------------ docs
 
@@ -204,7 +208,7 @@ for (const d of docs) {
 
 // One 1200x630 image per page, drawn by headless Chrome with the site fonts.
 // Cached by content in scripts/site/.cache; without Chrome, pages use /og.jpg.
-const CHROME = [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const CHROME = !process.argv.includes('--no-images') && [process.env.CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 function shareImage(d, label = 'docs', url = `/og/${d.slug || 'docs'}.jpg`) {
   if (!CHROME) { return '/og.jpg'; }
@@ -273,7 +277,8 @@ ${imageSize ? '<meta property="og:image:width" content="1200">\n<meta property="
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="${assets.get('fonts/Erode-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${assets.get('fonts/Tabular-Regular.woff2')}" as="font" type="font/woff2" crossorigin>
-<style>${css['docs.css']}</style>`;
+<style>${css['docs.css']}</style>
+${ANALYTICS}`;
 
 const topbar = (current, blog = false) => `<a class="skip" href="#main">Skip to content</a>
 <header class="top">
@@ -407,7 +412,7 @@ write('_headers', `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://api.mossflux.com http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://api.micaforge.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self' https://api.mossflux.com https://api.micaforge.com http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

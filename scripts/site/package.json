@@ -3,14 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "tsc -p . && node --test worker/*.test.ts"
   },
   "devDependencies": {
+    "@micaforge/sdk-server": "^1.1.0",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "github-slugger": "^2.0.0",
     "marked": "^18.1.1",
     "marked-footnote": "^1.4.0",
     "shiki": "^4.5.0",
+    "typescript": "^7.1.2",
     "yaml": "^2.9.1"
   }
 }
