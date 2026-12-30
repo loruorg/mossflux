@@ -134,6 +134,89 @@ fn similarity_equals_brute_force() {
     }
 }
 
+#[test]
+fn similarity_limit_preserves_count_scan_and_input_order() {
+    let rows = CORPUS
+        .iter()
+        .cycle()
+        .take(CORPUS.len() * 5)
+        .enumerate()
+        .map(|(i, s)| (format!("M{i}"), (*s).to_string()));
+    let (db, _) = Database::build("ties", rows);
+    let fp = ecfp4(&parse_smiles("CCO").unwrap());
+    let a = popcount(&fp);
+    for metric in [
+        Metric::Tanimoto,
+        Metric::Dice,
+        Metric::Cosine,
+        Metric::tversky(900, 100).unwrap(),
+    ] {
+        let mut ranked = Vec::new();
+        for row in 0..db.len() as u32 {
+            let (id, smiles) = db.molecule(row);
+            let bits = ecfp4(&parse_smiles(smiles).unwrap());
+            let b = popcount(&bits);
+            let c = intersection_popcount(&fp, &bits);
+            let score = if metric == Metric::Tanimoto {
+                tanimoto(&fp, &bits)
+            } else {
+                metric.score(a, b, c)
+            };
+            ranked.push((id, score, b, row, metric.order_key(a, b, c)));
+        }
+        // kNN selects by exact rank. The page then uses score and input order.
+        ranked.sort_by(|x, y| {
+            let ((xn, xd), (yn, yd)) = (x.4, y.4);
+            (yn * xd)
+                .cmp(&(xn * yd))
+                .then(x.2.cmp(&y.2))
+                .then(x.3.cmp(&y.3))
+        });
+        for (k, threshold) in [
+            (None, Some(0.01)),
+            (Some(0), None),
+            (Some(17), None),
+            (Some(100), None),
+            (Some(17), Some(0.5)),
+            (Some(100), Some(0.01)),
+        ] {
+            let mut want = ranked.clone();
+            want.truncate(k.unwrap_or(usize::MAX));
+            if let Some(t) = threshold {
+                want.retain(|r| r.1 >= t);
+            }
+            want.sort_by(|x, y| y.1.total_cmp(&x.1).then(x.3.cmp(&y.3)));
+            let scanned = db
+                .similarity("CCO", threshold, k, metric, 0, usize::MAX)
+                .unwrap()
+                .scanned;
+            for offset in [0, 2, 8, db.len(), usize::MAX] {
+                for limit in [0, 1, 3, 7, 17, usize::MAX] {
+                    let result = db
+                        .similarity("CCO", threshold, k, metric, offset, limit)
+                        .unwrap();
+                    assert_eq!(result.count, want.len() as u64);
+                    assert_eq!(result.scanned, scanned);
+                    let got: Vec<_> = result
+                        .hits
+                        .iter()
+                        .map(|h| (h.id.as_str(), h.score))
+                        .collect();
+                    assert_eq!(
+                        got,
+                        want.iter()
+                            .skip(offset)
+                            .take(limit)
+                            .map(|r| (r.0, r.1))
+                            .collect::<Vec<_>>(),
+                        "{metric:?} k={k:?} threshold={threshold:?} offset={offset} limit={limit}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 async fn call(
     engine: &Arc<Engine>,
     method: &str,

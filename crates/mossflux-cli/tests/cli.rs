@@ -371,6 +371,39 @@ fn search_returns_the_hand_computed_hit_set() {
 }
 
 #[test]
+fn limited_search_keeps_exact_counts_and_ties() {
+    let f = TempFile::new(
+        "limited",
+        "#num_bits=8\n0f\tD\n01\tA\n02\tB\n03\tC\n00\tZ\n",
+    );
+    // D, A and B all score 1/2. Popcount then input position puts A first.
+    for (option, value, query, limit, total, expected) in [
+        ("-t", "0.5", "03", "2", 4, "C\t1\nA\t0.5\n"),
+        ("-t", "0", "03", "0", 5, ""),
+        ("-k", "10", "03", "2", 5, "C\t1\nA\t0.5\n"),
+        ("-k", "4", "03", "0", 4, ""),
+        ("-k", "4", "00", "2", 0, ""),
+    ] {
+        let out = run(&[
+            "search",
+            "-f",
+            f.str(),
+            "--query",
+            query,
+            option,
+            value,
+            "--limit",
+            limit,
+            "--format",
+            "tsv",
+        ]);
+        assert!(out.status.success(), "{}", stderr_of(&out));
+        assert!(stderr_of(&out).contains(&format!("{total} hits in ")));
+        assert_eq!(stdout_of(&out), format!("id\tscore\n{expected}"));
+    }
+}
+
+#[test]
 fn search_rejects_a_mismatched_query_width() {
     let f = TempFile::new("width", FPS);
     // The file is 16 bits (1 lane); a 9-byte query is 2 lanes. Silently padding or

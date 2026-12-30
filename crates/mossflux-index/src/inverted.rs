@@ -254,11 +254,11 @@ pub struct InvertedBitmap {
     band_index: Vec<u32>,
 }
 
-/// Reusable per-query scratch (bit-planes, carry buffer, live-word list), grown on
-/// demand. One per worker thread.
+/// Reusable bit-planes for one block, query columns and optional live-word list.
+/// Use one per worker thread.
 pub struct BitmapScratch {
     planes: Vec<u64>,
-    carry: Vec<u64>,
+    qcols: Vec<usize>,
     live: Vec<usize>,
     words_read: u64,
     /// Early-abandon override: `Some(true/false)` forces it on/off; `None` uses the
@@ -281,7 +281,7 @@ impl BitmapScratch {
     pub fn new() -> Self {
         Self {
             planes: Vec::new(),
-            carry: Vec::new(),
+            qcols: Vec::new(),
             live: Vec::new(),
             words_read: 0,
             force_abandon: None,
@@ -296,18 +296,6 @@ impl BitmapScratch {
     pub fn set_block_override(&mut self, v: Option<usize>) {
         self.block_override = v;
     }
-    #[inline]
-    fn ensure(&mut self, plane_words: usize, carry_words: usize) {
-        if self.planes.len() < plane_words {
-            self.planes.resize(plane_words, 0);
-        }
-        if self.carry.len() < carry_words {
-            self.carry.resize(carry_words, 0);
-        }
-        if self.live.len() < carry_words {
-            self.live.resize(carry_words, 0);
-        }
-    }
     /// Column words read since the last reset (times 8 = bytes).
     pub fn words_read(&self) -> u64 {
         self.words_read
@@ -320,21 +308,20 @@ impl BitmapScratch {
     }
 }
 
-/// True iff any of word `w`'s 64 records has a bit-sliced count `>= thr`.
+/// Mask of rows whose count is at least `threshold`. At each more
+/// significant bit, a larger bit wins and a tie keeps the previous result.
 #[inline]
-fn word_ge(planes: &[u64], wpc: usize, w: usize, thr: usize, p: usize) -> bool {
-    let mut gt = 0u64;
-    let mut eq = !0u64;
-    for k in (0..p).rev() {
-        let vbit = planes[k * wpc + w];
-        if (thr >> k) & 1 == 1 {
-            eq &= vbit;
+fn count_mask(planes: &[u64], stride: usize, w: usize, threshold: usize, p: usize) -> u64 {
+    let mut mask = !0;
+    for k in 0..p {
+        let bit = planes[k * stride + w];
+        mask = if threshold & (1 << k) == 0 {
+            mask | bit
         } else {
-            gt |= eq & vbit;
-            eq &= !vbit;
-        }
+            mask & bit
+        };
     }
-    (gt | eq) != 0
+    mask
 }
 
 /// Extract the hits from one 64-record word `w`: bit-sliced `count >= cmin` mask,
@@ -343,8 +330,9 @@ fn word_ge(planes: &[u64], wpc: usize, w: usize, thr: usize, p: usize) -> bool {
 #[inline]
 fn extract_word(
     planes: &[u64],
-    wpc: usize,
+    stride: usize,
     w: usize,
+    word_first_row: usize,
     p: usize,
     cmin: usize,
     row_lo: usize,
@@ -356,19 +344,7 @@ fn extract_word(
     t: f64,
     hits: &mut Vec<Hit>,
 ) {
-    let mut gt = 0u64;
-    let mut eq = !0u64;
-    for k in (0..p).rev() {
-        let vbit = planes[k * wpc + w];
-        if (cmin >> k) & 1 == 1 {
-            eq &= vbit;
-        } else {
-            gt |= eq & vbit;
-            eq &= !vbit;
-        }
-    }
-    let mut cand = gt | eq;
-    let word_first_row = w * 64;
+    let mut cand = count_mask(planes, stride, w, cmin, p);
     if word_first_row < row_lo {
         cand &= !((1u64 << (row_lo - word_first_row)) - 1);
     }
@@ -381,10 +357,10 @@ fn extract_word(
     while cand != 0 {
         let pbit = cand.trailing_zeros() as usize;
         cand &= cand - 1;
-        let r = w * 64 + pbit;
+        let r = word_first_row + pbit;
         let mut c = 0u64;
         for k in 0..p {
-            c |= ((planes[k * wpc + w] >> pbit) & 1) << k;
+            c |= ((planes[k * stride + w] >> pbit) & 1) << k;
         }
         let b = pop_b[r] as u64;
         if c * lhs_mul >= rhs_mul * (a as u64 + b) {
@@ -495,7 +471,6 @@ impl InvertedBitmap {
         // Bit-planes needed to hold a count up to `a`.
         let p = (usize::BITS - (a as usize).leading_zeros()) as usize;
         let band_words = w_hi - w_lo + 1;
-        let force_abandon = scratch.force_abandon;
         // Cache-block the band so a block's p bit-planes stay in L2 across the
         // column ripples.
         let block = scratch
@@ -503,12 +478,16 @@ impl InvertedBitmap {
             .unwrap_or(65536 / p.max(1))
             .max(1)
             .min(band_words);
-        scratch.ensure(p * wpc, block);
+        // Each block is fully consumed before the next one overwrites its planes.
         let planes = &mut scratch.planes;
+        if planes.len() < p * block {
+            planes.resize(p * block, 0);
+        }
         let live = &mut scratch.live;
 
-        // Query's set-bit columns, rarest first, so records fall below cmin earliest.
-        let mut qcols: Vec<usize> = Vec::with_capacity(a as usize);
+        let qcols = &mut scratch.qcols;
+        qcols.clear();
+        qcols.reserve(a as usize);
         for (wi, &word) in query.iter().enumerate() {
             let mut bits = word;
             while bits != 0 {
@@ -519,33 +498,32 @@ impl InvertedBitmap {
                 }
             }
         }
-        qcols.sort_by_key(|&base| self.columns.col_popcount(base / wpc));
-        let ncols = qcols.len();
-        // Early-abandon reads fewer bytes but runs a scalar Phase B. In RAM the
-        // kernel is compute-bound, so it is off unless forced; it pays only when
-        // bandwidth-bound.
-        let use_abandon = force_abandon.unwrap_or(false);
-        // Columns before this can never drop a record (max final count =
-        // count_so_far + remaining, and remaining >= cmin until here).
-        let abandon_start = if use_abandon {
-            ncols.saturating_sub(cmin)
+        // Phase B can skip a column only after its first refresh. Otherwise
+        // column order is immaterial and Phase A can process every column.
+        const REFRESH_K: usize = 4;
+        let use_abandon = scratch.force_abandon.unwrap_or(false) && cmin > REFRESH_K;
+        let acols = if use_abandon {
+            // Rarest first so records fall below cmin as early as possible.
+            qcols.sort_by_key(|&base| self.columns.col_popcount(base / wpc));
+            qcols.len() - cmin
         } else {
-            ncols
+            qcols.len()
         };
 
         let lhs_mul = denpnum;
         let rhs_mul = num as u64;
-        const REFRESH_K: usize = 4;
         let mut words: u64 = 0;
 
         let mut wb = w_lo;
         while wb <= w_hi {
             let blen = block.min(w_hi - wb + 1);
+            let cols = &cols[wb..];
             // Phase-A strips overwrite their region wholesale (copy_from_slice), so
             // only the final < 8-word scalar tail is rippled-into and needs zeroing.
-            let strip_end = wb + (blen / 8) * 8;
+            // Plane word w corresponds to column word wb + w.
+            let strip_end = (blen / 8) * 8;
             for k in 0..p {
-                planes[k * wpc + strip_end..k * wpc + wb + blen].fill(0);
+                planes[k * block + strip_end..k * block + blen].fill(0);
             }
             // Phase A: register-strip ripple. The p bit-planes of one 8-word strip
             // accumulate in a stack-local `ps` across all columns, so `planes` is
@@ -553,13 +531,16 @@ impl InvertedBitmap {
             // over independent record lanes. The carry out of plane p-1 is always 0
             // because counts stay < 2^p.
             const PMAX: usize = 16; // p <= bit_length(popcount) <= 16 for any fp width
-            let acols = abandon_start;
-            let mut ib = wb;
+            let mut ib = 0;
             while ib < strip_end {
                 let mut ps = [[0u64; 8]; PMAX];
-                for &base in qcols.iter().take(acols) {
-                    let mut cy: [u64; 8] = cols[base + ib..base + ib + 8].try_into().unwrap();
-                    for psk in ps.iter_mut().take(p) {
+                for (i, &base) in qcols[..acols].iter().enumerate() {
+                    let start = base + ib;
+                    let mut cy: [u64; 8] = cols[start..start + 8].try_into().unwrap();
+                    // After i + 1 columns no count can exceed i + 1.
+                    // Higher planes are still zero and cannot receive a carry.
+                    let used = (usize::BITS - (i + 1).leading_zeros()) as usize;
+                    for psk in ps.iter_mut().take(used) {
                         for l in 0..8 {
                             let pk = psk[l];
                             psk[l] = pk ^ cy[l];
@@ -568,18 +549,18 @@ impl InvertedBitmap {
                     }
                 }
                 for k in 0..p {
-                    planes[k * wpc + ib..k * wpc + ib + 8].copy_from_slice(&ps[k]);
+                    planes[k * block + ib..k * block + ib + 8].copy_from_slice(&ps[k]);
                 }
                 ib += 8;
             }
             // Scalar tail for the final < 8 words, rippled into the planes zeroed
             // above.
             for &base in qcols.iter().take(acols) {
-                for w in strip_end..wb + blen {
+                for w in strip_end..blen {
                     let mut cy = cols[base + w];
                     let mut k = 0;
                     while cy != 0 && k < p {
-                        let idx = k * wpc + w;
+                        let idx = k * block + w;
                         let pk = planes[idx];
                         planes[idx] = pk ^ cy;
                         cy &= pk;
@@ -592,53 +573,46 @@ impl InvertedBitmap {
             // Phase B: word-granular early-abandon over the remaining columns. A
             // word is dropped only once all 64 records are provably dead
             // (count_so_far + remaining < cmin), so no hit is lost.
-            let livew = &mut live[..blen];
-            for (i, w) in (wb..wb + blen).enumerate() {
-                livew[i] = w;
-            }
-            let mut nlive = blen;
-            for (s, &base) in qcols.iter().enumerate().skip(abandon_start) {
-                if nlive == 0 {
-                    break;
-                }
-                if s > abandon_start && (s - abandon_start) % REFRESH_K == 0 {
-                    let thr = cmin as i64 - (ncols - s) as i64;
-                    if thr > 0 {
-                        let thru = thr as usize;
+            if use_abandon {
+                live.clear();
+                live.extend(0..blen);
+                for (s, &base) in qcols[acols..].iter().enumerate() {
+                    // Phase B has cmin columns, so cmin - s remain. A row
+                    // now needs at least s matches to reach cmin.
+                    if s > 0 && s.is_multiple_of(REFRESH_K) {
                         let mut kept = 0;
-                        for idx in 0..nlive {
-                            let w = livew[idx];
-                            if word_ge(planes, wpc, w, thru, p) {
-                                livew[kept] = w;
-                                kept += 1;
-                            }
+                        for i in 0..live.len() {
+                            let w = live[i];
+                            live[kept] = w;
+                            kept += usize::from(count_mask(planes, block, w, s, p) != 0);
                         }
-                        nlive = kept;
-                        if nlive == 0 {
+                        live.truncate(kept);
+                        if live.is_empty() {
                             break;
                         }
                     }
-                }
-                for &w in &livew[..nlive] {
-                    let mut cy = cols[base + w];
-                    let mut k = 0;
-                    while cy != 0 && k < p {
-                        let idx = k * wpc + w;
-                        let pk = planes[idx];
-                        planes[idx] = pk ^ cy;
-                        cy &= pk;
-                        k += 1;
+                    for &w in live.iter() {
+                        let mut cy = cols[base + w];
+                        let mut k = 0;
+                        while cy != 0 && k < p {
+                            let idx = k * block + w;
+                            let pk = planes[idx];
+                            planes[idx] = pk ^ cy;
+                            cy &= pk;
+                            k += 1;
+                        }
                     }
+                    words += live.len() as u64;
                 }
-                words += nlive as u64;
             }
 
             // Extract from the surviving words (dropped words have no candidate).
-            for &w in &livew[..nlive] {
+            let extract = |w| {
                 extract_word(
                     planes,
-                    wpc,
+                    block,
                     w,
+                    (wb + w) * 64,
                     p,
                     cmin,
                     row_lo,
@@ -650,6 +624,11 @@ impl InvertedBitmap {
                     t,
                     &mut hits,
                 );
+            };
+            if use_abandon {
+                live.iter().copied().for_each(extract);
+            } else {
+                (0..blen).for_each(extract);
             }
             wb += blen;
         }
@@ -665,6 +644,73 @@ mod tests {
     fn sorted(mut h: Vec<Hit>) -> Vec<u32> {
         h.sort_by_key(|x| x.index);
         h.into_iter().map(|x| x.index).collect()
+    }
+
+    #[test]
+    fn count_mask_includes_equal_counts_at_every_plane_width() {
+        for p in 1..=16 {
+            let max = (1usize << p) - 1;
+            let counts = [0, 1, max / 2, max / 2 + 1, max - 1, max];
+            let mut planes = vec![0u64; p];
+            for (k, plane) in planes.iter_mut().enumerate() {
+                for (i, count) in counts.iter().enumerate() {
+                    *plane |= ((count >> k) as u64 & 1) << i;
+                }
+            }
+            for t in 0..=max {
+                let mask = count_mask(&planes, 1, 0, t, p);
+                for (i, &count) in counts.iter().enumerate() {
+                    assert_eq!(mask >> i & 1 != 0, count >= t, "p={p} count={count} t={t}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bitmap_reuses_one_block_and_counts_reads() {
+        // The 12-bit bin spans words 1 through 21. Both ends are unaligned.
+        // Only six words contain any query bits, including both end words.
+        let mut rows = vec![0xff << 16; 70];
+        rows.extend((0..1285).map(|i| match i {
+            0 | 514 | 1028 => 0xfff,
+            257 | 771 | 1284 => 0x107ff,
+            _ => 0xfff << 16,
+        }));
+        rows.extend([0x1ffff << 16; 100]);
+        let arena = Arena::build(33, rows, vec![String::new(); 1455]);
+        let bm = InvertedBitmap::build(&arena);
+        let mut sc = BitmapScratch::new();
+        sc.set_block_override(Some(9));
+        sc.set_force_abandon(Some(true));
+        // cmin = 4 leaves no column after the first possible refresh.
+        let _ = bm.search_threshold(&[0xff << 16], 0.5, &mut sc);
+        assert_eq!(sc.words_read(), 8 * 22);
+        assert_eq!(sc.live.capacity(), 0);
+        assert_eq!(sc.planes.len(), 4 * 9);
+
+        let query = [0xfff | 1 << 63]; // Ignore the spare bit.
+        let pairs = |hits: Vec<Hit>| {
+            hits.into_iter()
+                .map(|h| (h.index, h.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let expected = pairs(arena.search_threshold(&query, 0.75));
+        assert_eq!(expected.len(), 6);
+        for block in [9, 0, 1, 7, 8, 17, usize::MAX] {
+            sc.set_block_override(Some(block));
+            for abandon in [false, true] {
+                sc.set_force_abandon(Some(abandon));
+                sc.reset_words_read();
+                assert_eq!(pairs(bm.search_threshold(&query, 0.75, &mut sc)), expected);
+                // cmin = 9. After 3 + 4 columns, only the six words survive.
+                let reads = if abandon { 7 * 21 + 5 * 6 } else { 12 * 21 };
+                assert_eq!(sc.words_read(), reads);
+                if block == 9 && !abandon {
+                    assert_eq!(sc.live.capacity(), 0);
+                    assert_eq!(sc.planes.len(), 4 * block);
+                }
+            }
+        }
     }
 
     #[test]

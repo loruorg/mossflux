@@ -497,7 +497,7 @@ impl Database {
         self.ids.iter().position(|x| &**x == id).map(|i| i as u32)
     }
 
-    /// Exact Tanimoto search. `limit` caps the returned hits only.
+    /// Exact similarity search. Paging does not affect the count.
     ///
     /// # Errors
     /// A bad SMILES or threshold.
@@ -518,8 +518,11 @@ impl Database {
         }
         let fp = fingerprint::ecfp4(&parse_query_smiles(smiles)?);
         let qpop = mossflux_core::popcount(&fp);
-        let (mut hits, scanned) = match k {
+        let input_row = |row: u32| self.arena_rows[row as usize];
+        let (count, hits, scanned) = match k {
             Some(k) => {
+                // Select all k by exact rank before filtering. The display order
+                // breaks score ties by input row, which can differ from arena order.
                 let mut hits = self.arena.search_knn_with(&fp, k, metric);
                 let kth = hits.last().map_or(1.0, |h| h.score);
                 let scanned =
@@ -528,20 +531,31 @@ impl Database {
                 if let Some(t) = threshold {
                     hits.retain(|h| h.score >= t);
                 }
-                (hits, scanned)
+                hits.sort_unstable_by(|a, b| {
+                    b.score
+                        .total_cmp(&a.score)
+                        .then_with(|| input_row(a.index).cmp(&input_row(b.index)))
+                });
+                (hits.len(), hits, scanned)
             }
             None => {
                 let t = threshold.unwrap_or(0.7);
-                let hits = self.arena.search_threshold_with(&fp, t, metric);
-                (hits, self.arena.band_candidate_count_with(qpop, t, metric))
+                let end = if limit == 0 || offset >= self.len() {
+                    0
+                } else {
+                    offset.saturating_add(limit)
+                };
+                let (count, hits) = self
+                    .arena
+                    .search_threshold_top_by(&fp, t, metric, end, input_row);
+                (
+                    count,
+                    hits,
+                    self.arena.band_candidate_count_with(qpop, t, metric),
+                )
             }
         };
-        hits.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then(self.arena_rows[a.index as usize].cmp(&self.arena_rows[b.index as usize]))
-        });
-        let count = hits.len() as u64;
+        let count = count as u64;
         let hits = hits
             .iter()
             .skip(offset)

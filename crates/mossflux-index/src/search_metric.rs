@@ -79,13 +79,71 @@ impl Arena {
     /// Panics if `query.len() != self.nwords()`.
     #[must_use]
     pub fn search_threshold_with(&self, query: &[u64], t: f64, metric: Metric) -> Vec<Hit> {
+        let mut hits = Vec::new();
+        self.visit_threshold_with(query, t, metric, |hit| hits.push(hit));
+        hits
+    }
+
+    /// Count all hits at or above `t` and return up to `limit` by descending score.
+    /// Equal scores use the smaller `tie_key(row)`, then the smaller arena row.
+    /// The key must be consistent for the duration of the search.
+    ///
+    /// # Panics
+    /// Panics if `query.len() != self.nwords()`.
+    #[must_use]
+    pub fn search_threshold_top_by(
+        &self,
+        query: &[u64],
+        t: f64,
+        metric: Metric,
+        limit: usize,
+        tie_key: impl Fn(u32) -> u32,
+    ) -> (usize, Vec<Hit>) {
+        let rank = |x: &Hit, y: &Hit| {
+            y.score
+                .total_cmp(&x.score)
+                .then_with(|| tie_key(x.index).cmp(&tie_key(y.index)))
+                .then(x.index.cmp(&y.index))
+        };
+        let mut count = 0;
+        let mut hits = Vec::new();
+        let mut cutoff = None;
+        // After each partition, at least limit retained rows outrank every
+        // discarded row. Later hits can only improve the cutoff.
+        let batch = limit.saturating_mul(2);
+        self.visit_threshold_with(query, t, metric, |hit| {
+            count += 1;
+            if limit == 0 || cutoff.is_some_and(|worst| !rank(&hit, &worst).is_lt()) {
+                return;
+            }
+            hits.push(hit);
+            if hits.len() == batch {
+                let (_, worst, _) = hits.select_nth_unstable_by(limit - 1, rank);
+                cutoff = Some(*worst);
+                hits.truncate(limit);
+            }
+        });
+        if hits.len() > limit {
+            hits.select_nth_unstable_by(limit, rank);
+            hits.truncate(limit);
+        }
+        hits.sort_unstable_by(rank);
+        (count, hits)
+    }
+
+    fn visit_threshold_with(
+        &self,
+        query: &[u64],
+        t: f64,
+        metric: Metric,
+        mut visit: impl FnMut(Hit),
+    ) {
         if metric == Metric::Tanimoto {
-            return self.search_threshold(query, t);
+            return self.visit_threshold(query, t, visit);
         }
         assert_eq!(query.len(), self.nwords(), "query width != arena width");
-        let mut hits = Vec::new();
         if t.is_nan() || t > 1.0 {
-            return hits;
+            return;
         }
         let a = query_popcount(query, self.nbits());
         for b in 0..=self.nbits() as u32 {
@@ -100,14 +158,13 @@ impl Arena {
             for idx in start..end {
                 let c = intersection_popcount(query, self.row(idx));
                 if c >= c_min {
-                    hits.push(Hit {
+                    visit(Hit {
                         score: metric.score(a, b, c),
                         index: idx as u32,
                     });
                 }
             }
         }
-        hits
     }
 
     /// How many rows a threshold search under `metric` scores, that is the rows

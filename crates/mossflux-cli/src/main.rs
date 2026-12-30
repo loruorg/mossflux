@@ -844,18 +844,23 @@ fn cmd_search(a: SearchArgs, out: &mut impl Write) -> Result<(), CliError> {
 
     let metric = metric_from(&a.metric, a.alpha, a.beta)?;
     let t0 = Instant::now();
-    let mut hits = match a.knn {
-        Some(k) => arena.search_knn_with(&query, k, metric),
-        None => {
-            let mut h = arena.search_threshold_with(&query, a.threshold, metric);
-            // Same total order as kNN: score descending, then row ascending.
-            h.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.index.cmp(&y.index)));
-            h
+    let (total, hits) = match a.knn {
+        Some(k) => {
+            // A nonempty query fills the top k, even with zero-score rows.
+            // The displayed rows are the same prefix for every larger k.
+            let total = if query.iter().all(|&w| w == 0) {
+                0
+            } else {
+                k.min(arena.len())
+            };
+            (
+                total,
+                arena.search_knn_with(&query, total.min(a.limit), metric),
+            )
         }
+        None => arena.search_threshold_top_by(&query, a.threshold, metric, a.limit, |row| row),
     };
     let elapsed = t0.elapsed();
-    let total = hits.len();
-    hits.truncate(a.limit);
     match a.format.get() {
         OutputFormat::Text => {
             writeln!(

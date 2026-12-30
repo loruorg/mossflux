@@ -5,7 +5,9 @@
 //! high thresholds 0.8/0.9/0.95, t<=0 matches all, NaN/Inf returns nothing.
 
 use mossflux_index::mossflux_core::{intersection_popcount, lanes_for_bits, popcount};
-use mossflux_index::{Arena, BitmapScratch, Hit, InvertedBitmap, InvertedIndex, InvertedScratch};
+use mossflux_index::{
+    Arena, BitmapScratch, Hit, InvertedBitmap, InvertedIndex, InvertedScratch, Metric,
+};
 
 fn idx_set(mut h: Vec<Hit>) -> Vec<u32> {
     h.sort_by_key(|x| x.index);
@@ -39,6 +41,37 @@ fn gt_set(arena: &Arena, query: &[u64], t: f64) -> Vec<u32> {
     }
     v.sort_unstable();
     v
+}
+
+#[test]
+fn limited_threshold_matches_full_ranking() {
+    // Force ties across many batches, including keys that collide.
+    for width in [13, 256, 2048] {
+        let arena = Arena::synthetic(257, width, 0.15, 17);
+        let key = |i: u32| (256 - i) % 19;
+        for query in [arena.row(153).to_vec(), vec![0; arena.nwords()]] {
+            for t in [-1.0, 0.0, 1e-9, 0.1, 2.0 / 3.0, 1.0, 1.1, f64::NAN] {
+                let mut want: Vec<_> = (0..arena.len())
+                    .filter_map(|i| {
+                        let score = mossflux_index::mossflux_core::tanimoto(&query, arena.row(i));
+                        (score >= t).then_some((i as u32, score.to_bits()))
+                    })
+                    .collect();
+                want.sort_by_key(|&(i, score)| (std::cmp::Reverse(score), key(i), i));
+                for limit in [0, 1, 3, 20, 128, 129, 256, 257, usize::MAX] {
+                    let (count, hits) =
+                        arena.search_threshold_top_by(&query, t, Metric::Tanimoto, limit, key);
+                    assert_eq!(count, want.len());
+                    let got: Vec<_> = hits.iter().map(|h| (h.index, h.score.to_bits())).collect();
+                    assert_eq!(
+                        got,
+                        want[..limit.min(count)],
+                        "width={width}, t={t}, limit={limit}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
