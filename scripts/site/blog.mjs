@@ -11,7 +11,7 @@ import markedFootnote from 'marked-footnote';
 import GithubSlugger from 'github-slugger';
 import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
-import { imageSize } from 'image-size';
+import { prepareImages } from './images.mjs';
 import { ORIGIN, breadcrumbs, jsonLd, seoTitle, webPage } from './schema.mjs';
 import { escapeLinks } from './links.ts';
 
@@ -94,13 +94,9 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
   const abs = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
   const human = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const time = (d) => `<time datetime="${d}">${human(d)}</time>`;
-  // The size of an image in blog/, so that the page keeps its place while it loads.
-  const size = (src) => {
-    const file = path.join(ROOT, src);
-    if (!src.startsWith('/blog/') || !fs.existsSync(file)) { return ''; }
-    const { width, height } = imageSize(fs.readFileSync(file));
-    return ` width="${width}" height="${height}"`;
-  };
+  // Inline images need no share image of their own, but the few extra files cost nothing.
+  const images = await prepareImages(posts.flatMap((p) => [p.image, ...[...p.body.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => local(m[1]))]).filter(Boolean), { root: ROOT, write });
+  const size = (src) => images.get(src)?.attributes ?? '';
 
   // Code languages the posts use, loaded once into the shared highlighter.
   const langs = new Set(posts.flatMap((p) => [...p.body.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)].map((m) => m[1].toLowerCase())).filter((l) => bundledLanguages[l]));
@@ -196,7 +192,7 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
 </li>`;
 
   for (const p of posts) {
-    const share = p.image || shareImage(p, 'blog', `/og${p.url}.jpg`);
+    const share = images.get(p.image)?.share || p.image || shareImage(p, 'blog', `/og${p.url}.jpg`);
     const people = p.author ? { '@type': 'Person', name: p.author } : { '@type': 'Organization', name: 'mossflux', url: `${ORIGIN}/` };
     const schema = p.schema
       ? `<script type="application/ld+json">${p.schema.replace(/</g, '\\u003c')}</script>`
@@ -212,7 +208,7 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
     const trail = [['mossflux', '/'], ['Blog', '/blog/'], [p.topic.label, topicUrl(p.topic)], [p.title, p.url]];
     const more = related(p);
     write(`${p.url}.html`, `${head({ title: seoTitle(p.title), description: p.description, url: p.url, image: share,
-      imageAlt: p.image ? p.imageAlt || p.title : p.title, imageSize: !p.image })}
+      imageAlt: p.image ? p.imageAlt || p.title : p.title, imageSize: !p.image || images.has(p.image) })}
 ${blogCss}
 <meta property="article:published_time" content="${p.date}">
 ${p.updated ? `<meta property="article:modified_time" content="${p.updated}">\n` : ''}${p.tags.map((t) => `<meta property="article:tag" content="${esc(t)}">\n`).join('')}${rss}

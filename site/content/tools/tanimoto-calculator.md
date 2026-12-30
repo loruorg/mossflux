@@ -30,7 +30,7 @@ Paste two SMILES. The public mossflux server makes a 2048-bit ECFP4-style finger
 <p role="alert" hidden></p>
 </form>
 
-<div id="result" data-md="skip" hidden><dl class="scores" role="status"><div><dt>Tanimoto</dt><dd id="tanimoto"></dd></div><div><dt>Dice</dt><dd id="dice"></dd></div><div><dt>Cosine</dt><dd id="cosine"></dd></div></dl><p><span id="bits"></span> Tanimoto is <code id="sum"></code>.</p><div class="drawings" id="drawings"></div></div>
+<div id="result" data-md="skip" hidden><dl class="scores"><div><dt>Tanimoto</dt><dd id="tanimoto"></dd></div><div><dt>Dice</dt><dd id="dice"></dd></div><div><dt>Cosine</dt><dd id="cosine"></dd></div></dl><p role="status"><span id="bits"></span> Tanimoto is <code id="sum"></code>.</p><div class="drawings" id="drawings"></div></div>
 
 ## The formulas
 
