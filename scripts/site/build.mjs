@@ -1,6 +1,6 @@
 // Builds mossflux.com into dist/: the static site from site/, one HTML page and
-// one Markdown copy per doc, the blog (blog.mjs), llms.txt, sitemap, _headers
-// and share images.
+// the blog (blog.mjs), a Markdown copy of each page (markdown.mjs), llms.txt,
+// sitemap, _headers and share images.
 // Run: npm install --prefix scripts/site && node scripts/site/build.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,9 @@ import GithubSlugger from 'github-slugger';
 import { createHighlighter } from 'shiki';
 import * as esbuild from 'esbuild';
 import { buildBlog } from './blog.mjs';
+import { checkKeyFacts, facts, keyFactsList } from './facts.mjs';
+import { homeParts } from './home.mjs';
+import { markdownPath, writeMarkdown } from './markdown.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SITE = path.join(ROOT, 'site');
@@ -22,7 +25,7 @@ const REPO = 'https://github.com/loruorg/mossflux';
 
 // Sidebar order. Each page: [source file, slug, sidebar label].
 const NAV = [
-  ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI']]],
+  ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI'], ['crates/mossflux-cli/src/instructions.md', 'agents', 'Coding agents']]],
   ['Server', [['docs/api.md', 'api', 'API'], ['docs/deploy.md', 'deploy', 'Deploy']]],
   ['Internals', [['docs/design.md', 'design', 'Design'], ['docs/correctness.md', 'correctness', 'Correctness'], ['docs/benchmarks.md', 'benchmarks', 'Benchmarks']]],
   ['Project', [['docs/development.md', 'development', 'Development'], ['SECURITY.md', 'security', 'Security']]],
@@ -30,14 +33,15 @@ const NAV = [
 const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => ({
   group, src, slug, label,
   url: slug ? `/docs/${slug}` : '/docs/',
-  md: `/docs/${slug || 'index'}.md`,
+  md: markdownPath(slug ? `/docs/${slug}` : '/docs/'),
 })));
-// Standalone pages. The body is site/pages/{slug}.html. Change the date with the text.
+// Standalone pages. The body is site/pages/{slug}.html, or .md. Change the date with the text.
 const STANDALONE = [
+  { slug: 'pricing', title: 'Pricing', date: '2026-12-30', ext: 'md', description: 'mossflux is free and open source, with no account and no paid plan. Limits of the public demo, and the memory your own server needs.' },
   { slug: 'privacy', title: 'Privacy', date: '2026-12-28', description: 'What mossflux.com, the demo and api.mossflux.com do with your data.' },
   { slug: 'terms', title: 'Terms', date: '2026-12-28', description: 'Software license, demo limits and the ChEMBL data license.' },
   { slug: 'contact', title: 'Contact', date: '2026-12-28', description: 'Email address, bug reports and security reports for mossflux.' },
-].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.html` }));
+].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.${p.ext ?? 'html'}` }));
 const BY_SRC = new Map(PAGES.map((p) => [p.src, p]));
 const anchors = []; // [source, /docs/page#id] for every in-docs link, checked after rendering
 const LANGS = { sh: 'shellscript', bash: 'shellscript', shell: 'shellscript', json: 'json', yaml: 'yaml', toml: 'toml', rust: 'rust', proto: 'proto' };
@@ -117,7 +121,7 @@ for (const f of ['app.js', 'docs.js']) {
 }
 
 // Everything else in site/ is copied as is.
-const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ...STANDALONE.map((p) => p.src)]);
+const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', 'facts.json', ...STANDALONE.map((p) => p.src)]);
 (function copy(dir) {
   for (const e of fs.readdirSync(path.join(SITE, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, e.name);
@@ -125,7 +129,8 @@ const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', ..
     if (e.isDirectory()) { copy(rel); } else { write(rel, fs.readFileSync(path.join(SITE, rel))); }
   }
 })('');
-const home = swap(read(path.join(SITE, 'index.html')));
+const parts = homeParts((text) => new Marked().parseInline(text));
+const home = swap(read(path.join(SITE, 'index.html'))).replace(/<!-- ([\w ]+) -->/g, (all, name) => parts[name] ?? all);
 if (!home.includes('<link rel="stylesheet" href="site.css">')) { throw new Error('site/index.html: no site.css link to inline'); }
 write('index.html', home.replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>`));
 
@@ -189,7 +194,11 @@ function renderPage(page) {
   return { ...page, title, toc, ids, description, body: html, markdown: markdownCopy(md, page.src), date: updated(page.src) };
 }
 
+checkKeyFacts();
 const docs = PAGES.map(renderPage);
+const standalone = STANDALONE.map((p) => (p.ext === 'md'
+  ? { ...renderPage({ ...p, src: `site/${p.src}` }), ...p }
+  : { ...p, body: read(path.join(SITE, p.src)).trim() }));
 for (const [src, url] of anchors) {
   const [p, id] = url.split('#');
   const d = docs.find((x) => x.url === p);
@@ -248,7 +257,7 @@ p { font-size: 30px; line-height: 1.35; color: rgba(255,255,255,.72); margin: 0;
 // ------------------------------------------------------------------ templates
 
 const absUrl = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
-const head = ({ title, description, url, image, type = 'article', md, imageAlt = title, imageSize = true }) => `<!doctype html>
+const head = ({ title, description, url, image, type = 'article', md = url === '/404' ? '' : markdownPath(url), imageAlt = title, imageSize = true }) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -293,7 +302,7 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
 
 const footer = `<footer class="foot">
   <p>mossflux · MIT or Apache-2.0</p>
-  <p><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><a href="/llms.txt">llms.txt</a><a href="/sitemap.xml">Sitemap</a><a href="${REPO}">GitHub</a></p>
+  <p><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><a href="/llms.txt">llms.txt</a><a href="/sitemap.xml">Sitemap</a><a href="${REPO}">GitHub</a></p>
 </footer>`;
 
 function docPage(d, i) {
@@ -312,7 +321,7 @@ function docPage(d, i) {
   const [h1, ...rest] = d.body.split(/(?<=<\/h1>\n)/);
   const toc = d.toc.length > 1 ? `<aside class="toc" aria-labelledby="toc-h"><p class="g" id="toc-h">On this page</p><ul>${d.toc.map((t) =>
     `<li class="d${t.depth}"><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ul></aside>` : '<div class="toc"></div>';
-  return `${head({ title: pageTitle, description: d.description, url: d.url, image, md: d.md })}
+  return `${head({ title: pageTitle, description: d.description, url: d.url, image })}
 <script type="application/ld+json">${ld}</script>
 <script src="${assets.get('docs.js')}" defer></script>
 </head>
@@ -339,7 +348,6 @@ ${footer}
 
 docs.forEach((d, i) => {
   write(`${d.url === '/docs/' ? '/docs/index' : d.url}.html`, docPage(d, i));
-  write(d.md, d.markdown);
 });
 
 write('404.html', `${head({ title: 'Page not found · mossflux', description: 'This page does not exist.', url: '/404', image: '/og.jpg', type: 'website' })}
@@ -350,20 +358,21 @@ ${topbar(false)}
 <main id="main" class="lost" tabindex="-1">
   <h1>Page not found.</h1>
   <p>This page does not exist. Try the <a href="/docs/">docs</a> or the <a href="/">home page</a>.</p>
+  <div id="closest"></div>
 </main>
 ${footer}
 </body>
 </html>
 `);
 
-for (const p of STANDALONE) {
+for (const p of standalone) {
   write(`${p.slug}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: '/og.jpg', type: 'website' })}
 </head>
 <body>
 ${topbar(false)}
 <main id="main" class="page" tabindex="-1">
   <article class="prose">
-${read(path.join(SITE, p.src)).trim()}
+${p.body}
   </article>
   <p class="upd">Last updated ${p.date}</p>
 </main>
@@ -377,24 +386,39 @@ const blog = await buildBlog({ ROOT, ORIGIN, write, esc, plain, head, topbar, fo
 
 // ------------------------------------------------------------------ indexes
 
-const summary = 'Exact molecular similarity (Tanimoto) and SMARTS substructure search in Rust. Every result matches a brute-force scan.';
+const pages = writeMarkdown(OUT, {
+  origin: ORIGIN, write,
+  sources: new Map([...docs, ...standalone].filter((p) => p.markdown).map((p) => [p.url, p.markdown]).concat(blog.sources)),
+});
+const pageAt = (url) => pages.find((p) => p.url === url) ?? (() => { throw new Error(`llms.txt: no page ${url}`); })();
+const firstSentence = (text) => /^.*?[.](?=\s|$)/.exec(text)?.[0] ?? text;
+const llmsLink = (url, label) => {
+  const p = pageAt(url);
+  return `- [${label ?? p.title}](${ORIGIN}${markdownPath(url)}): ${firstSentence(p.description)}`;
+};
 write('llms.txt', `# mossflux
 
-> ${summary}
+> ${facts.product.summary}
 
-Each page is also plain Markdown at the URL below. All pages in one file: ${ORIGIN}/llms-full.txt
+${keyFactsList()}
 
-${NAV.map(([group, items]) => `## ${group}\n\n${items.map(([src]) => {
-  const d = docs.find((x) => x.src === src);
-  return `- [${d.title}](${ORIGIN}${d.md}): ${d.description}`;
-}).join('\n')}`).join('\n\n')}
+Every page has a Markdown copy at its address plus .md. All the docs in one file: ${ORIGIN}/llms-full.txt
 
-${blog.llms}## Links
+## Start
 
-- [Live demo](${ORIGIN}/#demo): search ChEMBL 37 in the browser
+${[llmsLink('/docs/agents', 'For coding agents'), llmsLink('/docs/', 'Get started'), llmsLink('/pricing')].join('\n')}
+
+## Use
+
+${['/docs/api', '/docs/cli', '/docs/deploy'].map((u) => llmsLink(u)).join('\n')}
+
+## Optional
+
+${['/docs/benchmarks', '/docs/correctness', '/docs/design', '/docs/security', '/docs/development'].map((u) => llmsLink(u)).join('\n')}
+- [Blog](${ORIGIN}/blog/index.md): ${blog.count} articles on molecular similarity, SMARTS and running mossflux.
 - [Source](${REPO})
 `);
-write('llms-full.txt', docs.map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
+write('llms-full.txt', [...docs, ...standalone].filter((p) => p.markdown).map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
 
 const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...blog.urls];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
@@ -412,7 +436,7 @@ write('_headers', `/*
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-/docs/*.md
+/*.md
   Content-Type: text/markdown; charset=utf-8
 
 /blog/rss.xml
@@ -425,10 +449,28 @@ write('_headers', `/*
   Content-Type: text/plain; charset=utf-8
 `);
 
-// Removed pages.
+// Removed pages, and addresses that assistants make up for a page with another name.
+const MADE_UP = Object.entries({
+  '/docs/': ['/start', '/quickstart', '/getting-started', '/install', '/documentation', '/docs/quickstart', '/docs/getting-started', '/docs/get-started', '/docs/install', '/docs/installation'],
+  '/docs/api': ['/api', '/api-reference', '/docs/rest', '/docs/rest-api', '/docs/api-reference', '/docs/grpc'],
+  '/docs/api#mcp': ['/mcp', '/docs/mcp'],
+  '/docs/agents': ['/agents', '/docs/ai', '/docs/ai-agents', '/docs/llms'],
+  '/docs/cli': ['/cli', '/docs/command-line'],
+  '/docs/deploy': ['/deploy', '/docs/docker', '/docs/kubernetes', '/docs/self-hosting', '/docs/configuration'],
+  '/docs/benchmarks': ['/benchmarks', '/performance'],
+  '/pricing': ['/plans', '/price', '/docs/pricing'],
+  '/#demo': ['/demo'],
+  '/#faq': ['/faq', '/docs/faq'],
+  '/llms.txt': ['/docs/llms.txt', '/.well-known/llms.txt'],
+}).flatMap(([to, from]) => from.map((f) => [f, to]));
 write('_redirects', `/docs/changelog /docs/ 301
 /docs/changelog/ /docs/ 301
-/docs/changelog.md /docs/ 301
+/docs/changelog.md /docs/index.md 301
+/docs.md /docs/index.md 301
+/blog.md /blog/index.md 301
+/home.md /index.md 301
+/agents.md /docs/agents.md 301
+${MADE_UP.map(([from, to]) => `${from} ${to} 301`).join('\n')}
 `);
 
 fs.rmSync(DIST, { recursive: true, force: true });

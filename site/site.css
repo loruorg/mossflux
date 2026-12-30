@@ -59,19 +59,19 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 .chart { margin: 0; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .chart figcaption b { display: block; font-size: 16px; }
 .chart figcaption span { display: block; font-size: 12px; color: var(--dim); margin-top: 4px; }
-.bars { margin-top: 18px; display: grid; gap: 12px; }
+.bars { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .b { display: grid; grid-template-columns: 112px 1fr; gap: 6px 12px; align-items: center; }
 .b .n { font-size: 14px; color: var(--mute); }
 .b.me .n { color: #fff; font-weight: 600; }
 .b .tr { position: relative; height: 26px; margin-right: 120px; }
-.b .f { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: rgba(255,255,255,0.22); transform-origin: left; transform: scaleX(0); transition: transform 1.3s var(--ease); transition-delay: calc(var(--i) * 120ms); }
-.b .r { position: absolute; top: 0; bottom: 0; left: var(--l); width: var(--rw); background: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px); opacity: 0; transition: opacity 0.6s 1.2s; }
+.b .f { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: rgba(255,255,255,0.22); transform-origin: left; transition: transform 1.3s var(--ease); transition-delay: calc(var(--i) * 120ms); }
+.b .r { position: absolute; top: 0; bottom: 0; left: var(--l); width: var(--rw); background: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px); transition: opacity 0.6s 1.2s; }
 .b.me .f { background: #fff; box-shadow: 0 0 28px rgba(255,255,255,0.45); }
-.b .v { position: absolute; left: calc(var(--w) + 10px); top: 50%; transform: translateY(-50%); font: 500 14px var(--mono); white-space: nowrap; opacity: 0; transition: opacity 0.5s; transition-delay: calc(0.9s + var(--i) * 120ms); }
+.b .v { position: absolute; left: calc(var(--w) + 10px); top: 50%; transform: translateY(-50%); font: 500 14px var(--mono); white-space: nowrap; transition: opacity 0.5s; transition-delay: calc(0.9s + var(--i) * 120ms); }
 .b.me .v { font-size: 16px; }
 .b .v small { color: var(--dim); font-size: 11px; margin-left: 6px; }
-.chart.on .f { transform: scaleX(1); }
-.chart.on .v, .chart.on .r { opacity: 1; }
+.js .chart:not(.on) .f { transform: scaleX(0); }
+.js .chart:not(.on) .v, .js .chart:not(.on) .r { opacity: 0; }
 
 /* demo */
 .bar { display: grid; grid-template-columns: auto 1fr auto; border: 1px solid rgba(255,255,255,0.35); border-radius: 14px; overflow: hidden; background: rgba(0,0,0,0.7); transition: border-color 0.2s; }
@@ -112,11 +112,27 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 .copy:hover { color: #fff; border-color: rgba(255,255,255,0.5); }
 .cmds pre { margin: 0; padding: 16px 76px 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,0.7); overflow-x: auto; font-size: 14px; line-height: 1.6; }
 #get .desc { margin: 22px 0 24px; }
-.foot { margin-top: 60px; }
+
+/* key facts, questions, footer: plain reading on black, over the last of the flow */
+.more { padding: 120px 0 80px; background: linear-gradient(transparent, #000 220px); }
+.more > div { width: var(--w); margin: 0 auto; }
+.more h2:not(:first-child) { margin-top: 96px; }
+.facts { display: grid; gap: 18px; margin: 0; max-width: 760px; }
+.facts div { display: grid; grid-template-columns: 150px 1fr; gap: 4px 24px; }
+.facts dt { font-weight: 600; }
+.facts dd { margin: 0; color: var(--mute); }
+.qa { display: grid; grid-template-columns: 1fr 1fr; gap: 36px 56px; }
+.qa h3 { margin: 0 0 8px; font: 600 17px/1.4 var(--sans); }
+.qa p { margin: 0; color: var(--mute); }
+.more code { color: #fff; font-size: 0.9em; overflow-wrap: anywhere; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 24px max(20px, calc((100vw - 1040px) / 2)) 40px; background: #000; font-size: 13px; color: var(--mute); }
+.foot p { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; }
+.foot a { color: var(--mute); }
+.foot a:hover { color: #fff; }
 
 @media (max-width: 760px) {
   .top nav a:not(.pill):not(.keep) { display: none; }
-  .charts { grid-template-columns: 1fr; }
+  .charts, .qa, .facts div { grid-template-columns: 1fr; }
   .b { grid-template-columns: 1fr; }
   .b .v { font-size: 12px; }
   .bar { grid-template-columns: 1fr auto; }

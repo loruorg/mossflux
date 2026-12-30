@@ -265,6 +265,15 @@ ${p.tags.map((t) => `    <category>${x(t)}</category>\n`).join('')}  </item>
     count: posts.length,
     // The index joins the sitemap only once a post exists.
     urls: posts.length ? [{ url: '/blog/', date: posts.map((p) => p.updated || p.date).sort().at(-1) }, ...posts.map((p) => ({ url: p.url, date: p.updated || p.date }))] : [],
-    llms: posts.length ? `## Blog\n\n${posts.map((p) => `- [${p.title}](${ORIGIN}${p.url}): ${p.description}`).join('\n')}\n\n` : '',
+    // The Markdown source of each post and index page, for its copy. The first
+    // index lists every post.
+    sources: [
+      ...Array.from({ length: pages }, (_, i) => [pageUrl(i + 1), `# Blog${i ? `, page ${i + 1}` : ''}\n\n${
+        (i ? posts.slice(i * PER_PAGE, (i + 1) * PER_PAGE) : posts).map((p) => `- [${p.title}](${p.url}): ${p.description}`).join('\n')}`]),
+      ...posts.map((p) => [p.url, [
+      `# ${p.title}`, p.description, dropOrphanRefs(p.body).trim(),
+      ...(p.faq.length ? ['## FAQ', ...p.faq.map((f) => `### ${f.question}\n\n${f.answer}`)] : []),
+      ].join('\n\n')]),
+    ],
   };
 }
