@@ -461,6 +461,7 @@ ${[llmsLink('/docs/agents', 'For coding agents'), llmsLink('/docs/', 'Get starte
 ## Use
 
 ${['/docs/api', '/docs/cli', '/docs/deploy'].map((u) => llmsLink(u)).join('\n')}
+- [OpenAPI](${ORIGIN}/openapi.json): the REST API as an OpenAPI 3.1 file.
 
 ## Optional
 

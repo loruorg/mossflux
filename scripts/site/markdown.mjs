@@ -39,8 +39,10 @@ function fromHtml(page) {
   const drop = new Set(selectAll('[data-md=skip], [aria-hidden=true], script, canvas, form, button, nav', main));
   // A line break between two cells would become text in the first one.
   const gap = (node, c) => /^(table|thead|tbody|tfoot|tr)$/.test(node.tagName ?? '') && c.type === 'text' && !c.value.trim();
+  // A heading links to itself on the page.
+  const own = (c) => (c.tagName === 'a' && c.properties.className?.includes('h') ? c.children : [c]);
   (function prune(node) {
-    node.children = (node.children ?? []).filter((c) => !drop.has(c) && !gap(node, c));
+    node.children = (node.children ?? []).filter((c) => !drop.has(c) && !gap(node, c)).flatMap(own);
     node.children.forEach(prune);
   })(main);
   const text = (node) => node.value ?? (node.children ?? []).map(text).join('');
