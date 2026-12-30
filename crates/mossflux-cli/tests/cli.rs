@@ -205,6 +205,7 @@ fn help_lists_exactly_the_real_subcommands() {
             "info".to_string(),
             "instructions".to_string(),
             "mcp".to_string(),
+            "ready".to_string(),
             "search".to_string(),
             "serve".to_string(),
             "substruct".to_string(),

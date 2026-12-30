@@ -23,6 +23,10 @@ services:
       RUST_LOG: info
     ports: ["8080:8080", "50051:50051"]
     volumes: [data:/data:ro]
+    healthcheck:
+      test: [CMD, /usr/local/bin/mossflux, ready]
+      interval: 10s
+      start_period: 10m
     restart: unless-stopped
     mem_limit: 8g
 
