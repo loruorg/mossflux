@@ -63,13 +63,13 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 .b { display: grid; grid-template-columns: 112px 1fr; gap: 6px 12px; align-items: center; }
 .b .n { font-size: 14px; color: var(--mute); }
 .b.me .n { color: #fff; font-weight: 600; }
-.b .tr { position: relative; height: 26px; margin-right: 120px; }
+.b .tr { position: relative; height: 26px; margin-right: 150px; }
 .b .f { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: rgba(255,255,255,0.22); transform-origin: left; transition: transform 1.3s var(--ease); transition-delay: calc(var(--i) * 120ms); }
 .b .r { position: absolute; top: 0; bottom: 0; left: var(--l); width: var(--rw); background: repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px); transition: opacity 0.6s 1.2s; }
 .b.me .f { background: #fff; box-shadow: 0 0 28px rgba(255,255,255,0.45); }
 .b .v { position: absolute; left: calc(var(--w) + 10px); top: 50%; transform: translateY(-50%); font: 500 14px var(--mono); white-space: nowrap; transition: opacity 0.5s; transition-delay: calc(0.9s + var(--i) * 120ms); }
 .b.me .v { font-size: 16px; }
-.b .v small { color: var(--dim); font-size: 11px; margin-left: 6px; }
+.b .v small { color: var(--dim); font-size: 11px; }
 .js .chart:not(.on) .f { transform: scaleX(0); }
 .js .chart:not(.on) .v, .js .chart:not(.on) .r { opacity: 0; }
 

@@ -20,7 +20,7 @@ The demo has no promise of uptime. Please do not use it for bulk searches: run y
 You pay for the computer. mossflux keeps the index in memory, about 2.5 KB for each molecule.
 
 | Library | Molecules | Memory |
-| --- | ---: | ---: |
+| --- | --- | --- |
 | Small in-house set | 100,000 | about 0.25 GB |
 | Large in-house set | 1 million | about 2.5 GB |
 | ChEMBL 37 | 2.9 million | 7.2 GB, measured |

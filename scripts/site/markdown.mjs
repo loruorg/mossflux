@@ -16,6 +16,9 @@ import { select, selectAll } from 'hast-util-select';
 /** An agent reads a page in one piece up to about this size. */
 const MAX_BYTES = 50 * 1024;
 
+/** Plain text for a Markdown line. The SMARTS "[CX3](=[OX1])" must not read as a link. */
+export const escapeLinks = (text) => text.replace(/\]\(/g, ']\\(');
+
 export const markdownPath = (url) => (url.endsWith('/') ? `${url}index.md` : `${url}.md`);
 
 /** The built pages: [{ url, title, description, tree }]. The 404 page is not one. */
@@ -60,6 +63,7 @@ function fromHtml(page) {
 /** Makes links absolute, and sends a link to a page to its Markdown copy. */
 function relink(md, { origin, url, copies }) {
   const to = (href) => {
+    if (!/^[\w/#.]/.test(href)) { return href; } // a SMARTS branch in prose
     if (/^(?!https?:)[a-z][a-z0-9+.-]*:/i.test(href)) { return href; }
     let u;
     try { u = new URL(href, origin + url); } catch { return href; }

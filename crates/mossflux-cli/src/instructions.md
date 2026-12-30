@@ -22,7 +22,7 @@ How to search molecules with mossflux from a shell, an app or an AI agent.
 | --- | --- |
 | Try a search, or search ChEMBL 37 | The public demo: `https://api.mossflux.com`, no key |
 | Give an agent search tools | MCP: `https://api.mossflux.com/mcp`, or `mossflux mcp` over your own file |
-| Search one file from a shell or a script | The command line, with `--format json` |
+| Search one file from a shell or a script | The command line, with `--format tsv` |
 | Search from an app, or many times | `mossflux serve`: REST and MCP on port 8080, gRPC on 50051 |
 
 The command line reads its file again on each run. For ChEMBL 37 that takes more than 30 seconds, so use the server for many searches.
@@ -81,15 +81,17 @@ Make a small library, one `SMILES name` on each line, and search it:
 ```sh
 printf 'CC(=O)Oc1ccccc1C(=O)O aspirin\nCC(C)Cc1ccc(cc1)C(C)C(=O)O ibuprofen\nCCO ethanol\n' > library.smi
 
-mossflux substruct --smiles library.smi --smarts 'C(=O)[OH]' --format json
-mossflux exact --smiles library.smi --query 'OCC' --format json
-mossflux formula --smiles library.smi --query 'C9H8O4' --format json
+mossflux substruct --smiles library.smi --smarts 'C(=O)[OH]' --format tsv
+mossflux exact --smiles library.smi --query 'OCC' --format tsv
+mossflux formula --smiles library.smi --query 'C9H8O4' --format tsv
 ```
 
-Each query prints one line of JSON:
+The first command prints a table with tabs between the columns:
 
-```json
-{"query":"C(=O)[OH]","count":2,"hits":[{"id":"aspirin","smiles":"CC(=O)Oc1ccccc1C(=O)O"},{"id":"ibuprofen","smiles":"CC(C)Cc1ccc(cc1)C(C)C(=O)O"}]}
+```text
+query	id	smiles
+C(=O)[OH]	aspirin	CC(=O)Oc1ccccc1C(=O)O
+C(=O)[OH]	ibuprofen	CC(C)Cc1ccc(cc1)C(C)C(=O)O
 ```
 
 `--limit` caps the hits (default 20). Results go to stdout and progress to stderr. Exit code 0 is success, also with no hits. 1 is an error and 2 is a wrong flag.

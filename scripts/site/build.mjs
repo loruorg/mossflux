@@ -37,7 +37,7 @@ const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => 
 })));
 // Standalone pages. The body is site/pages/{slug}.html, or .md. Change the date with the text.
 const STANDALONE = [
-  { slug: 'pricing', title: 'Pricing', date: '2026-12-30', ext: 'md', description: 'mossflux is free and open source, with no account and no paid plan. Limits of the public demo, and the memory your own server needs.' },
+  { slug: 'pricing', title: 'Pricing', date: '2026-12-30', ext: 'md', undated: true, description: 'mossflux is free and open source, with no account and no paid plan. Limits of the public demo, and the memory your own server needs.' },
   { slug: 'privacy', title: 'Privacy Policy', date: '2026-12-30', description: 'What data mossflux.com, the demo and the public API collect, why, who else gets it, and your rights.' },
   { slug: 'terms', title: 'Terms of Service', date: '2026-12-30', description: 'The terms for mossflux.com, the demo and the public API: use, licenses, warranty and liability.' },
   { slug: 'contact', title: 'Contact', date: '2026-12-28', description: 'Email address, bug reports and security reports for mossflux.' },
@@ -374,8 +374,7 @@ ${topbar(false)}
   <article class="prose">
 ${p.body}
   </article>
-  <p class="upd">Last updated ${p.date}</p>
-</main>
+${p.undated ? '' : `  <p class="upd">Last updated ${p.date}</p>\n`}</main>
 ${footer}
 </body>
 </html>

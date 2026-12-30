@@ -11,6 +11,7 @@ import markedFootnote from 'marked-footnote';
 import GithubSlugger from 'github-slugger';
 import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
+import { escapeLinks } from './markdown.mjs';
 
 const PER_PAGE = 20;
 const WPM = 230;
@@ -269,9 +270,9 @@ ${p.tags.map((t) => `    <category>${x(t)}</category>\n`).join('')}  </item>
     // index lists every post.
     sources: [
       ...Array.from({ length: pages }, (_, i) => [pageUrl(i + 1), `# Blog${i ? `, page ${i + 1}` : ''}\n\n${
-        (i ? posts.slice(i * PER_PAGE, (i + 1) * PER_PAGE) : posts).map((p) => `- [${p.title}](${p.url}): ${p.description}`).join('\n')}`]),
+        (i ? posts.slice(i * PER_PAGE, (i + 1) * PER_PAGE) : posts).map((p) => `- [${p.title}](${p.url}): ${escapeLinks(p.description)}`).join('\n')}`]),
       ...posts.map((p) => [p.url, [
-        `# ${p.title}`, p.description, dropOrphanRefs(p.body).trim(),
+        `# ${p.title}`, escapeLinks(p.description), dropOrphanRefs(p.body).trim(),
         ...(p.faq.length ? ['## FAQ', ...p.faq.map((f) => `### ${f.question}\n\n${f.answer}`)] : []),
       ].join('\n\n')]),
     ],

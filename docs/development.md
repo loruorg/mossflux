@@ -42,8 +42,19 @@ python scripts/gen_fingerprints.py data/chembl_37_chemreps.txt.gz \
 ## Website
 
 mossflux.com is built from `site/` (the home page), `docs/` (these pages)
-and `blog/` into `dist/`. Each doc page is also published as Markdown, and
-`/llms.txt` lists them all. Add a new page to `NAV` in `scripts/site/build.mjs`.
+and `blog/` into `dist/`. Add a new docs page to `NAV` in
+`scripts/site/build.mjs`.
+
+Each page is also published as Markdown at its address plus `.md`. The build
+makes the copies (`scripts/site/markdown.mjs`), and fails when one is above
+50 KB. `/llms.txt` lists the main pages. Leave an element out of the copy with
+`data-md="skip"`.
+
+What mossflux is, its price and how to start are in `site/facts.json`. The home
+page, `llms.txt`, the README, Get started and the page for coding agents repeat
+them. After a change, run `node scripts/site/facts.mjs`. The page for coding
+agents is `crates/mossflux-cli/src/instructions.md`, because
+`mossflux instructions` prints it.
 
 A blog post is `blog/{slug}.md`, served at `/blog/{slug}`. Front matter:
 `title`, `description`, `publishDate` (YYYY-MM-DD), and optionally `updatedDate`,
