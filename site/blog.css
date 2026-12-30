@@ -87,7 +87,7 @@
 .more { max-width: 70ch; margin-top: 56px; }
 .more h2 { margin: 0; font: 11px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .more .pt { font-size: 21px; }
-.more > p { margin: 8px 0 0; }
+
 .blog .pn { max-width: 70ch; margin-top: 40px; }
 
 @media (max-width: 860px) {

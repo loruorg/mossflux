@@ -5,7 +5,7 @@ faq:
     question: Does exact search return the same list every time?
   - answer: mossflux loads FPS files, plain or gzip, and SMILES files with the extensions .smi, .smiles, .ism and .can. It also loads TSV files and ChEMBL chemreps, with gzip accepted for those too. It has no SDF, InChI or 3D input, so those formats cannot be loaded.
     question: Which file formats can mossflux load?
-  - answer: "You connect an agent over MCP either through HTTP or through stdio. For Claude Code over HTTP, run claude mcp add --transport http mossflux https://api.mossflux.com/mcp. For stdio, run mossflux mcp. Both reach the same engine as REST and gRPC, so an agent and a service get identical results."
+  - answer: "You connect an agent over MCP either through HTTP or through stdio. For Claude Code over HTTP, run `claude mcp add --transport http mossflux https://api.mossflux.com/mcp`. For stdio, run `mossflux mcp`. Both reach the same engine as REST and gRPC, so an agent and a service get identical results."
     question: How do I connect an AI agent over MCP?
   - answer: "You can use a SMILES as a substructure query because a SMILES is a valid SMARTS, so you pass it as the query directly. Atom maps and chirality in the query parse but are ignored, so the search doesn't match on stereochemistry."
     question: Can a SMILES be used as a substructure query?
@@ -198,7 +198,7 @@ mossflux [ranks kNN results](https://mossflux.com/docs/correctness) by the exact
 
 ### How do I connect an AI agent over MCP?
 
-The [API docs](https://mossflux.com/docs/api) give the command for Claude Code over HTTP: run claude mcp add --transport http mossflux https://api.mossflux.com/mcp. For stdio, run mossflux mcp. Both reach the same engine as REST and gRPC, so an agent and a service get identical results.
+The [API docs](https://mossflux.com/docs/api) give the command for Claude Code over HTTP: run `claude mcp add --transport http mossflux https://api.mossflux.com/mcp`. For stdio, run `mossflux mcp`. Both reach the same engine as REST and gRPC, so an agent and a service get identical results.
 
 ### Can I use a SMILES as a substructure query?
 

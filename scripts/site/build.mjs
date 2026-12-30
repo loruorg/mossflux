@@ -431,7 +431,7 @@ const contentPages = buildPages(content, { write, esc, plain, head, topbar, foot
 write('smarts-patterns.txt', smartsFile);
 write('smarts-patterns.csv', smartsCsv);
 
-const blog = await buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage });
+const blog = await buildBlog({ ROOT, posts, titles, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage });
 
 // ------------------------------------------------------------------ indexes
 
