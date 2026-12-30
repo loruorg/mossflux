@@ -26,7 +26,7 @@ title: "AI chemistry search MCP tool: Exact results"
 updatedDate: "2026-12-14"
 ---
 
-An AI chemistry search MCP tool is a server that lets an agent search a compound library, and the useful ones return exact results. [mossflux](https://mossflux.com/) is the open-source Rust option: [five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) over stdio or streamable HTTP, with a public demo on ChEMBL 37 (2.9 million molecules).
+An AI chemistry search MCP tool is a server that lets an agent search a compound library, and the useful ones return exact results. [mossflux](https://mossflux.com/) is the open-source Rust option: [seven tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties`, `get_molecule`) over stdio or streamable HTTP, with a public demo on ChEMBL 37 (2.9 million molecules).
 
 You want an agent to answer "which molecules contain a sulfonamide?" or "what is close to aspirin?" over a compound library you own. The first AI [chemistry search MCP](https://mossflux.com/blog/chemistry-search-mcp) tools you find are [PubChem wrappers](https://github.com/JackKuo666/PubChem-MCP-Server), which reach PubChem's database, and toolkits like [ChemMCP](https://osu-nlp-group.github.io/ChemMCP/), built for molecular analysis and property prediction. Neither searches your collection.
 
@@ -110,7 +110,7 @@ You can prototype a query with `curl` against the REST endpoint and check the hi
 
 ## What tools and parameters does a chemistry search MCP server expose?
 
-The mossflux chemistry search MCP server exposes five tools, and each one maps to an endpoint of the same engine. The [mossflux API reference](https://mossflux.com/docs/api) lists them with their fields.
+The mossflux chemistry search MCP server exposes seven tools, and each one maps to an endpoint of the same engine. The [mossflux API reference](https://mossflux.com/docs/api) lists them with their fields.
 
 A client then runs a tool with `tools/call`.
 
@@ -211,12 +211,12 @@ claude mcp add --transport http mossflux https://api.mossflux.com/mcp
 {"mcpServers": {"mossflux": {"url": "https://api.mossflux.com/mcp"}}}
 ```
 
-Claude Desktop takes remote servers through its custom connectors setting, not its JSON file. The connection works when the five tools appear in the client. [Try the demo](https://mossflux.com/#demo) first.
+Claude Desktop takes remote servers through its custom connectors setting, not its JSON file. The connection works when the seven tools appear in the client. [Try the demo](https://mossflux.com/#demo) first.
 
 To run mossflux locally over stdio, build it yourself.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 `target-cpu=native` turns on hardware popcount, and the binary then runs only on CPUs like the build machine. Don't copy it to a different host.

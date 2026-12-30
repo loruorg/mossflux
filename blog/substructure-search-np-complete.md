@@ -132,7 +132,7 @@ Put a deadline on any search you don't control, so that a slow query returns an 
 Install mossflux from source with Rust 1.95 or later, as the [loruorg/mossflux repository](https://github.com/loruorg/mossflux) describes:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Run `mossflux substruct` on a SMILES file with a query such as `S(=O)(=O)N`, then diff the rows against your scan. [Run it on your library](https://mossflux.com/#get), try the [public demo on ChEMBL 37](https://mossflux.com/#demo), or build from github.com/loruorg/mossflux.

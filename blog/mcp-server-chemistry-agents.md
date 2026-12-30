@@ -23,7 +23,7 @@ tags:
 title: How to connect an MCP server for chemistry agents
 ---
 
-An MCP server for chemistry agents turns chemistry operations into named tools that an agent discovers and calls over stdio or Streamable HTTP. For library-scale work, [mossflux's five tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule`) run exact Tanimoto similarity and SMARTS substructure search over your own SMILES file, with stated limits, and exact means the same rows as [a brute-force scan](https://mossflux.com/docs/).
+An MCP server for chemistry agents turns chemistry operations into named tools that an agent discovers and calls over stdio or Streamable HTTP. For library-scale work, [mossflux's seven tools](https://mossflux.com/docs/api) (`list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties`, `get_molecule`) run exact Tanimoto similarity and SMARTS substructure search over your own SMILES file, with stated limits, and exact means the same rows as [a brute-force scan](https://mossflux.com/docs/).
 
 An agent that must find every molecule in ChEMBL or your own SMILES file that matches a query needs library search, which differs from looking up public data. Many existing servers wrap a [public database such as PubChem](https://github.com/cyanheads/pubchem-mcp-server). Others wrap [toolkits of property and simulation calculators](https://github.com/ypotheto/compchem-mcp).
 
@@ -44,7 +44,7 @@ A client lists the tools, calls one by name, reads a structured result, and hand
 
 Each entry in the reply carries a tool name and an input schema, so nobody has to write field names into a prompt.
 
-mossflux runs one engine behind REST, gRPC and MCP, so the five tools mirror the REST endpoints. The [API reference](https://mossflux.com/docs/api) lists each field and limit.
+mossflux runs one engine behind REST, gRPC and MCP, so the seven tools mirror the REST endpoints. The [API reference](https://mossflux.com/docs/api) lists each field and limit.
 
 | Tool | Input fields |
 |---|---|
@@ -107,7 +107,7 @@ Install the CLI, then choose stdio for a local file or Streamable HTTP for a run
 1. Install from source. You need Rust 1.95 or later. The [CLI reference](https://mossflux.com/docs/cli) lists every subcommand.
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
 2. Run it locally over stdio. Start `mossflux mcp` and point it at your SMILES file, with the arguments the CLI reference gives, then register that command as a stdio server in your client.
@@ -190,7 +190,7 @@ Plan around these limits:
 4. Canonicalise before ingestion. Settling salts, tautomers and stereo is your job.
 5. Inputs have size limits. Malformed input is an error with a byte position or line number.
 6. The index lives in memory. ChEMBL 37 (2,896,304 molecules) builds in 33 to 41 s into a 5.1 GB index, about 2.5 KB of RAM per molecule. The [deploy docs](https://mossflux.com/docs/deploy) cover sizing.
-7. The Docker image is x86-64 only. On arm64, build the image from the Dockerfile.
+7. The Docker image runs on x86-64 and arm64.
 
 The one speed figure here is 2.64x to 2.77x faster than FPSim2, from the [benchmark tables](https://mossflux.com/docs/benchmarks), which list each run's conditions. The machine was an AMD EPYC 9645 VM, with 256-bit Morgan r=2 fingerprints on ChEMBL 37 (2.9M molecules), 1 mossflux thread against 1 FPSim2 worker, search only, median of 11.
 
@@ -222,10 +222,10 @@ An error means the call failed, and an empty list means it ran and no molecule m
 
 ## Point an agent at your own compound library
 
-Pick one SMILES file from your own work and canonicalise its salts, tautomers and stereo first. Then install the CLI [from the GitHub repository](https://github.com/loruorg/mossflux), since there are no prebuilt binaries and no crates.io release, and serve the file:
+Pick one SMILES file from your own work and canonicalise its salts, tautomers and stereo first. Then install the CLI with Cargo, since there are no prebuilt binaries, and serve the file:
 
 ```sh
-cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+cargo install mossflux-cli
 mossflux serve --db mylib=compounds.smi
 ```
 

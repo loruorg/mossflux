@@ -219,7 +219,7 @@ Also check your fingerprint scheme and your canonicalisation of salts, tautomers
 [Run mossflux on your own library](https://mossflux.com/#get).
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 The [mossflux repository](https://github.com/loruorg/mossflux) is free and open source under `MIT OR Apache-2.0`, with no paid plan, hosted service or account.

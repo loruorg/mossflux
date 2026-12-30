@@ -140,7 +140,7 @@ One comparison from the [benchmarks page](https://mossflux.com/docs/benchmarks),
 The CLI searches a chemfp FPS file, plain or gzip. `--limit` caps only the printed hits, and counts stay exact. The [CLI docs](https://mossflux.com/docs/cli) list the flags.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 mossflux search --help
 ```
 

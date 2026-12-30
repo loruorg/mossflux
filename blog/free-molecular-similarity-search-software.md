@@ -57,7 +57,7 @@ The [public mossflux demo](https://mossflux.com/#demo) searches that same set, a
 | chemfp FPS files, gzip included | Stereochemistry-aware matching (chirality is parsed and ignored) |
 | Tanimoto threshold and kNN search, SMARTS substructure search | Salt stripping, tautomer handling |
 | In-memory index | Persisted index |
-| REST, gRPC, MCP, CLI | Python bindings, crates.io release, prebuilt binaries |
+| REST, gRPC, MCP, CLI | Python bindings, prebuilt binaries |
 
 The code licence doesn't cover the data, as [mossflux's guide to open source search licences](https://mossflux.com/blog/open-source-molecular-search-license) explains. Your compound library has its own terms.
 
@@ -128,7 +128,7 @@ It can, through MCP tools such as `similarity_search` and `substructure_search`,
 The [mossflux CLI docs](https://mossflux.com/docs/cli) say to install mossflux from source, because there are no prebuilt binaries. It needs Rust 1.95 or later:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Run `mossflux search` on an FPS file and `mossflux substruct` on a SMILES file, or try the [ChEMBL 37 demo](https://mossflux.com/#demo) first.

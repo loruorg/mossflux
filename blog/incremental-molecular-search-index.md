@@ -197,7 +197,7 @@ They aren't the same. iSeqSearch is a tool that merges protein search results fr
 Start with the [design](https://mossflux.com/docs/design) and [correctness](https://mossflux.com/docs/correctness) pages, then compare the limits with your library's size and update pattern.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Build an incremental molecular search index over your own SMILES file. Size memory at about 2.5 KB of RAM per molecule, [the rate measured on ChEMBL 37](https://mossflux.com/docs/deploy).

@@ -153,7 +153,7 @@ The yes or no for each pattern stays the same across the two imidazole forms. Th
 
 mossflux answers an aromatic-nitrogen SMARTS by running the pattern through a fixed pipeline and returning exactly the rows a brute-force scan returns. You can reach it from the shell or over HTTP.
 
-To use the CLI, install from source with Rust 1.95 or later: `RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli`. There are no prebuilt binaries and no Python bindings.
+To use the CLI, install from source with Rust 1.95 or later: `RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli`. There are no prebuilt binaries and no Python bindings.
 
 Then run `mossflux substruct` on your SMILES file with the pattern `[nX2;r6]`, which selects pyridine-type nitrogen in six-membered rings. Take the argument order and flags from the [mossflux CLI docs](https://mossflux.com/docs/cli).
 
@@ -205,7 +205,7 @@ Start with `[nX2;r6]` on your own SMILES file and check its hits by hand against
 
 Before you load the library, canonicalise salts and N-H tautomers such as imidazole, and set a timeout for any pattern you didn't write.
 
-Install from source with `cargo install --git`. The code is free and open source under MIT OR Apache-2.0.
+Install from source with `cargo install mossflux-cli`. The code is free and open source under MIT OR Apache-2.0.
 
 [Run it on your library](https://mossflux.com/#get), and read the [mossflux docs](https://mossflux.com/docs/) for the CLI, the API and the design.
 
