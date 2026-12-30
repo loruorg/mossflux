@@ -33,6 +33,18 @@ It is for cheminformatics developers and computational chemists who search ChEMB
 | Version | {{product.version}}, public since October 2026 |
 | Public demo | ChEMBL 37, 2,896,304 molecules, no key |
 
+## The demo
+
+A similarity search for aspirin finds 4 compounds with a Tanimoto score of 0.7 or more among the 2,896,304 molecules of ChEMBL 37:
+
+<img src="/images/similarity-search-demo.webp" alt="The mossflux demo after a similarity search for the SMILES of aspirin: 4 hits in 6.83 ms, each drawn with its ChEMBL ID and score" width="1520" height="950" loading="lazy" decoding="async">
+
+A substructure search for the steroid core finds 13,545:
+
+<img src="/images/substructure-search-demo.webp" alt="The mossflux demo after a substructure search for the steroid core: 13,545 hits in 112 ms and drawings of the first 6 compounds" width="1520" height="950" loading="lazy" decoding="async">
+
+[Try it with your own query](/#demo).
+
 ## How it is tested
 
 Each fast path has a slow twin that checks every molecule in turn. The tests fail when the two disagree on a single row. The SMARTS matcher is also compared with RDKit: 114 of 114 test patterns gave the same answers. [Correctness](/docs/correctness) lists the rules and the commands to run the tests yourself.

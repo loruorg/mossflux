@@ -331,8 +331,9 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
 // The parents of a page, as links. The page itself follows as the H1.
 const crumbs = (trail) => `<nav class="crumb" aria-label="Breadcrumb"><ol>${trail.slice(0, -1).map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('')}</ol></nav>`;
 
+// An address that is not a page yet is left out.
 const FOOTER = [
-  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/pricing', 'Pricing'], ['/docs/agents', 'For AI agents'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
+  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/pricing', 'Pricing'], ['/docs/integrations', 'Integrations'], ['/docs/agents', 'For AI agents'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
   ['Learn', [['/blog/', 'Blog'], ['/glossary', 'Glossary'], ['/smarts-patterns', 'SMARTS patterns'], ['/tools/', 'Free tools']]],
   ['Project', [['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms'], ['/llms.txt', 'llms.txt'], [REPO, 'GitHub']]],
 ];
@@ -411,7 +412,7 @@ ${footer}
 
 for (const p of standalone) {
   write(`${p.slug}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: '/og.jpg', type: 'website' })}
-${jsonLd(webPage({ ...p, type: p.slug === 'contact' ? 'ContactPage' : 'WebPage' }), p.slug === 'pricing' && program)}
+${jsonLd(webPage({ type: p.slug === 'contact' ? 'ContactPage' : 'WebPage', url: p.url, title: p.title, description: p.description, date: p.date }), p.slug === 'pricing' && program)}
 </head>
 <body>
 ${topbar()}
