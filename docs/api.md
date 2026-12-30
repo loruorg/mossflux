@@ -54,8 +54,17 @@ reply. An error is always JSON. `limit` still caps the list. Raise
 
 Requests take a JSON body (`POST`) or the same fields as query parameters
 (`GET`). URL-encode a SMILES or SMARTS in a query string: `#`, `+` and `;` are
-common in both. Errors are `{"error": "..."}` with status 400 (bad input), 404
-(unknown database or id), 408 (deadline) or 503 (still loading).
+common in both.
+
+Errors are `{"error": "..."}`, and the text says what to change:
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Bad input: a SMILES that does not parse, a missing field, a `limit` that is too high |
+| 404 | No such database, molecule or path. A wrong path also gets the list of endpoints |
+| 405 | Wrong method. The `Allow` header has the right ones |
+| 408 | The search passed its deadline. There are no hits |
+| 503 | The databases are still loading |
 
 ### `GET /v1/databases`
 
@@ -200,14 +209,19 @@ them.
 
 Tools: `list_databases`, `similarity_search`, `substructure_search`,
 `exact_search`, `formula_search`, `molecule_properties`, `get_molecule`.
-Arguments are the REST fields.
+Arguments are the REST fields. All tools only read. An unknown argument is an
+error that lists the known ones.
 
 Over HTTP, point the client at `http://HOST:8080/mcp` (streamable HTTP, JSON
-responses). Claude Code:
+responses). Claude Code and Codex:
 
 ```sh
 claude mcp add --transport http mossflux https://api.mossflux.com/mcp
+codex mcp add mossflux --url https://api.mossflux.com/mcp
 ```
+
+The server speaks the stateless protocol 2026-07-28, and the versions with
+`initialize` from 2024-11-05 to 2025-11-25. It keeps no session.
 
 Over stdio, the client starts the process:
 

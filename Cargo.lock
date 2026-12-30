@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "mossflux-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "flate2",
@@ -679,17 +679,19 @@ dependencies = [
  "mossflux-server",
  "mossflux-substruct",
  "rayon",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing-subscriber",
 ]
 
 [[package]]
 name = "mossflux-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "mossflux-index"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "mossflux-core",
@@ -698,9 +700,10 @@ dependencies = [
 
 [[package]]
 name = "mossflux-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
+ "base64",
  "flate2",
  "http-body-util",
  "mossflux-core",
@@ -723,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "mossflux-substruct"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mossflux-core",
  "mossflux-index",

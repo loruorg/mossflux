@@ -67,6 +67,19 @@ mossflux exact --smiles my.smi --query 'OC(=O)c1ccccc1OC(C)=O'
 mossflux formula --smiles my.smi --query 'C6H4X2'
 ```
 
+AI agents run `mossflux instructions`, which prints
+[the guide for coding agents](https://mossflux.com/docs/agents). Connect the
+public ChEMBL 37 server and install the skill:
+
+```sh
+claude mcp add --transport http mossflux https://api.mossflux.com/mcp   # Claude Code
+codex mcp add mossflux --url https://api.mossflux.com/mcp               # Codex
+npx skills add loruorg/mossflux --yes                                   # the skill, any agent
+```
+
+In Claude Code, `/plugin install mossflux --marketplace loruorg/mossflux`
+installs both.
+
 More: [Get started](https://mossflux.com/docs/), [CLI](https://mossflux.com/docs/cli),
 [API](https://mossflux.com/docs/api), [Deploy](https://mossflux.com/docs/deploy).
 

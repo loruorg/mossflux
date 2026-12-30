@@ -127,7 +127,7 @@ Fix the radius, width and toolkit first, then choose a threshold from [random-pa
 [Install mossflux and run it on your library](https://mossflux.com/#get). mossflux is free and open source (MIT OR Apache-2.0):
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Then search your SMILES or FPS file and compare the hits against your chosen threshold.

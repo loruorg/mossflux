@@ -23,7 +23,7 @@ Arthor, from NextMove Software, searches make-on-demand catalogs with billions o
 
 | | mossflux | Arthor |
 | --- | --- | --- |
-| Version | 0.1.0 | {{competitors.arthor.version}}, {{competitors.arthor.released}} |
+| Version | {{product.version}} | {{competitors.arthor.version}}, {{competitors.arthor.released}} |
 | License | MIT or Apache-2.0 | Commercial |
 | Source code | [Public](https://github.com/loruorg/mossflux) | Closed |
 | Similarity | Tanimoto, Dice, cosine, Tversky | Tanimoto, Dice, Manhattan, Tversky |

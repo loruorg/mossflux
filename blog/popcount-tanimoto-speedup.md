@@ -84,7 +84,7 @@ pub fn and_popcount(a: &[u64], b: &[u64]) -> u32 {
 4. Build for the machine that will run it. The mossflux CLI installs from source with cargo, and the build line is:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
  The flag has the same effect as `-mpopcnt` in the GCC line: `count_ones` compiles to the hardware instruction. The binary then runs only on CPUs like the build machine, so build on the host that will serve searches. The [mossflux CLI documentation](https://mossflux.com/docs/cli) lists the subcommands.
@@ -218,7 +218,7 @@ Then add a popcount-window prune to your threshold search. Compute the bound wit
 
 Record the conditions with every speedup you publish: machine, ISA, dataset, fingerprint width, threshold, threads and trials. A ratio without them can't be reproduced.
 
-To try this on your own data, [run mossflux on your library](https://mossflux.com/#get). It installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, and you can diff its output against your current tool on the same molecules. The [mossflux docs](https://mossflux.com/docs/) cover the rest.
+To try this on your own data, [run mossflux on your library](https://mossflux.com/#get). It installs from source with `cargo install mossflux-cli`, and you can diff its output against your current tool on the same molecules. The [mossflux docs](https://mossflux.com/docs/) cover the rest.
 
 ## Sources
 

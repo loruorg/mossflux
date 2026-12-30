@@ -233,7 +233,7 @@ Rewrite one SMILES-style query, such as `C(=O)O`, with explicit primitives. Then
 Set `timeout_ms` on every query that a user controls. Then install the [mossflux CLI](https://mossflux.com/docs/cli) (Rust 1.95 or later) and run your queries against your own SMILES file:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 To skip the build, use the Docker image `loruorg/mossflux` (x86-64), described in the [deploy docs](https://mossflux.com/docs/deploy).

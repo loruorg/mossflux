@@ -203,10 +203,10 @@ The demo over ChEMBL 37 runs at api.mossflux.com, over REST and MCP. The [API do
 Send the sulfonamide query `S(=O)(=O)N` to the demo at `https://api.mossflux.com`, with the [API reference](https://mossflux.com/docs/api) open for the request fields.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
-The [Docker image](https://mossflux.com/docs/deploy) `loruorg/mossflux` is x86-64 only.
+The [Docker image](https://mossflux.com/docs/deploy) `loruorg/mossflux` runs on x86-64 and arm64.
 
 Then run `mossflux serve --db NAME=PATH`, with PATH set to your SMILES file.
 

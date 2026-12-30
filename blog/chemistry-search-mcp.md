@@ -68,7 +68,7 @@ Register a mossflux server with your client over streamable HTTP (the public dem
 2. Install the CLI for local use.
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
  The `target-cpu=native` build runs only on CPUs like the build machine, so don't copy the binary to different hardware.
@@ -104,7 +104,7 @@ Register a mossflux server with your client over streamable HTTP (the public dem
 
 ## Which tools does chemistry search via MCP expose?
 
-A mossflux server exposes five MCP tools: `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties` and `get_molecule`. The [API reference](https://mossflux.com/docs/api) lists their fields, which mirror the REST fields of the same searches.
+A mossflux server exposes seven MCP tools: `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties` and `get_molecule`. The [API reference](https://mossflux.com/docs/api) lists their fields, which mirror the REST fields of the same searches.
 
 1. `list_databases` returns the databases the server has loaded, each one a served SMILES file. Use a returned name as the `db` value in the search calls.
 
@@ -254,7 +254,7 @@ Send aspirin `CC(=O)Oc1ccccc1C(=O)O` as the similarity query and `S(=O)(=O)N` as
 Then install the CLI (or pull the Docker image) and serve your own SMILES file with `mossflux serve`.
 
 ```sh
-cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+cargo install mossflux-cli
 ```
 
 Give the agent a timeout and a hit cap, then read the [correctness page](https://mossflux.com/docs/correctness) to see what "exact" means. The [mossflux docs home](https://mossflux.com/docs/) holds the full reference.

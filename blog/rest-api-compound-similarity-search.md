@@ -119,7 +119,7 @@ curl -i http://localhost:8080/ready
 
 `--db NAME=PATH` serves a SMILES file as a database, and you can repeat it.
 
-The image is x86-64, so on arm64 you build it from the Dockerfile. The [deploy docs](https://mossflux.com/docs/deploy) cover Compose and Kubernetes manifests, and the [CLI docs](https://mossflux.com/docs/cli) cover `cargo install --git`.
+The image runs on x86-64 and arm64. The [deploy docs](https://mossflux.com/docs/deploy) cover Compose and Kubernetes manifests, and the [CLI docs](https://mossflux.com/docs/cli) cover `cargo install mossflux-cli`.
 
 The CLI docs also set the per-request limits:
 
@@ -134,7 +134,7 @@ REST clients and agents can call:
 | Caller | Endpoints or tools |
 |---|---|
 | REST | `POST /v1/similarity`, `POST /v1/substructure`, `POST /v1/molecule`, `GET /v1/databases`, `/health`, `/ready` |
-| Agents | `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties`, `get_molecule` |
+| Agents | `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties`, `get_molecule` |
 
 ## Frequently asked questions
 

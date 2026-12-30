@@ -212,7 +212,7 @@ Before you compare scores from two tools, check whether each function returns a 
 
 [Run mossflux on your library](https://mossflux.com/#get).
 
-It's free and open source (`MIT OR Apache-2.0`), and it installs from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`. Run `mossflux search` over an FPS file, or post aspirin `CC(=O)Oc1ccccc1C(=O)O` and a threshold to `POST /v1/similarity`.
+It's free and open source (`MIT OR Apache-2.0`), and it installs from source with `cargo install mossflux-cli`. Run `mossflux search` over an FPS file, or post aspirin `CC(=O)Oc1ccccc1C(=O)O` and a threshold to `POST /v1/similarity`.
 
 The [mossflux docs home](https://mossflux.com/docs/) links to the CLI, API and design pages.
 

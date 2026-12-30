@@ -128,10 +128,10 @@ mossflux searches a chemfp FPS file from the shell with `mossflux search`, and t
 1. Install the CLI with Rust 1.95 or later, following the [mossflux install steps](https://mossflux.com/#get), on the machine that will do the searching:
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
- Build and search on the same machine. There's no crates.io release and no Python binding, so `cargo install --git` is the only route.
+ Build and search on the same machine. There is no Python binding. Cargo builds the binary from the crates.io release.
 
 2. Run `mossflux search --help` to list the options for your build. It prints the flag names for the query, threshold, k and output format, and the CLI docs list the same set.
 
@@ -245,7 +245,7 @@ mossflux returns exactly what a brute-force scan returns, with no false negative
 
 Start with the file itself. Open one FPS file. Compare its `#` header lines with the format, then check a few records for a hex fingerprint, a tab and an identifier. Confirm the hex length matches the declared bit count.
 
-Then write or adopt a reader that stops on a bad line and reports its line number. Build mossflux from source with `cargo install --git`, run `mossflux search` over a library, and compare the hits with a brute-force scan of the same file. The two lists should be identical, including the order of kNN ties.
+Then write or adopt a reader that stops on a bad line and reports its line number. Build mossflux from source with `cargo install mossflux-cli`, run `mossflux search` over a library, and compare the hits with a brute-force scan of the same file. The two lists should be identical, including the order of kNN ties.
 
 Once you know how many queries you run, choose whether the reader streams the file or feeds an in-memory index.
 

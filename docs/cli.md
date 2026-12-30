@@ -14,9 +14,28 @@ The `mossflux` binary searches files from the shell and runs the server. Results
 | `tanimoto` | Similarity of two hex fingerprints |
 | `bench` | Similarity throughput ([Benchmarks](benchmarks.md#reproduce)) |
 | `substruct-bench` | Substructure build time, memory and latency |
+| `instructions` | The [guide for coding agents](../crates/mossflux-cli/src/instructions.md), as Markdown |
 
 Exit code 0 is success (also on a closed pipe), 1 is an error, 2 is a usage
-error. `mossflux <subcommand> --help` shows every flag.
+error. `mossflux <subcommand> --help` shows every flag. No command asks a
+question.
+
+## JSON output
+
+`search`, `substruct`, `exact` and `formula` take `--format json`. Each query
+prints one object on one line:
+
+```sh
+printf 'CCO ethanol\nCC(=O)O acetic_acid\n' > my.smi
+mossflux substruct --smiles my.smi --smarts '[OH]' --format json
+```
+
+```json
+{"query":"[OH]","count":2,"hits":[{"id":"ethanol","smiles":"CCO"},{"id":"acetic_acid","smiles":"CC(=O)O"}]}
+```
+
+`count` is exact and `--limit` caps `hits`. With `--count` there is no `hits`.
+`search` prints no `query`, and its hits have `id` and `score`.
 
 ## Similarity: `search`
 
@@ -41,7 +60,7 @@ loaded 2,897,819 fingerprints × 2048 bits in 4.42s (656239 mol/s)
 | `--metric` | `tanimoto` | `tanimoto`, `dice`, `cosine` or `tversky` |
 | `--alpha`, `--beta` | 1.0 | Tversky weights, 0 to 10 |
 | `-l`, `--limit` | 20 | Hits printed. The count is always exact |
-| `--format` | `text` | `text` or `tsv` |
+| `--format` | `text` | `text`, `tsv` or `json` |
 
 Give one query flag. The file is loaded into memory on each run.
 
@@ -73,7 +92,7 @@ Each run builds the index in memory, so give one run all its queries.
 | `--smiles-col`, `--id-col` | auto | 1-based columns. `--id-col 0` uses the line number as the id |
 | `--lock-rings` | | A ring of the query may not be part of a larger ring system: benzene stops matching naphthalene |
 | `--lock-chains` | | A chain atom of the query may not be a ring atom: hexane stops matching cyclohexane |
-| `--format` | `text` | `text` or `tsv` |
+| `--format` | `text` | `text`, `tsv` or `json` |
 
 Subgraph matching is NP-complete: a short query can take exponential time. Set
 `--timeout` for queries that you do not control.

@@ -222,7 +222,7 @@ Then test the converted cutoff on your own fingerprint. Run the threshold search
 [mossflux](https://mossflux.com) is exact, Tanimoto only, free and open source. Install the CLI from source:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 [Run it on your library](https://mossflux.com/#get).

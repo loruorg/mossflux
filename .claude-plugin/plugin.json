@@ -1,0 +1,11 @@
+{
+  "name": "mossflux",
+  "displayName": "mossflux",
+  "description": "Search molecules by similarity, SMARTS substructure, exact structure and molecular formula. Connects the public ChEMBL 37 server (no key), and has a skill for searching your own SMILES file.",
+  "author": { "name": "mossflux", "email": "contact@mossflux.com", "url": "https://mossflux.com" },
+  "homepage": "https://mossflux.com/docs/agents",
+  "repository": "https://github.com/loruorg/mossflux",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["cheminformatics", "chemistry", "chembl", "smiles", "smarts", "similarity search", "mcp"],
+  "mcpServers": { "mossflux": { "type": "http", "url": "https://api.mossflux.com/mcp" } }
+}

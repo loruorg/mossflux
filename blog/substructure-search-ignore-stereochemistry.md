@@ -106,7 +106,7 @@ No. In mossflux, `--limit` caps only the printed hits while the counts stay exac
 
 ## Run the topology search, then check stereo downstream
 
-Install mossflux from source with `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`, as given on [mossflux.com](https://mossflux.com/#demo), load your own SMILES file, and run your SMARTS to get the exact topology hits.
+Install mossflux from source with `cargo install mossflux-cli`, as given on [mossflux.com](https://mossflux.com/#demo), load your own SMILES file, and run your SMARTS to get the exact topology hits.
 
 Pass that hit list through a stereo-aware filter in the toolkit you already use, and keep only the molecules whose chirality or E/Z geometry matches. Before you trust the list, check these points:
 

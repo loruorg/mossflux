@@ -126,7 +126,7 @@ mossflux ran 2.64x to 2.77x faster than FPSim2 at 256 bits, on an AMD EPYC 9645 
 1. Install the CLI. `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine. Build on the machine that will run it.
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
 2. Run `mossflux search` on a ChEMBL 37 FPS file. Take the exact flags from the [CLI documentation](https://mossflux.com/docs/cli), which says the binary "searches files from the shell and runs the server." `--limit` caps only the printed hits. The hit count stays exact.

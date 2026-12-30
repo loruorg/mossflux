@@ -112,7 +112,7 @@ fn ones(w: &[u64]) -> u32 {
 
 The `#[target_feature]` function holds the `popcnt` path, and the plain closure is the scalar fallback for CPUs without it.
 
-mossflux fits the first case. It installs from source with `cargo install --git` and has no prebuilt CLI binaries, so you build on the host that will run it, as the [Rust chemistry search server guide](https://mossflux.com/blog/rust-chemistry-search-server) shows.
+mossflux fits the first case. It installs from source with `cargo install mossflux-cli` and has no prebuilt CLI binaries, so you build on the host that will run it, as the [Rust chemistry search server guide](https://mossflux.com/blog/rust-chemistry-search-server) shows.
 
 ## Frequently asked questions
 
@@ -129,7 +129,7 @@ Yes. [RUSTFLAGS affects all compiled crates](https://rust-lang.github.io/packed_
 Build on the machine that will serve the index, with the documented install line:
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Next, run `rustc -C target-cpu=native --print cfg` on the same machine and confirm `popcnt` is listed.

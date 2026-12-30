@@ -129,7 +129,7 @@ Set a timeout on the CLI, in the REST body or through the MCP tool, and read a t
 1. Install the CLI from source with Rust 1.95 or later.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 There are no prebuilt binaries and no Python bindings.

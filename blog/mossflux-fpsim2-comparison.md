@@ -118,7 +118,7 @@ The 256-bit ratio can be reproduced by building mossflux from source, running `m
 1. Install from source on the machine that will run the benchmark. The [mossflux CLI page](https://mossflux.com/docs/cli) lists every subcommand.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 2. Open the Reproduce section of the [benchmarks page](https://mossflux.com/docs/benchmarks), which gives the machine, data and method of each run. Copy every argument other than `--fold 256 --inverted` from it, because a flag or file name typed from memory can silently change the run.
@@ -156,7 +156,7 @@ mossflux [searches molecular fingerprints](https://mossflux.com/docs/api) by Tan
 
 The mossflux server computes its own ECFP4-style fingerprints from SMILES, and those bits don't match RDKit or other toolkits bit for bit.
 
-It installs with `cargo install --git`.
+It installs with `cargo install mossflux-cli`.
 
 `score == 1.0` means equal bits, not the same compound.
 

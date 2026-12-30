@@ -43,7 +43,7 @@ Download the chemreps file, install the mossflux CLI, run a substructure search,
 2. Install the CLI with Rust 1.95 or later:
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
  A `target-cpu=native` binary runs only on CPUs like the build machine. There aren't any prebuilt binaries or a Python package. After the build, run `mossflux --help` to check that the subcommands are listed.

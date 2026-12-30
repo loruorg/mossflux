@@ -150,7 +150,7 @@ Run one threshold search on the 2048-bit FPS file, run it again on a copy folded
 1. Install from source. `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 2. Search the 2048-bit file at t = 0.85. Take the option that loads an FPS file from the `mossflux search` entry in the [mossflux CLI reference](https://mossflux.com/docs/cli) and use its name exactly. Write the hits to a file as TSV and keep the molecule ids.
@@ -215,7 +215,7 @@ mossflux returns the scan's rows at either width, so any gap between the lists c
 [mossflux is free and open source](https://github.com/loruorg/mossflux) (MIT OR Apache-2.0) and [installs from source with cargo](https://mossflux.com/docs/cli):
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 [Install mossflux and run both widths on your library](https://mossflux.com/#get).

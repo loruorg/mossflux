@@ -46,7 +46,7 @@ Teams can run all four of these tools on their own hardware. Shortlist them by l
 | Search types | Tanimoto threshold, kNN, SMARTS | Similarity | Similarity | Substructure and similarity |
 | Runs without Python | Yes | No | No | Yes (C++) |
 
-Its [GitHub repository](https://github.com/loruorg/mossflux) gives the licence as `MIT OR Apache-2.0`, and the install command is `cargo install --git https://github.com/loruorg/mossflux mossflux-cli`.
+Its [GitHub repository](https://github.com/loruorg/mossflux) gives the licence as `MIT OR Apache-2.0`, and the install command is `cargo install mossflux-cli`.
 
 [FPSim2's README](https://github.com/chembl/FPSim2) describes the package as built for molecular similarity searches in Python. According to [the chemfp documentation](https://chemfp.readthedocs.io/en/latest/), chemfp is a Python package for fingerprint similarity search, and it defines the FPS file format that mossflux can load for similarity queries.
 
@@ -144,7 +144,7 @@ Search an FPS file and a SMILES file, and diff each hit list against a brute-for
 [Run it on your library](https://mossflux.com/#get): install mossflux from source with Rust 1.95 or later.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Run `mossflux search` for a threshold search over an FPS file, then `mossflux substruct` with `S(=O)(=O)N` over a SMILES file. Take the exact flags from the CLI docs. Save each full hit list to a file, then diff it against the oracle output from the earlier section before you trust the tool in production. Counts are always exact, and `--limit` caps only the printed hits.

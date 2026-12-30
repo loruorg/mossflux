@@ -90,16 +90,19 @@ impl ApiError {
             error: msg.into(),
         }
     }
-    pub(crate) fn timeout() -> Self {
+    pub(crate) fn timeout(deadline: Duration) -> Self {
         ApiError {
             kind: ErrorKind::Timeout,
-            error: "timeout".into(),
+            error: format!(
+                "timeout: no answer within {} ms. Raise timeout_ms, or use a more specific query",
+                deadline.as_millis()
+            ),
         }
     }
     pub(crate) fn unavailable() -> Self {
         ApiError {
             kind: ErrorKind::Unavailable,
-            error: "databases are loading".into(),
+            error: "databases are loading: try again when GET /ready answers 200".into(),
         }
     }
 }
@@ -184,11 +187,13 @@ impl Engine {
         let dbs = self.dbs.read().unwrap();
         match name.filter(|n| !n.is_empty()) {
             None => Ok(dbs[0].clone()),
-            Some(n) => dbs
-                .iter()
-                .find(|d| d.name() == n)
-                .cloned()
-                .ok_or_else(|| ApiError::not_found(format!("no database named {n:?}"))),
+            Some(n) => dbs.iter().find(|d| d.name() == n).cloned().ok_or_else(|| {
+                let names: Vec<&str> = dbs.iter().map(|d| d.name()).collect();
+                ApiError::not_found(format!(
+                    "no database named {n:?}: use {}",
+                    names.join(" or ")
+                ))
+            }),
         }
     }
 
@@ -209,7 +214,7 @@ impl Engine {
         let n = limit.unwrap_or(self.limits.default_hits);
         if n > self.limits.max_hits {
             return Err(ApiError::bad_request(format!(
-                "limit is above {}",
+                "limit is above {}: use offset to get the next hits",
                 self.limits.max_hits
             )));
         }
@@ -333,9 +338,12 @@ impl Engine {
     pub async fn lookup(&self, db: Option<String>, id: String) -> ApiResult<db::Hit> {
         let db = self.db(db.as_deref())?;
         self.blocking(move || {
-            let row = db
-                .find_id(&id)
-                .ok_or_else(|| ApiError::not_found(format!("no molecule {id:?}")))?;
+            let row = db.find_id(&id).ok_or_else(|| {
+                ApiError::not_found(format!(
+                    "no molecule {id:?} in database {:?}: ids are case-sensitive",
+                    db.name()
+                ))
+            })?;
             let (id, smiles) = db.molecule(row);
             Ok(db::Hit {
                 id: id.to_string(),

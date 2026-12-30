@@ -164,12 +164,12 @@ mossflux's `MIT OR Apache-2.0` licence means you pick MIT or Apache-2.0 and foll
 
 `mossflux serve` answers REST and MCP on port 8080 and gRPC on 50051 over one engine, so the three transports cannot disagree (see the [API reference for REST, MCP and gRPC](https://mossflux.com/docs/api)).
 
-The Docker image is `loruorg/mossflux` on Docker Hub. It is x86-64 only, so on arm64 you build the image from the Dockerfile. Docker Compose and Kubernetes manifests sit in `deploy/`, and the [deployment guide](https://mossflux.com/docs/deploy) covers configuration and sizing.
+The Docker image is `loruorg/mossflux` on Docker Hub. It runs on x86-64 and arm64. Docker Compose and Kubernetes manifests sit in `deploy/`, and the [deployment guide](https://mossflux.com/docs/deploy) covers configuration and sizing.
 
 To build the CLI yourself, you need Rust 1.95 or later:
 
 ```sh
-cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+cargo install mossflux-cli
 ```
 
 The licence leaves three things for you to settle:
@@ -210,7 +210,7 @@ No. A licence says nothing about result quality, and mossflux's [correctness pag
 Then install mossflux from source, starting from the [mossflux docs home](https://mossflux.com/docs/):
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Run a similarity or SMARTS query on your own library and compare the hit list with a brute-force scan of the same file. Every answer should be exactly what that scan returns.

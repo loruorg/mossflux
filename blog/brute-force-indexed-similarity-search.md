@@ -137,7 +137,7 @@ Write down your library's row count, fingerprint width, threshold or k, memory b
 Next, install mossflux, load your FPS file, and compare its hits with a brute-force scan of the same file. Every result matches a brute-force scan, as the [mossflux docs](https://mossflux.com/docs/) state, so any difference is a bug.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 mossflux is free and open source under MIT OR Apache-2.0. The docs also cover loading and searching. [Run it on your library](https://mossflux.com/#get).

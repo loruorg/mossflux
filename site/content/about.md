@@ -30,7 +30,7 @@ It is for cheminformatics developers and computational chemists who search ChEMB
 | Language | Rust, with its own SMILES and SMARTS parsers and no external chemistry library |
 | Runs on | Linux and macOS from source, and a Docker image for x86-64 and arm64 |
 | Price and license | Free, MIT or Apache-2.0 |
-| Version | 0.1.0, public since October 2026 |
+| Version | {{product.version}}, public since October 2026 |
 | Public demo | ChEMBL 37, 2,896,304 molecules, no key |
 
 ## How it is tested

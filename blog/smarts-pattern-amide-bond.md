@@ -220,7 +220,7 @@ Pick the row of the variant table that matches the class you need. Keep `[NX3][C
 
 Settle salts, tautomers and stereo in your own pipeline, then load the canonical SMILES file.
 
-There's no crates.io release and no prebuilt binary.
+There's no prebuilt binary.
 
 Run the pattern with `mossflux substruct`, or send it to `POST /v1/substructure` with a `timeout_ms` value. [Run it on your library](https://mossflux.com/#get).
 
