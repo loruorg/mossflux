@@ -75,6 +75,25 @@ Build, test and dataset notes: [Development](https://mossflux.com/docs/developme
 Exactness rules: [Correctness](https://mossflux.com/docs/correctness). The docs
 are the Markdown files in [`docs/`](docs/). The site build is in
 [`scripts/site/`](scripts/site/). Vulnerabilities: [SECURITY.md](SECURITY.md).
+Pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Star History
+
+<a href="https://gitdebt.com/loruorg/mossflux?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/loruorg/mossflux/chart.svg?theme=dark&animate=1" />
+    <img alt="Cumulative GitHub stars for loruorg/mossflux over time" src="https://api.gitdebt.com/api/repos/loruorg/mossflux/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+## Contributors
+
+<a href="https://gitdebt.com/loruorg/mossflux?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/loruorg/mossflux/stats/contributors.svg?theme=dark&animate=1" />
+    <img alt="Everyone who has landed commits in loruorg/mossflux, ranked by commit count" src="https://api.gitdebt.com/api/repos/loruorg/mossflux/stats/contributors.svg?theme=light&animate=1" />
+  </picture>
+</a>
 
 ## Licence
 
