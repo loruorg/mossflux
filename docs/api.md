@@ -178,7 +178,10 @@ curl -sG localhost:8080/v1/formula -d formula=C9H8O4 -d limit=3
 
 ### `POST /v1/molecule`
 
-Returns the formula, weight and counts of one SMILES.
+Returns the formula, weight and counts of one SMILES. With
+`"fingerprint": true` it also returns `fingerprint`: the 2048 bits that the
+similarity search compares, in hex, as an [FPS file](cli.md#input-files) writes
+them.
 
 ```json
 {"formula":"C9H8O4","weight":180.159,"atoms":13,"heavy_atoms":13,"bonds":13,

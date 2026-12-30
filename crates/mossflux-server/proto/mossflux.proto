@@ -107,7 +107,11 @@ message SubstructureResponse {
   uint64 total = 5;
 }
 
-message MoleculeRequest { string smiles = 1; }
+message MoleculeRequest {
+  string smiles = 1;
+  // Also return the fingerprint.
+  bool fingerprint = 2;
+}
 
 message MoleculeResponse {
   string formula = 1;
@@ -118,4 +122,6 @@ message MoleculeResponse {
   uint32 rings = 6;
   uint32 aromatic_atoms = 7;
   uint32 fingerprint_bits_set = 8;
+  // The 2048-bit similarity fingerprint in hex, as in an FPS file. Empty unless asked for.
+  string fingerprint = 9;
 }

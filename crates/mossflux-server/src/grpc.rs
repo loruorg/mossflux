@@ -179,8 +179,10 @@ impl Search for Service {
         &self,
         req: Request<pb::MoleculeRequest>,
     ) -> Result<Response<pb::MoleculeResponse>, Status> {
+        let r = req.into_inner();
         let m = self.0.molecule(&db::MoleculeRequest {
-            smiles: req.into_inner().smiles,
+            smiles: r.smiles,
+            fingerprint: Some(r.fingerprint),
         })?;
         Ok(Response::new(pb::MoleculeResponse {
             formula: m.formula,
@@ -191,6 +193,7 @@ impl Search for Service {
             rings: m.rings,
             aromatic_atoms: m.aromatic_atoms,
             fingerprint_bits_set: m.fingerprint_bits_set,
+            fingerprint: m.fingerprint.unwrap_or_default(),
         }))
     }
 }

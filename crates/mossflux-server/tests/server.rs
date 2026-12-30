@@ -336,11 +336,15 @@ async fn grpc_roundtrip() {
         .unwrap_err();
     assert_eq!(err.code(), tonic::Code::InvalidArgument);
     let m = client
-        .molecule(pb::MoleculeRequest { smiles: "O".into() })
+        .molecule(pb::MoleculeRequest {
+            smiles: "O".into(),
+            fingerprint: true,
+        })
         .await
         .unwrap()
         .into_inner();
     assert_eq!(m.formula, "H2O");
+    assert_eq!(m.fingerprint.len(), 512);
 }
 
 /// Every coefficient must reach the server and come back named, and the scores
@@ -563,4 +567,50 @@ async fn new_mcp_tools_answer() {
         assert_eq!(v["result"]["isError"], false, "{tool}");
         assert_eq!(v["result"]["structuredContent"][field], want, "{tool}");
     }
+}
+
+/// The fingerprint a client gets must give the score that the search gives.
+#[tokio::test]
+async fn molecule_fingerprint_reproduces_the_search_score() {
+    let e = engine();
+    let fingerprint = |smiles: String| {
+        let e = e.clone();
+        async move {
+            let body = json!({"smiles": smiles, "fingerprint": true});
+            let (s, v) = call(&e, "POST", "/v1/molecule", Some(body)).await;
+            assert_eq!(s, StatusCode::OK);
+            let hex = v["fingerprint"].as_str().unwrap().to_string();
+            let bytes: Vec<u8> = (0..hex.len() / 2)
+                .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+                .collect();
+            let set: u32 = bytes.iter().map(|b| b.count_ones()).sum();
+            assert_eq!(v["fingerprint_bits_set"], set);
+            bytes
+        }
+    };
+    let (_, hits) = call(
+        &e,
+        "POST",
+        "/v1/similarity",
+        Some(json!({"smiles": "CC(=O)Oc1ccccc1C(=O)O", "k": 5})),
+    )
+    .await;
+    let query = fingerprint("CC(=O)Oc1ccccc1C(=O)O".into()).await;
+    for hit in hits["hits"].as_array().unwrap() {
+        let other = fingerprint(hit["smiles"].as_str().unwrap().into()).await;
+        let both: u32 = query
+            .iter()
+            .zip(&other)
+            .map(|(a, b)| (a & b).count_ones())
+            .sum();
+        let any: u32 = query
+            .iter()
+            .zip(&other)
+            .map(|(a, b)| (a | b).count_ones())
+            .sum();
+        assert_eq!(hit["score"], f64::from(both) / f64::from(any));
+    }
+
+    let (_, plain) = call(&e, "GET", "/v1/molecule?smiles=CCO", None).await;
+    assert!(plain.get("fingerprint").is_none());
 }

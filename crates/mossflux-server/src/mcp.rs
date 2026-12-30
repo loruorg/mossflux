@@ -98,7 +98,10 @@ fn tools() -> Value {
             "description": "Formula, molecular weight, atom, bond and ring counts of a SMILES.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"smiles": {"type": "string"}},
+                "properties": {
+                    "smiles": {"type": "string"},
+                    "fingerprint": {"type": "boolean", "description": "Also return the 2048-bit similarity fingerprint in hex, as in an FPS file. Default false."}
+                },
                 "required": ["smiles"]
             }
         },

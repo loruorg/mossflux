@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `/v1/molecule`, `molecule_properties` and the gRPC `Molecule` call return the
+  similarity fingerprint in hex when `fingerprint` is true.
+
 ## 0.1.0: initial release
 
 - Exact similarity search (threshold and kNN) under Tanimoto, Dice, Cosine or
