@@ -24,6 +24,7 @@
 <link rel="preconnect" href="https://api.mossflux.com" crossorigin>
 <link rel="preload" href="fonts/Erode-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
+<link rel="alternate" type="text/markdown" href="/index.md" title="Markdown">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <!-- json-ld -->
 </head>
@@ -50,7 +51,7 @@
   <div class="in">
     <h1>Exact similarity search at billions of molecules per&nbsp;second.</h1>
     <p class="lede">mossflux searches a molecular library four ways: by similarity, by SMARTS substructure, by exact structure and by molecular formula. It is written from scratch in Rust, and every result matches a brute-force scan.</p>
-    <div class="cta"><a class="btn hi" href="#demo">Try the demo</a><a class="btn" href="#get">Download</a></div>
+    <div class="cta" data-md="skip"><a class="btn hi" href="#demo">Try the demo</a><a class="btn" href="#get">Download</a></div>
     <dl class="stats">
       <div><dt>per thread</dt><dd>1.45 B/s</dd></div>
       <div><dt>on 8 cores</dt><dd>21.4 B/s</dd></div>
@@ -64,12 +65,12 @@
     <h2>The fastest exact search we have measured.</h2>
     <div class="charts">
       <figure class="chart" data-chart="chembl">
-        <figcaption><b>Similarity, one thread each</b><span>Million molecules per second. ChEMBL 37, 2048-bit, Tanimoto ≥ 0.7, Apple M4 Max.</span></figcaption>
-        <div class="bars"></div>
+        <figcaption><b>Similarity, one thread each</b> <span>Million molecules per second. ChEMBL 37, 2048-bit, Tanimoto ≥ 0.7, Apple M4 Max.</span></figcaption>
+        <!-- chart chembl -->
       </figure>
       <figure class="chart" data-chart="arthor">
-        <figcaption><b>Against Arthor, per thread</b><span>Billion molecules per second, 256-bit. mossflux: AMD EPYC, AVX2 build, t = 0.85. Arthor: its published range.</span></figcaption>
-        <div class="bars"></div>
+        <figcaption><b>Against Arthor, per thread</b> <span>Billion molecules per second, 256-bit. mossflux: AMD EPYC, AVX2 build, t = 0.85. Arthor: its published range.</span></figcaption>
+        <!-- chart arthor -->
       </figure>
     </div>
     <p class="fine">FPSim2 at 256 bits on EPYC: mossflux is 2.6 to 2.8 times faster. RDKit times are extrapolated from 1M and 100K subsets. All conditions: <a href="/docs/benchmarks">benchmarks</a>.</p>
@@ -92,7 +93,7 @@
       <button class="go" type="submit">Search</button>
     </form>
     <div class="chips" id="chips"></div>
-    <div class="res">
+    <div class="res" data-md="skip">
       <div class="r-line" aria-hidden="true">
         <span class="r-big"><b id="r-hits">–</b><i id="r-hits-k">hits</i></span>
         <span class="r-big"><b id="r-ms">–</b><i>ms</i></span>
@@ -105,6 +106,7 @@
       <button class="share" type="button" id="r-share" hidden>Copy link</button>
     </div>
     <p class="err" id="err" role="alert" hidden></p>
+    <p class="fine">From code, send the same searches to <code>https://api.mossflux.com</code>: see the <a href="/docs/api">API</a>. AI agents connect to <code>https://api.mossflux.com/mcp</code>.</p>
   </div>
 </section>
 
@@ -112,24 +114,36 @@
   <div class="in">
     <h2>Run it on your library.</h2>
     <div class="cmds">
-      <p class="k">Docker, x86-64</p>
+      <p class="k">Docker, x86-64 and arm64</p>
       <div class="cb"><pre><code>docker run -p 8080:8080 -v "$PWD:/data:ro" loruorg/mossflux \
   serve --db /data/library.smi</code></pre></div>
-      <p class="k">From source</p>
-      <div class="cb"><pre><code>RUSTFLAGS="-C target-cpu=native" cargo install \
-  --git https://github.com/loruorg/mossflux mossflux-cli</code></pre></div>
+      <p class="k">Command line, with Rust 1.95 or later</p>
+      <div class="cb"><pre><code>RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli</code></pre></div>
     </div>
     <p class="desc">One binary. REST, gRPC and MCP. Any SMILES file, gzip included.</p>
-    <div class="cta">
+    <div class="cta" data-md="skip">
       <a class="btn hi" href="/docs/">Documentation</a>
       <a class="btn" href="/docs/deploy">Docker and Kubernetes</a>
       <a class="btn" href="/docs/api">API</a>
     </div>
-    <p class="fine foot">MIT or Apache-2.0 · Demo data: ChEMBL 37, CC BY-SA 3.0 · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/contact">Contact</a></p>
+  </div>
+</section>
+
+<section class="more" id="faq">
+  <div>
+    <h2>Key facts</h2>
+    <!-- key facts -->
+    <h2>Questions</h2>
+    <!-- faq -->
   </div>
 </section>
 
 </main>
+
+<footer class="foot">
+  <p>MIT or Apache-2.0 · Demo data: ChEMBL 37, CC BY-SA 3.0</p>
+  <p><a href="/pricing">Pricing</a><a href="/docs/agents">For AI agents</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a></p>
+</footer>
 
 <script src="app.js" defer></script>
 </body>

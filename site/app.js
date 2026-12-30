@@ -10,6 +10,7 @@
     if (o && /^https?:\/\/\S+$/.test(o)) { API = o.replace(/\/+$/, ''); }
   } catch (e) { /* default */ }
 
+  document.documentElement.classList.add('js');
   var doc = document, $ = function (id) { return doc.getElementById(id); };
   var fmt = function (n) { return Math.round(n).toLocaleString('en-US'); };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
@@ -195,7 +196,7 @@
   function measure() {
     var max = doc.documentElement.scrollHeight - innerHeight;
     centers = secs.map(function (s) { return clamp(s.offsetTop + s.offsetHeight / 2 - innerHeight / 2, 0, max); });
-    centers[0] = 0; centers[centers.length - 1] = max;
+    centers[0] = 0;
     if (flow) { flow.resize(); }
   }
   function targetK(y) {
@@ -229,21 +230,6 @@
   }
 
   /* ------------------------------------------------------------ charts */
-  var CH = {
-    chembl: { unit: 'M/s', rows: [['mossflux', 273.4, 1], ['FPSim2', 80.3], ['RDKit, bulk', 5.47], ['RDKit, loop', 0.62]] },
-    arthor: { unit: 'B/s', rows: [['mossflux', 1.45, 1], ['Arthor', 1.2, 0, 0.9]] }
-  };
-  [].forEach.call(doc.querySelectorAll('.chart'), function (fig) {
-    var c = CH[fig.dataset.chart], max = c.rows[0][1];
-    fig.querySelector('.bars').innerHTML = c.rows.map(function (r, i) {
-      var w = Math.max(0.6, r[1] / max * 100), lead = c.rows[0][1] / r[1];
-      var val = r[3] ? r[3] + '–' + r[1] : (r[1] < 10 ? r[1].toFixed(2) : r[1].toFixed(r[1] < 100 ? 1 : 0));
-      var tag = r[2] ? '' : '<small>' + (lead < 10 ? lead.toFixed(1) : Math.round(lead)) + '× slower</small>';
-      var range = r[3] ? '<span class="r" style="--l:' + (r[3] / max * 100) + '%;--rw:' + ((r[1] - r[3]) / max * 100) + '%"></span>' : '';
-      return '<div class="b' + (r[2] ? ' me' : '') + '" style="--i:' + i + '"><span class="n">' + r[0] + '</span><span class="tr"><span class="f" style="--w:' + w + '%"></span>' + range + '<span class="v" style="--w:' + w + '%">' + val + ' ' + c.unit + tag + '</span></span></div>';
-    }).join('');
-    if (fig.dataset.chart === 'arthor') { fig.querySelectorAll('.b')[1].querySelector('.f').style.width = (0.9 / max * 100) + '%'; }
-  });
   var cio = new IntersectionObserver(function (es) {
     es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); cio.unobserve(e.target); } });
   }, { threshold: 0.4 });

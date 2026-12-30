@@ -12,6 +12,8 @@ on:
       - site/**
       - scripts/site/**
       - SECURITY.md
+      - README.md
+      - crates/mossflux-cli/src/instructions.md
       - wrangler.jsonc
       - .github/workflows/deploy.yml
   workflow_dispatch:

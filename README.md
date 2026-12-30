@@ -10,6 +10,20 @@ no external chemistry library and no `unsafe` code.
 Docs: [mossflux.com/docs](https://mossflux.com/docs/). Live demo on ChEMBL 37:
 [mossflux.com](https://mossflux.com/#demo).
 
+## Key facts
+
+- What it is: an exact molecular search engine. It searches a SMILES library by
+  similarity, SMARTS substructure, exact structure and molecular formula.
+- Price: free and open source (MIT or Apache-2.0). There is no account, no API
+  key and no paid plan.
+- Start: send a request to the public demo at `https://api.mossflux.com`, or
+  search your own library with the Docker image `loruorg/mossflux` or
+  `cargo install mossflux-cli`.
+- Interfaces: command line, REST, gRPC and MCP, all in one binary.
+- Main difference: every answer is exactly what a brute-force scan returns. The
+  parsers and the matcher are its own Rust code, with no external chemistry
+  library.
+
 ## Features
 
 - Threshold and kNN similarity search with exact f64 scores, under Tanimoto,

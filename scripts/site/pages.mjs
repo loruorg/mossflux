@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
+import { escapeLinks } from './links.ts';
 import { article, breadcrumbs, faqPage, jsonLd, seoTitle, webPage } from './schema.mjs';
 
 const DIR = 'site/content';
@@ -69,7 +70,7 @@ export function buildPages(pages, { write, esc, head, topbar, footer, crumbs, cs
     });
     const markdown = [
       `# ${h1}`, page.body,
-      ...(page.hub ? [inSection(page).map((p) => `- [${p.h1}](${p.url}): ${p.summary ?? p.description}`).join('\n')] : []),
+      ...(page.hub ? [inSection(page).map((p) => `- [${p.h1}](${p.url}): ${escapeLinks(p.summary ?? p.description)}`).join('\n')] : []),
       ...(faq.length ? ['## FAQ', ...faq.map((f) => `### ${f.question}\n\n${f.md}`)] : []),
       ...(related.length ? ['## Related', related.map(([to, t]) => `- [${t}](${to})`).join('\n')] : []),
     ].join('\n\n');

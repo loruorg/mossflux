@@ -1,0 +1,38 @@
+{
+  "product": {
+    "name": "mossflux",
+    "summary": "Exact molecular search engine: similarity, SMARTS substructure, exact structure and molecular formula. For cheminformatics developers, computational chemists and AI agents that search compound libraries.",
+    "keyFacts": [
+      ["What it is", "an exact molecular search engine. It searches a SMILES library by similarity, SMARTS substructure, exact structure and molecular formula."],
+      ["Price", "free and open source (MIT or Apache-2.0). There is no account, no API key and no paid plan."],
+      ["Start", "send a request to the public demo at `https://api.mossflux.com`, or search your own library with the Docker image `loruorg/mossflux` or `cargo install mossflux-cli`."],
+      ["Interfaces", "command line, REST, gRPC and MCP, all in one binary."],
+      ["Main difference", "every answer is exactly what a brute-force scan returns. The parsers and the matcher are its own Rust code, with no external chemistry library."]
+    ],
+    "faq": [
+      ["What is mossflux?", "A search engine for molecules. You give it a SMILES file, and it answers similarity, SMARTS substructure, exact structure and formula searches from memory. One binary is both the command-line tool and the server."],
+      ["Who is it for?", "Cheminformatics developers who need search in an app or a pipeline, chemists who search ChEMBL or an in-house library, and AI agents that need chemistry search as a tool."],
+      ["How does similarity search work?", "Send a SMILES. mossflux returns every molecule at or above a score, or the k nearest. The score is Tanimoto, Dice, Cosine or Tversky over 2048-bit ECFP4-style fingerprints. The command line also searches fingerprints that you made with another tool, from an [FPS file](/docs/cli#similarity-search)."],
+      ["How does substructure search work?", "Send a SMARTS pattern, or a SMILES, and mossflux returns every molecule that contains it. One option stops a query ring from matching inside a larger ring system, and one stops a query chain from matching a ring. The server gives each search a deadline. Past it you get an error, never a partial list."],
+      ["Can it find one exact compound, or a formula?", "Yes. Exact structure search finds a compound however its SMILES is written, and ignores isotopes and stereochemistry. Formula search takes counts, ranges and element classes: `C6H4X2` finds the dihalobenzenes."],
+      ["Can it miss a hit?", "No. The indexes skip a molecule only when a proven bound rules it out, and the tests compare the answers with a brute-force scan. The [correctness page](/docs/correctness) lists the rules."],
+      ["How is it different from RDKit, FPSim2 and chemfp?", "RDKit is a general chemistry toolkit. FPSim2 and chemfp are Python packages for fingerprint similarity search. mossflux only searches, but it does similarity and substructure in one program with a REST, gRPC and MCP server. Its own fingerprint bits differ from RDKit's, so the scores differ too. The [benchmarks](/docs/benchmarks) compare the speed."],
+      ["What does it cost?", "Nothing. mossflux is open source under MIT or Apache-2.0, and commercial use is allowed. There is no paid plan. You pay only for the computer it runs on. See [pricing](/pricing)."],
+      ["Do I need an account or an API key?", "No. The public demo at `api.mossflux.com` answers without a key, and your own server has no accounts."],
+      ["Is there a hosted version for my own data?", "No. The public demo searches ChEMBL 37 only. To search your own molecules, run mossflux on your computer or server. It sends nothing to us."],
+      ["Can an AI agent use it?", "Yes, through MCP. Connect a client to `https://api.mossflux.com/mcp` for ChEMBL 37, or run `mossflux mcp` over your own file. The [guide for coding agents](/docs/agents) has the commands."],
+      ["How much memory does it need?", "About 2.5 KB for each molecule, so 1 million molecules need about 2.5 GB. The index is built in memory at each start."],
+      ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line with `cargo install mossflux-cli`. [Get started](/docs/) has both."]
+    ]
+  },
+  "charts": {
+    "chembl": {
+      "unit": "M/s",
+      "rows": [["mossflux", 273.4], ["FPSim2", 80.3], ["RDKit, bulk", 5.47], ["RDKit, loop", 0.62]]
+    },
+    "arthor": {
+      "unit": "B/s",
+      "rows": [["mossflux", 1.45], ["Arthor", 1.2, 0.9]]
+    }
+  }
+}

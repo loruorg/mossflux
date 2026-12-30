@@ -4,9 +4,10 @@
  * `run_worker_first` in wrangler.jsonc names the paths that come through here.
  */
 import { countAgent } from './agents.ts';
+import { type Assets, forReader } from './readers.ts';
 
 export interface Env {
-  ASSETS: { fetch(request: Request): Promise<Response> };
+  ASSETS: Assets;
   /** Secret. Signs the counts for Micaforge. Without it, nothing is counted. */
   MICAFORGE_INGEST_KEY?: string;
 }
@@ -23,7 +24,7 @@ function permanentMove(response: Response): Response {
 export default {
   async fetch(request: Request, env: Env, context: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
     const startedAt = Date.now();
-    const response = permanentMove(await env.ASSETS.fetch(request));
+    const response = await forReader(request, permanentMove(await env.ASSETS.fetch(request)), env.ASSETS);
     countAgent(request, response, startedAt, env.MICAFORGE_INGEST_KEY, (work) => context.waitUntil(work));
     return response;
   },

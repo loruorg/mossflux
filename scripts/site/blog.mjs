@@ -1,6 +1,5 @@
 // The blog: one page per post in blog/{slug}.md, the index (newest first, 20
-// per page), one page per topic, an RSS feed, and the URLs for the sitemap and
-// llms.txt.
+// per page), one page per topic, an RSS feed, and the URLs for the sitemap.
 // Files in blog/{slug}/ (images) are served at /blog/{slug}/.
 // Front matter: title, description, publishDate (YYYY-MM-DD), and optionally
 // updatedDate, tags, faq [{question, answer}], author, image, image_alt and
@@ -14,6 +13,7 @@ import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
 import { imageSize } from 'image-size';
 import { ORIGIN, breadcrumbs, jsonLd, seoTitle, webPage } from './schema.mjs';
+import { escapeLinks } from './links.ts';
 
 const PER_PAGE = 20;
 const WPM = 230;
@@ -325,6 +325,15 @@ ${p.tags.map((t) => `    <category>${x(t)}</category>\n`).join('')}  </item>
     count: posts.length,
     // The index joins the sitemap only once a post exists.
     urls: posts.length ? [{ url: '/blog/', date: posts.map((p) => p.updated || p.date).sort().at(-1) }, ...topics, ...posts.map((p) => ({ url: p.url, date: p.updated || p.date }))] : [],
-    llms: posts.length ? `## Blog\n\n${posts.map((p) => `- [${p.title}](${ORIGIN}${p.url}): ${p.description}`).join('\n')}\n\n` : '',
+    // The Markdown source of each post and index page, for its copy. The first
+    // index lists every post.
+    sources: [
+      ...Array.from({ length: pages }, (_, i) => [pageUrl(i + 1), `# Blog${i ? `, page ${i + 1}` : ''}\n\n${
+        (i ? posts.slice(i * PER_PAGE, (i + 1) * PER_PAGE) : posts).map((p) => `- [${p.title}](${p.url}): ${escapeLinks(p.description)}`).join('\n')}`]),
+      ...posts.map((p) => [p.url, [
+        `# ${p.title}`, escapeLinks(p.description), dropOrphanRefs(p.body).trim(),
+        ...(p.faq.length ? ['## FAQ', ...p.faq.map((f) => `### ${f.question}\n\n${f.answer}`)] : []),
+      ].join('\n\n')]),
+    ],
   };
 }

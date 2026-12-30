@@ -1,3 +1,5 @@
+# Search engines, AI assistants and AI crawlers may read every page.
+# For AI: https://mossflux.com/llms.txt lists the pages in Markdown.
 User-agent: *
 Allow: /
 

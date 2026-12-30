@@ -1,6 +1,6 @@
 // Builds mossflux.com into dist/: the static site from site/, one HTML page and
-// one Markdown copy per doc, the blog (blog.mjs), llms.txt, sitemap, _headers
-// and share images.
+// the blog (blog.mjs), a Markdown copy of each page (markdown.mjs), llms.txt,
+// sitemap, _headers and share images.
 // Run: npm install --prefix scripts/site && node scripts/site/build.mjs
 // --no-images draws no new share images: a fast build to check pages.
 import fs from 'node:fs';
@@ -14,7 +14,11 @@ import * as esbuild from 'esbuild';
 import { buildBlog, readPosts } from './blog.mjs';
 import { checkSite } from './check.mjs';
 import { buildPages, loadPages } from './pages.mjs';
-import { ORIGIN, article, breadcrumbs, jsonLd, seoTitle, software, sourceCode, webPage } from './schema.mjs';
+import { ORIGIN, article, breadcrumbs, faqPage, jsonLd, seoTitle, software, sourceCode, webPage } from './schema.mjs';
+import { checkKeyFacts, facts, keyFactsList } from './facts.mjs';
+import { homeParts } from './home.mjs';
+import { writeMarkdown } from './markdown.mjs';
+import { markdownPath } from './links.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const SITE = path.join(ROOT, 'site');
@@ -28,7 +32,7 @@ const ANALYTICS = '<script defer data-site="62" data-strip-query="true" data-spa
 
 // Sidebar order. Each page: [source file, slug, sidebar label].
 const NAV = [
-  ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI']]],
+  ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI'], ['crates/mossflux-cli/src/instructions.md', 'agents', 'Coding agents']]],
   ['Server', [['docs/api.md', 'api', 'API'], ['docs/deploy.md', 'deploy', 'Deploy']]],
   ['Internals', [['docs/design.md', 'design', 'Design'], ['docs/correctness.md', 'correctness', 'Correctness'], ['docs/benchmarks.md', 'benchmarks', 'Benchmarks']]],
   ['Project', [['docs/development.md', 'development', 'Development'], ['SECURITY.md', 'security', 'Security']]],
@@ -36,7 +40,7 @@ const NAV = [
 const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => ({
   group, src, slug, label,
   url: slug ? `/docs/${slug}` : '/docs/',
-  md: `/docs/${slug || 'index'}.md`,
+  md: markdownPath(slug ? `/docs/${slug}` : '/docs/'),
 })));
 // Search titles and descriptions of the docs. A page that is not here uses its
 // H1 and its first paragraph.
@@ -50,12 +54,13 @@ const SEARCH = {
   '/docs/benchmarks': ['mossflux benchmarks: RDKit, FPSim2 and Arthor', 'Similarity and substructure search speed on ChEMBL 37 against RDKit and FPSim2, and against the published Arthor figures. Machine, data and method for each.'],
   '/docs/development': ['Build and test mossflux from source', 'Build, test and lint the mossflux Rust workspace, get the ChEMBL 37 datasets, and build the website. With the traps that cost time.'],
 };
-// Standalone pages. The body is site/pages/{slug}.html. Change the date with the text.
+// Standalone pages. The body is site/pages/{slug}.html, or .md. Change the date with the text.
 const STANDALONE = [
+  { slug: 'pricing', title: 'Pricing', date: '2026-12-30', ext: 'md', undated: true, description: 'mossflux is free and open source, with no account and no paid plan. Limits of the public demo, and the memory your own server needs.' },
   { slug: 'privacy', title: 'Privacy Policy', date: '2026-12-30', description: 'What data mossflux.com, the demo and the public API collect, why, who else gets it, and your rights.' },
   { slug: 'terms', title: 'Terms of Service', date: '2026-12-30', description: 'The terms for mossflux.com, the demo and the public API: use, licenses, warranty and liability.' },
   { slug: 'contact', title: 'Contact', date: '2026-12-28', description: 'Email address, bug reports and security reports for mossflux.' },
-].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.html` }));
+].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.${p.ext ?? 'html'}` }));
 const BY_SRC = new Map(PAGES.map((p) => [p.src, p]));
 const anchors = []; // [source, /docs/page#id] for every in-docs link, checked after rendering
 const LANGS = { sh: 'shellscript', bash: 'shellscript', shell: 'shellscript', json: 'json', yaml: 'yaml', toml: 'toml', rust: 'rust', proto: 'proto' };
@@ -143,13 +148,15 @@ const handled = new Set([...assets.keys(), ...Object.keys(css), 'index.html', 'c
     if (e.isDirectory()) { copy(rel); } else { write(rel, fs.readFileSync(path.join(SITE, rel))); }
   }
 })('');
-const home = swap(read(path.join(SITE, 'index.html')));
+const program = software({ version: /^version = "(.+)"/m.exec(read(path.join(ROOT, 'crates/mossflux-cli/Cargo.toml')))[1], description: facts.product.summary });
+const parts = homeParts((text) => new Marked().parseInline(text));
+const home = swap(read(path.join(SITE, 'index.html'))).replace(/<!-- ([\w ]+) -->/g, (all, name) => parts[name] ?? all);
 if (!home.includes('<link rel="stylesheet" href="site.css">')) { throw new Error('site/index.html: no site.css link to inline'); }
 if (!home.includes('<!-- json-ld -->')) { throw new Error('site/index.html: no place for the JSON-LD'); }
-write('index.html', home.replace('<!-- json-ld -->', jsonLd(
+write('index.html', home.replace('<!-- json-ld -->', () => jsonLd(
   webPage({ url: '/', title: 'mossflux', description: /<meta name="description" content="([^"]*)"/.exec(home)[1], date: updated('site/index.html'), image: '/og.jpg', about: { '@id': `${ORIGIN}/#software` } }),
-  software({ version: /^version = "(.+)"/m.exec(read(path.join(ROOT, 'crates/mossflux-cli/Cargo.toml')))[1], description: 'An exact molecular search engine: similarity, SMARTS substructure, exact structure and molecular formula over a SMILES file, from the command line or over REST, gRPC and MCP.' }),
-  sourceCode)).replace('<link rel="stylesheet" href="site.css">', `<style>${css['site.css']}</style>\n${ANALYTICS}`));
+  program,
+  sourceCode, faqPage('/', facts.product.faq.map(([question, answer]) => ({ question, html: new Marked().parseInline(answer) }))))).replace('<link rel="stylesheet" href="site.css">', () => `<style>${css['site.css']}</style>\n${ANALYTICS}`));
 
 // ------------------------------------------------------------------ docs
 
@@ -210,7 +217,11 @@ function renderPage(page, md = read(path.join(ROOT, page.src))) {
   return { ...page, title, toc, ids, description, body: html, markdown: markdownCopy(md, page.src), date: updated(page.src) };
 }
 
+checkKeyFacts();
 const docs = PAGES.map((p) => renderPage(p));
+const standalone = STANDALONE.map((p) => (p.ext === 'md'
+  ? { ...renderPage({ ...p, src: `site/${p.src}` }), ...p }
+  : { ...p, body: read(path.join(SITE, p.src)).trim() }));
 for (const [src, url] of anchors) {
   const [p, id] = url.split('#');
   const d = docs.find((x) => x.url === p);
@@ -269,7 +280,7 @@ p { font-size: 30px; line-height: 1.35; color: rgba(255,255,255,.72); margin: 0;
 // ------------------------------------------------------------------ templates
 
 const absUrl = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
-const head = ({ title, description, url, image, type = 'article', md, imageAlt = title, imageSize = true }) => `<!doctype html>
+const head = ({ title, description, url, image, type = 'article', md = url === '/404' ? '' : markdownPath(url), imageAlt = title, imageSize = true }) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -318,13 +329,13 @@ const sidebar = (cur) => NAV.map(([group, items]) => `<p class="g">${group}</p><
 const crumbs = (trail) => `<nav class="crumb" aria-label="Breadcrumb"><ol>${trail.slice(0, -1).map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('')}</ol></nav>`;
 
 const FOOTER = [
-  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
+  ['Product', [['/docs/', 'Docs'], ['/docs/api', 'API'], ['/pricing', 'Pricing'], ['/docs/benchmarks', 'Benchmarks'], ['/use-cases/', 'Use cases'], ['/compare/', 'Comparisons']]],
   ['Learn', [['/blog/', 'Blog'], ['/glossary', 'Glossary'], ['/smarts-patterns', 'SMARTS patterns'], ['/tools/', 'Free tools']]],
-  ['Project', [['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms'], [REPO, 'GitHub']]],
+  ['Project', [['/about', 'About'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms'], ['/llms.txt', 'llms.txt'], [REPO, 'GitHub']]],
 ];
 const footerFor = (known) => `<footer class="foot">
   <p>mossflux is free and open source, MIT or Apache-2.0.</p>
-  <nav aria-label="Footer">${FOOTER.map(([group, links]) => `<div><p>${group}</p><ul>${links.filter(([to]) => !to.startsWith('/') || known.has(to)).map(([to, label]) =>
+  <nav aria-label="Footer">${FOOTER.map(([group, links]) => `<div><p>${group}</p><ul>${links.filter(([to]) => !/^\/[^.]*$/.test(to) || known.has(to)).map(([to, label]) =>
     `<li><a href="${to}">${label}</a></li>`).join('')}</ul></div>`).join('')}</nav>
 </footer>`;
 
@@ -333,12 +344,12 @@ function docPage(d, i) {
   const image = shareImage(d);
   const [pageTitle, description] = SEARCH[d.url] ?? [seoTitle(d.title), d.description];
   const trail = [['mossflux', '/'], ['Docs', '/docs/'], ...(d.slug ? [[d.label, d.url]] : [])];
-  const facts = { url: d.url, title: d.title, description, date: d.date, image };
+  const about = { url: d.url, title: d.title, description, date: d.date, image };
   const [h1, ...rest] = d.body.split(/(?<=<\/h1>\n)/);
   const toc = d.toc.length > 1 ? `<aside class="toc" aria-labelledby="toc-h"><p class="g" id="toc-h">On this page</p><ul>${d.toc.map((t) =>
     `<li class="d${t.depth}"><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ul></aside>` : '<div class="toc"></div>';
-  return `${head({ title: pageTitle, description, url: d.url, image, md: d.md })}
-${jsonLd(webPage({ ...facts, trail }), breadcrumbs(trail), article({ ...facts, type: 'TechArticle' }))}
+  return `${head({ title: pageTitle, description, url: d.url, image })}
+${jsonLd(webPage({ ...about, trail }), breadcrumbs(trail), article({ ...about, type: 'TechArticle' }))}
 <script src="${assets.get('docs.js')}" defer></script>
 </head>
 <body>
@@ -364,7 +375,7 @@ ${footer}
 }
 
 // Every address of the site, for the footer and for titles of related pages.
-const content = loadPages({ root: ROOT, facts: fs.existsSync(path.join(SITE, 'facts.json')) ? JSON.parse(read(path.join(SITE, 'facts.json'))) : {} });
+const content = loadPages({ root: ROOT, facts });
 const posts = readPosts(ROOT);
 const titles = new Map([...docs.map((d) => [d.url, d.title]), ...STANDALONE.map((p) => [p.url, p.title]),
   ['/blog/', 'Blog'], ...posts.map((p) => [p.url, p.title]), ...content.map((p) => [p.url, p.h1])]);
@@ -372,7 +383,6 @@ const footer = footerFor(titles);
 
 docs.forEach((d, i) => {
   write(`${d.url === '/docs/' ? '/docs/index' : d.url}.html`, docPage(d, i));
-  write(d.md, d.markdown);
 });
 
 write('404.html', `${head({ title: 'Page not found · mossflux', description: 'This page does not exist.', url: '/404', image: '/og.jpg', type: 'website' })}
@@ -383,56 +393,71 @@ ${topbar()}
 <main id="main" class="lost" tabindex="-1">
   <h1>Page not found.</h1>
   <p>This page does not exist. Try the <a href="/docs/">docs</a> or the <a href="/">home page</a>.</p>
+  <div id="closest"></div>
 </main>
 ${footer}
 </body>
 </html>
 `);
 
-for (const p of STANDALONE) {
+for (const p of standalone) {
   write(`${p.slug}.html`, `${head({ title: `${p.title} · mossflux`, description: p.description, url: p.url, image: '/og.jpg', type: 'website' })}
-${jsonLd(webPage({ ...p, type: p.slug === 'contact' ? 'ContactPage' : 'WebPage' }))}
+${jsonLd(webPage({ ...p, type: p.slug === 'contact' ? 'ContactPage' : 'WebPage' }), p.slug === 'pricing' && program)}
 </head>
 <body>
 ${topbar()}
 <main id="main" class="page" tabindex="-1">
   <article class="prose">
-${read(path.join(SITE, p.src)).trim()}
+${p.body}
   </article>
-  <p class="upd">Last updated ${p.date}</p>
-</main>
+${p.undated ? '' : `  <p class="upd">Last updated ${p.date}</p>\n`}</main>
 ${footer}
 </body>
 </html>
 `);
 }
 
-const pages = buildPages(content, { write, esc, head, topbar, footer, crumbs, css, script: (rel) => assets.get(rel), renderPage, updated, shareImage, titles });
+const contentPages = buildPages(content, { write, esc, head, topbar, footer, crumbs, css, script: (rel) => assets.get(rel), renderPage, updated, shareImage, titles });
 
 const blog = await buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage });
 
 // ------------------------------------------------------------------ indexes
 
-const summary = 'Exact molecular similarity (Tanimoto) and SMARTS substructure search in Rust. Every result matches a brute-force scan.';
+const copies = writeMarkdown(OUT, {
+  origin: ORIGIN, write,
+  sources: new Map([...docs, ...standalone, ...contentPages].filter((p) => p.markdown).map((p) => [p.url, p.markdown]).concat(blog.sources)),
+});
+const pageAt = (url) => copies.find((p) => p.url === url) ?? (() => { throw new Error(`llms.txt: no page ${url}`); })();
+const firstSentence = (text) => /^.*?[.](?=\s|$)/.exec(text)?.[0] ?? text;
+const llmsLink = (url, label) => {
+  const p = pageAt(url);
+  return `- [${label ?? p.title}](${ORIGIN}${markdownPath(url)}): ${firstSentence(p.description)}`;
+};
 write('llms.txt', `# mossflux
 
-> ${summary}
+> ${facts.product.summary}
 
-Each page is also plain Markdown at the URL below. All pages in one file: ${ORIGIN}/llms-full.txt
+${keyFactsList()}
 
-${NAV.map(([group, items]) => `## ${group}\n\n${items.map(([src]) => {
-  const d = docs.find((x) => x.src === src);
-  return `- [${d.title}](${ORIGIN}${d.md}): ${d.description}`;
-}).join('\n')}`).join('\n\n')}
+Every page has a Markdown copy at its address plus .md. All the docs in one file: ${ORIGIN}/llms-full.txt
 
-${blog.llms}## Links
+## Start
 
-- [Live demo](${ORIGIN}/#demo): search ChEMBL 37 in the browser
+${[llmsLink('/docs/agents', 'For coding agents'), llmsLink('/docs/', 'Get started'), llmsLink('/pricing')].join('\n')}
+
+## Use
+
+${['/docs/api', '/docs/cli', '/docs/deploy'].map((u) => llmsLink(u)).join('\n')}
+
+## Optional
+
+${['/docs/benchmarks', '/docs/correctness', '/docs/design', '/docs/security', '/docs/development'].map((u) => llmsLink(u)).join('\n')}
+- [Blog](${ORIGIN}/blog/index.md): ${blog.count} articles on molecular similarity, SMARTS and running mossflux.
 - [Source](${REPO})
 `);
-write('llms-full.txt', docs.map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
+write('llms-full.txt', [...docs, ...standalone].filter((p) => p.markdown).map((d) => `<!-- ${ORIGIN}${d.url} -->\n\n${d.markdown.trim()}\n`).join('\n\n'));
 
-const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...pages, ...blog.urls];
+const urls = [{ url: '/', date: updated('site/index.html') }, ...docs, ...STANDALONE, ...contentPages, ...blog.urls];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${ORIGIN}${u.url}</loc><lastmod>${u.date}</lastmod></url>`).join('\n')}
@@ -448,7 +473,7 @@ write('_headers', `/*
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-/docs/*.md
+/*.md
   Content-Type: text/markdown; charset=utf-8
 
 /blog/rss.xml
@@ -461,10 +486,28 @@ write('_headers', `/*
   Content-Type: text/plain; charset=utf-8
 `);
 
-// Removed pages.
+// Removed pages, and addresses that assistants make up for a page with another name.
+const MADE_UP = Object.entries({
+  '/docs/': ['/start', '/quickstart', '/getting-started', '/install', '/documentation', '/docs/quickstart', '/docs/getting-started', '/docs/get-started', '/docs/install', '/docs/installation'],
+  '/docs/api': ['/api', '/api-reference', '/docs/rest', '/docs/rest-api', '/docs/api-reference', '/docs/grpc'],
+  '/docs/api#mcp': ['/mcp', '/docs/mcp'],
+  '/docs/agents': ['/agents', '/docs/ai', '/docs/ai-agents', '/docs/llms'],
+  '/docs/cli': ['/cli', '/docs/command-line'],
+  '/docs/deploy': ['/deploy', '/docs/docker', '/docs/kubernetes', '/docs/self-hosting', '/docs/configuration'],
+  '/docs/benchmarks': ['/benchmarks', '/performance'],
+  '/pricing': ['/plans', '/price', '/docs/pricing'],
+  '/#demo': ['/demo'],
+  '/#faq': ['/faq', '/docs/faq'],
+  '/llms.txt': ['/docs/llms.txt', '/.well-known/llms.txt'],
+}).flatMap(([to, from]) => from.map((f) => [f, to]));
 const redirects = `/docs/changelog /docs/ 301
 /docs/changelog/ /docs/ 301
-/docs/changelog.md /docs/ 301
+/docs/changelog.md /docs/index.md 301
+/docs.md /docs/index.md 301
+/blog.md /blog/index.md 301
+/home.md /index.md 301
+/agents.md /docs/agents.md 301
+${MADE_UP.map(([from, to]) => `${from} ${to} 301`).join('\n')}
 `;
 write('_redirects', redirects);
 
@@ -472,4 +515,4 @@ checkSite(OUT, { origin: ORIGIN, redirects: new Map(redirects.trim().split('\n')
 
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.renameSync(OUT, DIST);
-console.log(`built dist/: ${docs.length} doc pages, ${pages.length} content pages, ${blog.count} blog posts, ${assets.size} hashed assets`);
+console.log(`built dist/: ${docs.length} doc pages, ${contentPages.length} content pages, ${blog.count} blog posts, ${assets.size} hashed assets`);

@@ -10,7 +10,7 @@
   "preview_urls": false,
   "build": {
     "command": "npm install --prefix scripts/site --no-audit --no-fund --silent && node scripts/site/build.mjs",
-    "watch_dir": ["site", "docs", "blog", "scripts/site/build.mjs", "scripts/site/blog.mjs"]
+    "watch_dir": ["site", "docs", "blog", "scripts/site", "crates/mossflux-cli/src"]
   },
   "assets": {
     "directory": "./dist",

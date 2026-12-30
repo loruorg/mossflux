@@ -2,6 +2,20 @@
 
 mossflux finds molecules four ways: by similarity, by SMARTS substructure, by exact structure and by molecular formula. Every answer is exactly what a brute-force scan returns.
 
+## Key facts
+
+- What it is: an exact molecular search engine. It searches a SMILES library by
+  similarity, SMARTS substructure, exact structure and molecular formula.
+- Price: free and open source (MIT or Apache-2.0). There is no account, no API
+  key and no paid plan.
+- Start: send a request to the public demo at `https://api.mossflux.com`, or
+  search your own library with the Docker image `loruorg/mossflux` or
+  `cargo install mossflux-cli`.
+- Interfaces: command line, REST, gRPC and MCP, all in one binary.
+- Main difference: every answer is exactly what a brute-force scan returns. The
+  parsers and the matcher are its own Rust code, with no external chemistry
+  library.
+
 ## Try the demo
 
 The demo server holds ChEMBL 37 (2,896,304 molecules). Search it in the
