@@ -64,12 +64,16 @@ served at `/blog/{slug}/{file}`.
 
 ```sh
 npm install --prefix scripts/site
-node scripts/site/build.mjs     # writes dist/
+node scripts/site/build.mjs     # writes dist/; --no-images is faster
+npm test --prefix scripts/site  # the Worker: types and tests
 npx wrangler dev                # http://localhost:8787
 npx wrangler deploy             # runs the build, then deploys
 ```
 
-A push to main that changes the site deploys it (`.github/workflows/deploy.yml`).
+A push to main that changes the site deploys it (`.github/workflows/deploy.yml`)
+and sends the new and changed pages to IndexNow (`scripts/site/indexnow.mjs`).
+Visit counts: `scripts/site/worker/` reports crawlers and AI agents, the page
+script counts visits without cookies. Neither sends the query of a page address.
 
 The build fails on a broken relative link. Share images need Google Chrome. Without
 it, every page uses `site/og.jpg`.

@@ -1,15 +1,26 @@
-// Static site at mossflux.com (Cloudflare Workers static assets).
+// mossflux.com: static files on Cloudflare Workers, behind a small Worker.
 // The build renders site/, docs/ and blog/ into dist/. A push to main deploys it
 // (.github/workflows/deploy.yml); by hand: npx wrangler deploy
 {
   "name": "mossflux",
   "account_id": "3d80ae95892c48544332461606e57446",
+  "main": "./scripts/site/worker/index.ts",
   "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
   "build": {
     "command": "npm install --prefix scripts/site --no-audit --no-fund --silent && node scripts/site/build.mjs",
     "watch_dir": ["site", "docs", "blog", "scripts/site", "crates/mossflux-cli/src"]
   },
-  "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    // Files that pages load skip the Worker: only page reads count.
+    "run_worker_first": ["/*", "!/assets/*", "!/og/*", "!/blog/*.webp"]
+  },
+  // A redirect rule of the zone sends www to the root before the Worker runs.
   "routes": [
     { "pattern": "mossflux.com", "custom_domain": true },
     { "pattern": "www.mossflux.com", "custom_domain": true }

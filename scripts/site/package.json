@@ -3,9 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "tsc -p . && node --test worker/*.test.ts"
   },
   "devDependencies": {
+    "@micaforge/sdk-server": "^1.1.0",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "github-slugger": "^2.0.0",
     "hast-util-select": "^7.0.0",
@@ -16,6 +19,7 @@
     "remark-gfm": "^4.0.1",
     "remark-stringify": "^11.0.0",
     "shiki": "^4.5.0",
+    "typescript": "^7.1.2",
     "unified": "^11.0.5",
     "yaml": "^2.9.1"
   }
