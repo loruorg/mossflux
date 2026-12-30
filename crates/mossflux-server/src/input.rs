@@ -26,6 +26,10 @@ pub struct Columns {
     pub id: Option<usize>,
 }
 
+/// A file whose rows all fail to parse has another layout. It is no empty library.
+pub const NO_MOLECULE: &str = "no row is a molecule. Put a tab or a space between the columns, \
+not a comma, and give the number of the SMILES column if it is not found";
+
 /// One molecule row.
 #[derive(Clone, Debug)]
 pub struct Row {

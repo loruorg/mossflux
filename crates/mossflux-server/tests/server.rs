@@ -741,7 +741,7 @@ async fn mcp_refuses_what_it_cannot_serve() {
     .await;
     assert_eq!(v["result"]["isError"], true);
     let text = v["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("\"top_k\"") && text.contains("k, "), "{text}");
+    assert!(text.contains("`top_k`") && text.contains("`k`"), "{text}");
 }
 
 /// A client that reads only the body must learn what to change.
@@ -753,6 +753,29 @@ async fn every_rest_error_is_json_that_says_what_to_change() {
         ("DELETE", "/v1/exact", None, 405, "use GET, POST"),
         ("GET", "/mcp", None, 405, "POST"),
         ("GET", "/v1/exact?smile=CCO", None, 400, "smiles"),
+        ("GET", "/v1/similarity?smiles=CCO&top_k=3", None, 400, "`k`"),
+        ("GET", "/v1/exact?smiles=[NH4+]", None, 400, "%2B"),
+        (
+            "GET",
+            "/v1/substructure?smarts=indole",
+            None,
+            400,
+            "not a compound name",
+        ),
+        (
+            "GET",
+            "/v1/formula?formula=water",
+            None,
+            400,
+            "not a compound name",
+        ),
+        (
+            "GET",
+            "/v1/similarity?smiles=CCO&k=0",
+            None,
+            400,
+            "from 1 to 10000",
+        ),
         ("GET", "/v1/exact?smiles=CCO&format=xml", None, 400, "tsv"),
         (
             "GET",
@@ -794,4 +817,46 @@ async fn every_rest_error_is_json_that_says_what_to_change() {
     assert!(v.as_str().unwrap().starts_with("User-agent: *"));
     let (s, _) = call(&e, "GET", "/llms.txt", None).await;
     assert_eq!(s, StatusCode::PERMANENT_REDIRECT);
+}
+
+#[tokio::test]
+async fn a_reply_names_the_query_and_the_server_its_limits() {
+    let e = engine();
+    // An unencoded `#` ends the query string: the reply shows what arrived.
+    for (uri, query) in [
+        ("/v1/exact?smiles=CCO", "CCO"),
+        ("/v1/similarity?smiles=CC%23N", "CC#N"),
+        ("/v1/substructure?smarts=C&format=json", "C"),
+        ("/v1/formula?format=json&formula=C2H6O", "C2H6O"),
+    ] {
+        let (s, v) = call(&e, "GET", uri, None).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {v}");
+        assert_eq!(v["query"], query);
+    }
+    let (_, v) = call(&e, "GET", "/", None).await;
+    assert_eq!(v["limits"]["max_hits"], 10_000);
+    assert_eq!(v["limits"]["max_timeout_ms"], 60_000);
+}
+
+#[test]
+fn k_with_a_threshold_applies_both() {
+    let db = database();
+    let q = "CC(=O)Oc1ccccc1C(=O)O";
+    let near = db
+        .similarity(q, None, Some(5), Metric::Tanimoto, 0, 5)
+        .unwrap();
+    let cut = near.hits[2].score;
+    let both = db
+        .similarity(q, Some(cut), Some(5), Metric::Tanimoto, 0, 5)
+        .unwrap();
+    let want: Vec<&str> = near
+        .hits
+        .iter()
+        .filter(|h| h.score >= cut)
+        .map(|h| h.id.as_str())
+        .collect();
+    let got: Vec<&str> = both.hits.iter().map(|h| h.id.as_str()).collect();
+    assert_eq!(got, want);
+    assert_eq!(both.count as usize, want.len());
+    assert!(want.len() < 5);
 }

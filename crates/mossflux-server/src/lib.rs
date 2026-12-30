@@ -249,7 +249,7 @@ impl Engine {
         if let Some(k) = req.k {
             if k == 0 || k > self.limits.max_hits {
                 return Err(ApiError::bad_request(format!(
-                    "k must be in 1..={}",
+                    "k must be a whole number from 1 to {}",
                     self.limits.max_hits
                 )));
             }

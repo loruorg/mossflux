@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::db::{
-    ExactRequest, FormulaRequest, MoleculeRequest, SimilarityRequest, SubstructureRequest,
+    ExactRequest, FormulaRequest, LookupRequest, MoleculeRequest, SimilarityRequest,
+    SubstructureRequest,
 };
 use crate::Engine;
 
@@ -86,7 +87,7 @@ static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
             json!({
                 "smiles": {"type": "string", "description": "Query molecule as SMILES."},
                 "threshold": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Score threshold. Default 0.7."},
-                "k": {"type": "integer", "minimum": 1, "description": "Return the k nearest molecules instead."},
+                "k": {"type": "integer", "minimum": 1, "description": "Return the k nearest molecules. With threshold, only those of them at or above it."},
                 "metric": {"type": "string", "enum": ["tanimoto", "dice", "cosine", "tversky"], "description": "Coefficient. Default tanimoto."},
                 "alpha": {"type": "number", "minimum": 0, "maximum": 10, "description": "Tversky weight on the query's own bits. Default 1. Only with metric tversky."},
                 "beta": {"type": "number", "minimum": 0, "maximum": 10, "description": "Tversky weight on the target's own bits. Default 1. Only with metric tversky. Below alpha, the search favours molecules that contain the query."},
@@ -186,30 +187,22 @@ fn to_value<T: serde::Serialize>(v: Result<T, crate::ApiError>) -> Result<Value,
         .map_err(|e| e.error)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoArguments {}
+
+/// A misspelt argument is an error: ignored, it would give the answer to
+/// another question.
 fn args<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, String> {
     serde_json::from_value(v).map_err(|e| format!("invalid arguments: {e}"))
 }
 
-/// A misspelt argument would otherwise be ignored, and the answer would be to
-/// another question.
-fn unknown_argument(name: &str, a: &Value) -> Option<String> {
-    let tool = TOOLS.iter().find(|t| t["name"] == name)?;
-    let known = tool["inputSchema"]["properties"].as_object()?;
-    let bad = a.as_object()?.keys().find(|k| !known.contains_key(*k))?;
-    let names: Vec<&str> = known.keys().map(String::as_str).collect();
-    Some(format!(
-        "invalid arguments: {name} has no {bad:?}. It takes: {}",
-        names.join(", ")
-    ))
-}
-
 /// Runs a tool. `None` means there is no tool with this name.
 async fn call_tool(engine: &Engine, name: &str, a: Value) -> Option<Value> {
-    if let Some(e) = unknown_argument(name, &a) {
-        return Some(tool_result(Err(e)));
-    }
     let r = match name {
-        "list_databases" => Ok(json!({"databases": engine.databases()})),
+        "list_databases" => {
+            args::<NoArguments>(a).map(|_| json!({"databases": engine.databases()}))
+        }
         "similarity_search" => match args::<SimilarityRequest>(a) {
             Ok(req) => to_value(engine.similarity(req).await),
             Err(e) => Err(e),
@@ -230,13 +223,10 @@ async fn call_tool(engine: &Engine, name: &str, a: Value) -> Option<Value> {
             Ok(req) => to_value(engine.molecule(&req)),
             Err(e) => Err(e),
         },
-        "get_molecule" => {
-            let db = a.get("db").and_then(Value::as_str).map(str::to_string);
-            match a.get("id").and_then(Value::as_str) {
-                Some(id) => to_value(engine.lookup(db, id.to_string()).await),
-                None => Err("invalid arguments: id is required".into()),
-            }
-        }
+        "get_molecule" => match args::<LookupRequest>(a) {
+            Ok(req) => to_value(engine.lookup(req.db, req.id).await),
+            Err(e) => Err(e),
+        },
         _ => return None,
     };
     Some(tool_result(r))
