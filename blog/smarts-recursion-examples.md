@@ -155,7 +155,7 @@ Send the same string through the CLI, REST or MCP. The query here finds amine ni
 1. Run it from the shell. Quote the query with single quotes, because a shell reads an unquoted `$` as an expansion. The [CLI reference](https://mossflux.com/docs/cli) documents the `substruct` subcommand:
 
    ```sh
-   mossflux substruct compounds.smi '[NX3;H2,H1;!$(NC=O)]' --limit 20
+   mossflux substruct --smiles compounds.smi --smarts '[NX3;H2,H1;!$(NC=O)]' --limit 20
    ```
 
  `--limit` caps only the printed hits, and the counts stay exact. Add `--timeout` for queries you don't control.

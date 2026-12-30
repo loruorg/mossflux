@@ -80,7 +80,7 @@ mossflux runs the acid pattern as an exact search over a SMILES file on the comm
 To scan a SMILES file, pass the pattern to `mossflux substruct`. Quote it so the shell leaves the brackets alone.
 
 ```sh
-mossflux substruct library.smi '[CX3](=O)[OX2H1]' --limit 10
+mossflux substruct --smiles library.smi --smarts '[CX3](=O)[OX2H1]' --limit 10
 ```
 
 The count is always exact. `--limit` caps only the printed hits.

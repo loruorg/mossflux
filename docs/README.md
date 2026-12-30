@@ -27,7 +27,8 @@ curl -s https://api.mossflux.com/v1/similarity -H 'content-type: application/jso
 ```
 
 ```json
-{"hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0},
+{"query":"CC(=O)Oc1ccccc1C(=O)O","metric":"tanimoto",
+ "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0},
   {"id":"CHEMBL350343","smiles":"CC(=O)Oc1ccccc1C(=O)Oc1ccccc1C(=O)O","score":0.8529411764705882}],
  "count":4,"took_us":14007,"scanned":433325,"total":2896304}
 ```
@@ -80,6 +81,12 @@ Substructure, exact structure and formula search over a SMILES file:
 mossflux substruct --smiles data/chembl_37_chemreps.txt.gz --smarts 'C(=O)[OH]' --count
 mossflux exact --smiles data/chembl_37_chemreps.txt.gz --query 'CC(=O)Oc1ccccc1C(=O)O'
 mossflux formula --smiles data/chembl_37_chemreps.txt.gz --query 'C9H8O4'
+```
+
+Similarity search over the same file, with the fingerprints of the server:
+
+```sh
+mossflux similarity --smiles data/chembl_37_chemreps.txt.gz --query 'CC(=O)Oc1ccccc1C(=O)O' --knn 5
 ```
 
 Similarity search over a [chemfp FPS](https://chemfp.com/fps_format/) file.

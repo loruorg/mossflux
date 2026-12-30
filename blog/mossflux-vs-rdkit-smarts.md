@@ -223,7 +223,7 @@ No. Use [REST, gRPC, MCP or the CLI](https://mossflux.com/docs/api): `mossflux s
 Run one SMARTS through both tools on your own SMILES file first.
 
 1. Write down your case, one pattern against a library or many patterns against one molecule. Check each primitive in your SMARTS against the [Daylight SMARTS manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html).
-2. Run the same SMARTS (for example `S(=O)(=O)N`) through RDKit `GetSubstructMatches` and through `mossflux substruct` on a SMILES file, then compare the counts. mossflux is [release 0.1.0](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md), and per [its API and install docs](https://mossflux.com/) it installs with `cargo install mossflux-cli`.
+2. Run the same SMARTS (for example `S(=O)(=O)N`) through RDKit `GetSubstructMatches` and through `mossflux substruct` on a SMILES file, then compare the counts. Per [its API and install docs](https://mossflux.com/) it installs with `cargo install mossflux-cli`.
 3. If the library case holds, put `mossflux serve` behind your service and send explicit `timeout_ms` and `limit` values with every substructure request.
 
 RDKit stays your reference throughout. [Run it on your library](https://mossflux.com/).

@@ -502,13 +502,15 @@ write('_headers', `/*
 
 // Removed pages, and addresses that assistants make up for a page with another name.
 const MADE_UP = Object.entries({
-  '/docs/': ['/start', '/quickstart', '/getting-started', '/install', '/documentation', '/docs/quickstart', '/docs/getting-started', '/docs/get-started', '/docs/install', '/docs/installation'],
+  '/docs/': ['/start', '/quickstart', '/getting-started', '/install', '/documentation', '/docs/quickstart', '/docs/getting-started', '/docs/get-started', '/docs/install', '/docs/installation', '/docs/cli/install', '/installation', '/download', '/features'],
   '/docs/api': ['/api', '/api-reference', '/docs/rest', '/docs/rest-api', '/docs/api-reference', '/docs/grpc'],
   '/docs/api#mcp': ['/mcp', '/docs/mcp'],
-  '/docs/agents': ['/agents', '/docs/ai', '/docs/ai-agents', '/docs/llms'],
+  '/docs/agents': ['/agents', '/skill', '/skills', '/docs/ai', '/docs/ai-agents', '/docs/llms'],
   '/docs/cli': ['/cli', '/docs/command-line'],
   '/docs/deploy': ['/deploy', '/docs/docker', '/docs/kubernetes', '/docs/self-hosting', '/docs/configuration'],
   '/docs/benchmarks': ['/benchmarks', '/performance'],
+  '/terms': ['/license', '/licence', '/docs/license'],
+  '/openapi.json': ['/docs/openapi.json', '/api/openapi.json', '/swagger.json', '/openapi'],
   '/pricing': ['/plans', '/price', '/docs/pricing'],
   '/#demo': ['/demo'],
   '/#faq': ['/faq', '/docs/faq'],
@@ -521,6 +523,8 @@ const redirects = `/docs/changelog /docs/ 301
 /blog.md /blog/index.md 301
 /home.md /index.md 301
 /agents.md /docs/agents.md 301
+/skill.md /docs/agents.md 301
+/changelog https://github.com/loruorg/mossflux/releases 301
 ${MADE_UP.map(([from, to]) => `${from} ${to} 301`).join('\n')}
 `;
 write('_redirects', redirects);

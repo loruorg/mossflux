@@ -39,7 +39,7 @@ Calling the mossflux REST API takes four steps: get an endpoint, find the databa
 
 ![A scientist at a computer sends a search for a chemical molecule into a massive digital library.](/blog/rest-api-compound-similarity-search/image-1-119d9db1eb02.webp)
 
-1. Get an endpoint. To run your own, start the `loruorg/mossflux` image (x86-64, REST on port 8080) with the `docker run` command printed on the [deploy page](https://mossflux.com/docs/deploy). `GET /ready` returns 503 until every database is loaded, so poll it before sending queries. It then returns 200.
+1. Get an endpoint. To run your own, start the `loruorg/mossflux` image (REST on port 8080) with the `docker run` command printed on the [deploy page](https://mossflux.com/docs/deploy). `GET /ready` returns 503 until every database is loaded, so poll it before sending queries. It then returns 200.
 
 2. Find the database name. Send `GET /v1/databases`. The names in the response are the values you pass as `db`.
 

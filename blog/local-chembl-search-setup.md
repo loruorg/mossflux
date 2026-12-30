@@ -138,7 +138,7 @@ curl -s -X POST http://localhost:8080/v1/similarity \
 3. Run the substructure query from the CLI. `substruct` takes SMARTS over the chemreps SMILES file:
 
 ```sh
-mossflux substruct chembl_37_chemreps.txt.gz 'S(=O)(=O)N' --limit 10
+mossflux substruct --smiles chembl_37_chemreps.txt.gz --smarts 'S(=O)(=O)N' --limit 10
 ```
 
  `--limit 10` caps only the printed hits, and the count stays exact.

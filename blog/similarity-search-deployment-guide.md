@@ -146,7 +146,7 @@ The [deploy documentation](https://mossflux.com/docs/deploy) covers the image, C
 
 mossflux deploys four ways: the Docker Hub image, Docker Compose, Kubernetes manifests, or a build from source. Each path ends in the same server, so pick the one that matches how you already run services. The exact Docker, Compose and Kubernetes commands and flags are on the [deploy page](https://mossflux.com/docs/deploy).
 
-1. Pull the container image with `docker pull loruorg/mossflux`. The image on Docker Hub is x86-64, distroless and non-root.
+1. Pull the container image with `docker pull loruorg/mossflux`. The image on Docker Hub is distroless and non-root.
 2. For Docker Compose, take the Compose file from the `deploy/` directory of the repository and start it as the deploy page describes. Point it at your SMILES file before the first start.
 3. For Kubernetes, take the manifests from `deploy/`.
 4. To install from source, follow the [CLI reference](https://mossflux.com/docs/cli). With Rust 1.95 or later, run:

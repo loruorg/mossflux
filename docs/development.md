@@ -87,6 +87,16 @@ script counts visits without cookies. Neither sends the query of a page address.
 Share images need Google Chrome. Without
 it, every page uses `site/og.jpg`.
 
+## Release
+
+1. Set the version in `Cargo.toml` (`[workspace.dependencies]`) and in each
+   `crates/*/Cargo.toml`, and add it to `CHANGELOG.md`.
+2. Push to main and wait until CI is green.
+3. Push the tag `vX.Y.Z`. It publishes the Docker image. Wait for it: the docs
+   and the crate name commands that the image must have.
+4. `cargo publish --workspace`
+5. `gh release create vX.Y.Z --verify-tag`
+
 ## Traps
 
 1. The tree is rustfmt-clean. If `cargo fmt` gives a diff much larger than your

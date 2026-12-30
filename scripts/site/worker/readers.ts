@@ -86,7 +86,11 @@ export function sameWords(pathname: string, pages: Page[]): Page | null {
   const key = (path: string) => words(lastPart(path)).sort().join(' ');
   const asked = key(pathname);
   const found = asked ? pages.filter((p) => key(p.path) === asked) : [];
-  return found.length === 1 ? (found[0] ?? null) : null;
+  if (found.length === 1) { return found[0] ?? null; }
+  // "/vs/rdkit" and "/mossflux-vs-rdkit" are "/compare/rdkit".
+  if (!/(^|[-/])(vs|versus)([-/]|$)/.test(pathname)) { return null; }
+  const other = asked.split(' ').filter((w) => w !== 'vs' && w !== 'versus').join(' ');
+  return pages.find((p) => p.path.startsWith('/compare/') && key(p.path) === other) ?? null;
 }
 
 /** 1 for the same word, less for a shared beginning of four letters or more. */

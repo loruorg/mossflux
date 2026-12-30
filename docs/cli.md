@@ -4,7 +4,8 @@ The `mossflux` binary searches files from the shell and runs the server. Results
 
 | Subcommand | Does |
 | --- | --- |
-| `search` | Similarity search of an FPS file for one query |
+| `similarity` | Similarity search of a SMILES file |
+| `search` | Similarity search of an FPS file, with fingerprints from another tool |
 | `substruct` | SMARTS search of a SMILES file |
 | `exact` | Find a molecule itself in a SMILES file |
 | `formula` | Molecular formula search of a SMILES file |
@@ -23,12 +24,12 @@ question.
 
 ## JSON output
 
-`search`, `substruct`, `exact` and `formula` take `--format json`. Each query
-prints one object on one line:
+Every search takes `--json`, short for `--format json`. Each query prints one
+object on one line:
 
 ```sh
 printf 'CCO ethanol\nCC(=O)O acetic_acid\n' > my.smi
-mossflux substruct --smiles my.smi --smarts '[OH]' --format json
+mossflux substruct --smiles my.smi --smarts '[OH]' --json
 ```
 
 ```json
@@ -36,9 +37,32 @@ mossflux substruct --smiles my.smi --smarts '[OH]' --format json
 ```
 
 `count` is exact and `--limit` caps `hits`. With `--count` there is no `hits`.
-`search` prints no `query`, and its hits have `id` and `score`.
+The hits of `similarity` also have a `score`. `search` prints no `query`, and its
+hits have `id` and `score`.
 
-## Similarity: `search`
+## Similarity over SMILES: `similarity`
+
+```sh
+mossflux similarity --smiles my.smi --query 'CCCO' --knn 2
+mossflux similarity --smiles my.smi -q 'CCCO' -q 'CC(=O)OC' --threshold 0.5 --format tsv
+```
+
+The scores are those of the server: 2048-bit ECFP4-style fingerprints that
+mossflux computes from the SMILES. Each run computes them again, so give one run
+all its queries.
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `-q`, `--query` | required | Query SMILES. Repeat the flag for more queries |
+| `-t`, `--threshold` | 0.7, or none with `--knn` | Return every row with score ≥ t |
+| `-k`, `--knn` | | Return the k nearest rows. With `--threshold`, only those of them at or above it |
+| `--metric` | `tanimoto` | `tanimoto`, `dice`, `cosine` or `tversky` |
+| `--alpha`, `--beta` | 1.0 | Tversky weights, 0 to 10 |
+| `--count` | | Print only the count of each query |
+
+The file and output flags are those of `substruct`.
+
+## Similarity over fingerprints: `search`
 
 ```sh
 mossflux search --fps data/chembl_37.fps.gz --query-id CHEMBL153534 --threshold 0.9 --limit 5
@@ -117,8 +141,8 @@ Aromatic or Kekule rings, bracket or implicit hydrogens and the order of salt
 components make no difference. Isotopes and stereochemistry are ignored, so
 `[13C]` and `[C@H]` match their plain forms.
 
-The file and output flags are those of `substruct`. `exact` also takes `-q`,
-`--query` (repeatable) and `--timeout`.
+The file and output flags are those of `substruct`, `--count` too. `exact` also
+takes `-q`, `--query` (repeatable) and `--timeout`.
 
 ## Formula: `formula`
 
@@ -159,7 +183,8 @@ A SMILES file is split on tabs, or on spaces if a line has no tab. Without
    first other column is the id. ChEMBL chemreps files use this layout.
 3. One column is a bare SMILES. Two or more columns are `ID SMILES`.
 
-A row with no id uses its line number.
+A row with no id uses its line number. A comma is not a separator: a CSV file is
+an error, so change its commas to tabs first.
 
 An FPS file is the [chemfp FPS format](https://chemfp.com/fps_format/): an
 optional `#num_bits=` header, then `<hex>\t<id>` per line. Widths up to 65,472

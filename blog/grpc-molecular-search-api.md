@@ -65,7 +65,7 @@ A gRPC molecular search API server is one `mossflux serve` process that loads SM
 
 3. Start the server with one or more databases, repeating the flag for each: `mossflux serve --db chembl=PATH --db inhouse=PATH`. Each name is what clients pass to select a database.
 
-4. Use Docker if you prefer. The image is `loruorg/mossflux` on Docker Hub: x86-64, distroless, non-root. Compose and Kubernetes manifests are in `deploy/`. Copy the `docker run` command and port mapping from the [deploy page](https://mossflux.com/docs/deploy).
+4. Use Docker if you prefer. The image is `loruorg/mossflux` on Docker Hub: x86-64 and arm64, distroless, non-root. Compose and Kubernetes manifests are in `deploy/`. Copy the `docker run` command and port mapping from the [deploy page](https://mossflux.com/docs/deploy).
 
 5. Wait for readiness before connecting. Poll it first, for example with `curl -f http://localhost:8080/ready`, because gRPC calls made during loading have no database to search.
 

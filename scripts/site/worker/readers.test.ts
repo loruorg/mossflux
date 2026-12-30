@@ -9,6 +9,8 @@ const PAGES: Page[] = [
   { path: '/docs/api', title: 'API', description: 'REST, gRPC and MCP.' },
   { path: '/docs/deploy', title: 'Deploy', description: 'Docker & Kubernetes.' },
   { path: '/blog/smiles-vs-smarts-difference', title: 'What is the difference between SMILES and SMARTS?', description: 'A post.' },
+  { path: '/compare/rdkit', title: 'mossflux vs RDKit', description: 'A comparison.' },
+  { path: '/alternatives/rdkit', title: 'RDKit alternatives', description: 'A list.' },
   { path: '/blog/smarts-recursion-examples', title: 'SMARTS recursion examples', description: 'A post.' },
 ];
 const HTML = { 'content-type': 'text/html' };
@@ -54,6 +56,8 @@ test('an address with the words of one page goes to it', async () => {
   assert.equal(moved.headers.get('location'), '/blog/smiles-vs-smarts-difference?ref=x');
   assert.equal((await read('/api.md', '*/*')).headers.get('location'), '/docs/api.md');
   assert.equal(sameWords('/docs/', PAGES), null);
+  for (const path of ['/vs/rdkit', '/mossflux-vs-rdkit', '/compare/mossflux-vs-rdkit']) { assert.equal(sameWords(path, PAGES)?.path, '/compare/rdkit'); }
+  assert.equal(sameWords('/rdkit', PAGES), null);
 });
 
 test('a missing file and a POST pass unchanged', async () => {

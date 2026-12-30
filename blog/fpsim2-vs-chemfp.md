@@ -118,7 +118,7 @@ mossflux searches by SMARTS, and a search that passes its deadline returns an er
 Take the sulfonamide pattern `S(=O)(=O)N`, first over a SMILES file and then over REST:
 
 ```sh
-mossflux substruct compounds.smi 'S(=O)(=O)N'
+mossflux substruct --smiles compounds.smi --smarts 'S(=O)(=O)N'
 
 curl -X POST http://localhost:8080/v1/substructure \
   -H 'Content-Type: application/json' \
@@ -173,7 +173,7 @@ Pick chemfp for Python analysis and billion-scale sharded search, FPSim2 for exi
 3. Billion-scale sharded search: chemfp 5.0 FPB files with `shardsearch`, under the same licence check as item 1.
 4. API, agent or SMARTS work: mossflux. One `mossflux serve` process answers all three transports, and a sulfonamide query is `S(=O)(=O)N`.
 
-mossflux is at release 0.1.0, listed in the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md). Its gaps are:
+The [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists each release. The gaps of mossflux are:
 
 - No Python bindings.
 - No on-disk index and no sharding.

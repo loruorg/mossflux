@@ -236,7 +236,7 @@ Set `timeout_ms` on every query that a user controls. Then install the [mossflux
 RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
-To skip the build, use the Docker image `loruorg/mossflux` (x86-64), described in the [deploy docs](https://mossflux.com/docs/deploy).
+To skip the build, use the Docker image `loruorg/mossflux`, described in the [deploy docs](https://mossflux.com/docs/deploy).
 
 mossflux is free and open source. [Run it on your library](https://mossflux.com/#get).
 

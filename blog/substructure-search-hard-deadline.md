@@ -138,7 +138,7 @@ There are no prebuilt binaries and no Python bindings.
 
 ```sh
 echo 'CC(=O)Oc1ccccc1C(=O)O' > aspirin.smi
-mossflux substruct aspirin.smi 'S(=O)(=O)N' --limit 10 --timeout 10
+mossflux substruct --smiles aspirin.smi --smarts 'S(=O)(=O)N' --limit 10 --timeout 10
 ```
 
 `--limit` caps only the printed hits, never the count.

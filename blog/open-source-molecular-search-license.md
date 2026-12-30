@@ -160,7 +160,7 @@ The declared field is the maintainer's claim, so read the licence text itself wh
 
 ## What does mossflux's MIT OR Apache-2.0 licence mean when you deploy it?
 
-mossflux's `MIT OR Apache-2.0` licence means you pick MIT or Apache-2.0 and follow that one set of terms when you run, embed or redistribute it. [The project](https://github.com/loruorg/mossflux) lives at github.com/loruorg/mossflux, the current release is 0.1.0, and it is free, with no paid plan, hosted service or account.
+mossflux's `MIT OR Apache-2.0` licence means you pick MIT or Apache-2.0 and follow that one set of terms when you run, embed or redistribute it. [The project](https://github.com/loruorg/mossflux) lives at github.com/loruorg/mossflux, and it is free, with no paid plan, hosted service or account.
 
 `mossflux serve` answers REST and MCP on port 8080 and gRPC on 50051 over one engine, so the three transports cannot disagree (see the [API reference for REST, MCP and gRPC](https://mossflux.com/docs/api)).
 

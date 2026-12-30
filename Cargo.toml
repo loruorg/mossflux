@@ -12,10 +12,10 @@ documentation = "https://mossflux.com/docs/"
 
 # `cargo publish` needs a version on path dependencies. Keep it equal to each crate's version.
 [workspace.dependencies]
-mossflux-core = { path = "crates/mossflux-core", version = "0.2.0" }
-mossflux-index = { path = "crates/mossflux-index", version = "0.2.0" }
-mossflux-substruct = { path = "crates/mossflux-substruct", version = "0.2.0" }
-mossflux-server = { path = "crates/mossflux-server", version = "0.2.0" }
+mossflux-core = { path = "crates/mossflux-core", version = "0.2.1" }
+mossflux-index = { path = "crates/mossflux-index", version = "0.2.1" }
+mossflux-substruct = { path = "crates/mossflux-substruct", version = "0.2.1" }
+mossflux-server = { path = "crates/mossflux-server", version = "0.2.1" }
 clap = { version = "4", features = ["derive", "env"] }
 rayon = "1"
 flate2 = "1"

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1: stdio MCP works
+
+- `mossflux mcp` answers. In 0.1.0 and 0.2.0 it read the messages of its client
+  and never wrote a reply.
+- `mossflux similarity` does similarity search over a SMILES file.
+- `--json` is short for `--format json`, and `exact` takes `--count`.
+- A file without a row that is a molecule, such as a CSV file, is an error. It
+  was a library with no hits.
+- REST refuses an unknown field and lists the known ones.
+- Each search reply has the `query` as the server read it.
+- `k` with `threshold` applies both. `k` alone used to win.
+- `GET /` shows the limits of the server.
+
 ## 0.2.0: for coding agents
 
 - `mossflux instructions` prints a guide for coding agents: examples of each

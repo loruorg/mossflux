@@ -129,10 +129,11 @@ RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 
 ### A worked example
 
-Your `mossflux bench` line from the Reproduce section ends with these two flags, after the arguments you copied from that page:
+This is the 256-bit line of the Reproduce section, over the 2048-bit fingerprints that ChEMBL publishes:
 
 ```sh
-mossflux bench --fold 256 --inverted
+mossflux bench --fps data/chembl_37.fps.gz --fold 256 \
+  --threshold 0.85 --queries 1000 --repeat 11 --threads 1 --inverted
 ```
 
 The `--fold 256` flag folds 2048-bit fingerprints down to 256 bits. The `--inverted` flag uses the inverted bitmap index.

@@ -860,3 +860,57 @@ fn k_with_a_threshold_applies_both() {
     assert_eq!(both.count as usize, want.len());
     assert!(want.len() < 5);
 }
+
+/// site/openapi.json describes this server: each example works, each reply has
+/// only the fields it names, and the server knows each field of a request.
+#[tokio::test]
+async fn the_openapi_file_describes_the_server() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/openapi.json");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return; // the published crate has no website
+    };
+    let api: Value = serde_json::from_str(&text).unwrap();
+    let e = engine();
+    let mut checked = 0;
+    for (path, methods) in api["paths"].as_object().unwrap() {
+        let Some(post) = methods.get("post") else {
+            continue;
+        };
+        let body = &post["requestBody"]["content"]["application/json"];
+        let (s, reply) = call(&e, "POST", path, Some(body["example"].clone())).await;
+        assert_eq!(s, StatusCode::OK, "{path}: {reply}");
+        let name = post["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+            .as_str()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap();
+        let named = api["components"]["schemas"][name]["properties"]
+            .as_object()
+            .unwrap();
+        for field in reply.as_object().unwrap().keys() {
+            assert!(
+                named.contains_key(field),
+                "{path}: the file does not name {field}"
+            );
+        }
+
+        let (_, refusal) = call(&e, "POST", path, Some(json!({"no_such_field": 1}))).await;
+        let refusal = refusal["error"].as_str().unwrap();
+        let fields = body["schema"]["properties"].as_object().unwrap();
+        for field in fields.keys() {
+            assert!(
+                refusal.contains(&format!("`{field}`")),
+                "{path}: {field}: {refusal}"
+            );
+        }
+        // The refusal names the unknown field and each known one, in backticks.
+        assert_eq!(
+            refusal.matches('`').count() / 2,
+            fields.len() + 1,
+            "{path}: {refusal}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 5);
+}

@@ -85,7 +85,7 @@ Build mossflux from source with `cargo install mossflux-cli`, then start it with
 
  Point load balancers and Kubernetes probes at `/ready`, not `/health`, so no traffic arrives before the index exists.
 
-The Docker image `loruorg/mossflux` is on Docker Hub for x86-64, distroless and non-root.
+The Docker image `loruorg/mossflux` is on Docker Hub for x86-64 and arm64, distroless and non-root.
 
 Docker Compose and Kubernetes manifests sit in `deploy/`, and the [deploy documentation](https://mossflux.com/docs/deploy) covers configuration and sizing.
 
@@ -198,7 +198,7 @@ The timings were taken before the 2026-10-03 hardening pass and were not re-meas
 
 ## What doesn't this Rust chemistry search server do?
 
-Release 0.1.0 is the initial release, as the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) records.
+The [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists what each release has.
 
 1. Its fingerprints are not RDKit's. The server computes its own 2048-bit ECFP4-style bits, according to the [API documentation](https://mossflux.com/docs/api), so compare scores from mossflux with scores from mossflux.
 2. Stereochemistry, salts and tautomers are not handled.

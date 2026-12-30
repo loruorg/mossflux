@@ -92,7 +92,7 @@ Install mossflux, load a SMILES file, wait for readiness, then post a similarity
 
  `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine. Build on the machine that will serve. There are no prebuilt CLI binaries.
 
- Or run `docker pull loruorg/mossflux` (distroless, non-root). The [published Docker image](https://mossflux.com/docs/deploy) is x86-64.
+ Or run `docker pull loruorg/mossflux` (distroless, non-root). The [published Docker image](https://mossflux.com/docs/deploy) runs on x86-64 and arm64.
 
 2. Prepare a SMILES file. The `.smi`, `.smiles`, `.ism` and `.can` extensions, TSV and ChEMBL chemreps files all load, gzip included. Columns are detected automatically or set with flags. Canonicalise the structures before loading.
 
@@ -221,7 +221,7 @@ Ask these questions of any tool:
 4. Transports: which protocols are offered, and do they share one engine?
 5. Correctness: does it return the same rows as a brute-force scan, or an approximation?
 6. Inputs: which files load? mossflux takes SMILES files and chemfp FPS files.
-7. Maturity: how old is the release? mossflux's current one is 0.1.0, the initial release, and the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists what it contains.
+7. Maturity: how old is the release? mossflux is a 0.x release, and the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists what it contains.
 
 The [zilliztech/MolSearch README](https://github.com/zilliztech/MolSearch) lists Milvus, PostgreSQL and RDKit as requirements. Its deploy steps run Milvus in Docker first, then the molsearch webserver container.
 
