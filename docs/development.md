@@ -56,6 +56,15 @@ them. After a change, run `node scripts/site/facts.mjs`. The page for coding
 agents is `crates/mossflux-cli/src/instructions.md`, because
 `mossflux instructions` prints it.
 
+A content page is `site/content/{section}/{slug}.md`, served at
+`/{section}/{slug}`. `index.md` is the hub of its section and lists the other
+pages. The front matter keys are at the top of `scripts/site/pages.mjs`.
+`{{a.b}}` prints a value from `site/facts.json`.
+
+The build stops on a broken internal link or anchor, a page that no other page
+links to, and a repeated title or description (`scripts/site/check.mjs`). For
+blog posts it only warns.
+
 A blog post is `blog/{slug}.md`, served at `/blog/{slug}`. Front matter:
 `title`, `description`, `publishDate` (YYYY-MM-DD), and optionally `updatedDate`,
 `tags`, `faq` (a list of `question` and `answer`), `author`, `image`, `image_alt`
@@ -75,7 +84,7 @@ and sends the new and changed pages to IndexNow (`scripts/site/indexnow.mjs`).
 Visit counts: `scripts/site/worker/` reports crawlers and AI agents, the page
 script counts visits without cookies. Neither sends the query of a page address.
 
-The build fails on a broken relative link. Share images need Google Chrome. Without
+Share images need Google Chrome. Without
 it, every page uses `site/og.jpg`.
 
 ## Traps
