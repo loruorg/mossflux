@@ -90,6 +90,7 @@ main { min-width: 0; padding: 40px 0 72px; }
 
 /* tables */
 .table { margin: 0 0 20px; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.prose .table a:not(.h) { overflow-wrap: break-word; }
 .prose table { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 .prose th { padding: 9px 14px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,0.04); color: #fff; font-weight: 600; font-size: 13px; text-align: left; white-space: nowrap; }
 .prose td { padding: 9px 14px; border-top: 1px solid var(--line); vertical-align: top; }
