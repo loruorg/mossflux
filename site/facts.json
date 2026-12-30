@@ -25,6 +25,98 @@
       ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line with `cargo install mossflux-cli`. [Get started](/docs/) has both."]
     ]
   },
+  "competitors": {
+    "fpsim2": {
+      "name": "FPSim2",
+      "url": "https://github.com/chembl/FPSim2",
+      "version": "0.7.5",
+      "released": "29 November 2026",
+      "license": "MIT",
+      "price": "Free",
+      "form": "Python package, 3.11 or later",
+      "searches": "Similarity (threshold and top k) and a substructure screenout",
+      "coefficients": "Tanimoto, Dice, cosine, Tversky",
+      "fingerprints": "RDKit: Morgan, MACCS, topological torsion, atom pair, RDKit, RDKit pattern",
+      "platforms": "Linux and macOS on x86-64 and arm64, Windows on x86-64",
+      "gpu": "Experimental, CUDA, Tanimoto only",
+      "disk": "Index file on disk, and a slower search mode for files larger than RAM",
+      "ids": "Integers only",
+      "sources": [
+        { "url": "https://github.com/chembl/FPSim2", "checked": "2026-12-30" },
+        { "url": "https://pypi.org/project/FPSim2/", "checked": "2026-12-30" },
+        { "url": "https://github.com/chembl/FPSim2/blob/master/docs/user_guide/create_db_file.md", "checked": "2026-12-30" },
+        { "url": "https://github.com/chembl/FPSim2/blob/master/docs/user_guide/similarity.md", "checked": "2026-12-30" },
+        { "url": "https://github.com/chembl/FPSim2/blob/master/docs/user_guide/subs_screenout.md", "checked": "2026-12-30" },
+        { "url": "https://github.com/chembl/FPSim2/blob/master/docs/user_guide/gpu.md", "checked": "2026-12-30" },
+        { "url": "https://github.com/chembl/FPSim2/blob/master/docs/user_guide/install.md", "checked": "2026-12-30" }
+      ],
+      "checked": "2026-12-30"
+    },
+    "chemfp": {
+      "name": "chemfp",
+      "url": "https://chemfp.com/",
+      "version": "5.2",
+      "released": "11 December 2026",
+      "license": "Base License with limits, or a paid license",
+      "price": "Free within the limits of the Base License. The site lists no prices for the paid licenses",
+      "form": "Python package and command-line tools, Python 3.10 to 3.15",
+      "searches": "Similarity (threshold and k-nearest), clustering, diversity selection",
+      "coefficients": "Tanimoto, and Tversky with a license key",
+      "fingerprints": "RDKit, OpenEye, Open Babel, CDK and jCompoundMapper",
+      "platforms": "Ready-made packages for Linux on x86-64. macOS from the paid source code. No Windows",
+      "limit": "50,000",
+      "sources": [
+        { "url": "https://chemfp.com/", "checked": "2026-12-30" },
+        { "url": "https://chemfp.com/license/", "checked": "2026-12-30" },
+        { "url": "https://chemfp.com/docs/installing.html", "checked": "2026-12-30" },
+        { "url": "https://chemfp.com/docs/whats_new_in_50.html", "checked": "2026-12-30" }
+      ],
+      "checked": "2026-12-30"
+    },
+    "rdkit": {
+      "name": "RDKit",
+      "url": "https://www.rdkit.org/",
+      "version": "2026.09.3",
+      "released": "26 November 2026",
+      "license": "BSD-3-Clause",
+      "price": "Free",
+      "form": "C++ library with Python, Java, C# and JavaScript interfaces",
+      "sources": [
+        { "url": "https://github.com/rdkit/rdkit", "checked": "2026-12-30" },
+        { "url": "https://github.com/rdkit/rdkit/blob/master/Docs/Book/Overview.md", "checked": "2026-12-30" },
+        { "url": "https://www.rdkit.org/docs/source/rdkit.Chem.rdSubstructLibrary.html", "checked": "2026-12-30" }
+      ],
+      "checked": "2026-12-30"
+    },
+    "rdkitCartridge": {
+      "name": "RDKit PostgreSQL cartridge",
+      "url": "https://www.rdkit.org/docs/Cartridge.html",
+      "version": "2026.09.3",
+      "license": "BSD-3-Clause",
+      "price": "Free",
+      "form": "PostgreSQL extension",
+      "sources": [
+        { "url": "https://www.rdkit.org/docs/Cartridge.html", "checked": "2026-12-30" }
+      ],
+      "checked": "2026-12-30"
+    },
+    "arthor": {
+      "name": "Arthor",
+      "url": "https://www.nextmovesoftware.com/arthor.html",
+      "version": "4.3.7",
+      "released": "December 2026",
+      "license": "commercial",
+      "price": "The product page lists no price",
+      "rate": "0.9 to 1.2 billion molecules a second for each thread",
+      "memory": "32 GB of 256-bit fingerprints for each billion molecules",
+      "sources": [
+        { "url": "https://www.nextmovesoftware.com/arthor.html", "checked": "2026-12-30" },
+        { "url": "https://nextmovesoftware.com/talks/Sayle_FngerprntsProcessingJustTheBitsYouNeedAndNoneOfThe1sYouDont_Sheffield_20230621.pdf", "checked": "2026-12-30" },
+        { "url": "https://nextmovesoftware.com/talks/Mayfield_ManagingAndSearchingOneTrillionCompounds_DOCK_230812.pdf", "checked": "2026-12-30" }
+      ],
+      "checked": "2026-12-30"
+    }
+  },
   "charts": {
     "chembl": {
       "unit": "M/s",
