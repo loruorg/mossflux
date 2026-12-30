@@ -27,7 +27,7 @@ One fixed spelling of a molecule, chosen by a program's rules, so that equal mol
 
 ## ChEMBL
 
-A public database of bioactive molecules, kept by EMBL-EBI. Release 37 has 2,897,819 compounds. You can download it and [search it on your own computer](/blog/local-chembl-search-setup).
+A public database of bioactive molecules, kept by EMBL-EBI. Release 37 has 2,897,819 compounds, each with a ChEMBL ID such as CHEMBL25, which is aspirin. You can download it and [search it on your own computer](/blog/local-chembl-search-setup).
 
 ## Chemical space
 

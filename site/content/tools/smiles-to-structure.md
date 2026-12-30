@@ -36,7 +36,7 @@ Carbon atoms are the corners and ends of the lines, and hydrogens on carbon are 
 
 SVG files stay sharp at any size, so use them for papers and slides. PNG files are 1280 by 880 pixels with a white background.
 
-## SMILES in one minute
+## How to read a SMILES string
 
 A SMILES writes a molecule as text. Letters are atoms, `=` and `#` are double and triple bonds, parentheses hold branches, and a pair of equal digits closes a ring. Lowercase letters are aromatic atoms. Aspirin is `CC(=O)Oc1ccccc1C(=O)O`.
 

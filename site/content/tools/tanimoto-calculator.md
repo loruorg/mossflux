@@ -32,7 +32,7 @@ Paste two SMILES. The public mossflux server makes a 2048-bit ECFP4-style finger
 
 <div id="result" data-md="skip" hidden><dl class="scores"><div><dt>Tanimoto</dt><dd id="tanimoto"></dd></div><div><dt>Dice</dt><dd id="dice"></dd></div><div><dt>Cosine</dt><dd id="cosine"></dd></div></dl><p role="status"><span id="bits"></span> Tanimoto is <code id="sum"></code>.</p><div class="drawings" id="drawings"></div></div>
 
-## The formulas
+## How to calculate Tanimoto similarity
 
 A fingerprint is a row of bits. Each bit says whether a small piece of structure is present. With `a` bits set in the first molecule, `b` in the second and `c` in both:
 
