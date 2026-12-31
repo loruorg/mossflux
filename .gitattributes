@@ -1,0 +1,2 @@
+# The binary embeds crates/mossflux-cli/src/instructions.md, so a checkout on Windows keeps LF.
+crates/** text=auto eol=lf

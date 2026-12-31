@@ -1,0 +1,117 @@
+name: Release
+
+# Builds the mossflux binary for each platform and searches a small file with it.
+# On a version tag it also makes a draft GitHub release with the archives, their
+# SHA-256 sums and the notes from CHANGELOG.md. It stays a draft until the crates
+# and the image are out, so the install script never finds a release without files.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The images have glibc 2.28, so the binary runs on each distribution from
+          # RHEL 8 and Debian 10 on. A static musl binary builds the index several
+          # times slower: the threads wait for each other in its allocator.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            rustflags: -C target-cpu=x86-64-v3
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            rustflags: -C target-cpu=generic
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+            rustflags: -C target-cpu=apple-m1
+          # crt-static: the binary then needs no Visual C++ runtime.
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            rustflags: -C target-cpu=x86-64-v3 -C target-feature=+crt-static
+    env:
+      # Overrides target-cpu=native in .cargo/config.toml.
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with the version of the crate
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/mossflux-cli/Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::crates/mossflux-cli/Cargo.toml has $version, the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked -p mossflux-cli --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          mkdir -p package archive
+          cp LICENSE-MIT LICENSE-APACHE package/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/${{ matrix.target }}/release/mossflux.exe package/
+            (cd package && 7z a -tzip ../archive/mossflux-${{ matrix.target }}.zip .)
+          else
+            cp target/${{ matrix.target }}/release/mossflux package/
+            tar -C package -czf archive/mossflux-${{ matrix.target }}.tar.gz mossflux LICENSE-MIT LICENSE-APACHE
+          fi
+      - name: Search with the packaged binary
+        run: |
+          printf 'CCO ethanol\nCC(=O)O acetic_acid\nc1ccccc1 benzene\n' > my.smi
+          ./package/mossflux --version
+          test "$(./package/mossflux substruct --smiles my.smi --smarts '[OH]' --json)" = \
+            '{"query":"[OH]","count":2,"hits":[{"id":"ethanol","smiles":"CCO"},{"id":"acetic_acid","smiles":"CC(=O)O"}]}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mossflux-${{ matrix.target }}
+          path: archive/*
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: archive
+          merge-multiple: true
+      - name: Write the SHA-256 sums
+        working-directory: archive
+        run: sha256sum -- * | tee SHA256SUMS
+      - name: Take the notes from the changelog
+        run: |
+          awk -v heading="## ${GITHUB_REF_NAME#v}:" \
+            'index($0, heading) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for ${GITHUB_REF_NAME#v}"
+            exit 1
+          fi
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" archive/* --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
