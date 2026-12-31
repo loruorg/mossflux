@@ -118,8 +118,10 @@
       <p class="k">Docker, x86-64 and arm64</p>
       <div class="cb"><pre><code>docker run -p 8080:8080 -v "$PWD:/data:ro" loruorg/mossflux \
   serve --db /data/library.smi</code></pre></div>
-      <p class="k">Command line, with Rust 1.95 or later</p>
-      <div class="cb"><pre><code>RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli</code></pre></div>
+      <p class="k">Command line, Linux and macOS</p>
+      <div class="cb"><pre><code>curl -fsSL https://mossflux.com/install.sh | sh</code></pre></div>
+      <p class="k">Command line, Windows PowerShell</p>
+      <div class="cb"><pre><code>irm https://mossflux.com/install.ps1 | iex</code></pre></div>
     </div>
     <p class="desc">One binary. REST, gRPC and MCP. Any SMILES file, gzip included.</p>
     <div class="cta" data-md="skip">

@@ -11,7 +11,7 @@ faq:
   - question: Which alternative reads FPS files?
     answer: "mossflux reads them directly, plain or gzip. FPSim2 builds its own file from SMILES or SDF."
   - question: Is there a chemfp alternative for Windows?
-    answer: "FPSim2 and RDKit both have Windows packages. chemfp does not run on Windows. mossflux runs there in Docker."
+    answer: "FPSim2 and RDKit both have Windows packages. chemfp does not run on Windows. mossflux has a Windows binary for x86-64."
   - question: What can replace the Butina clustering of chemfp?
     answer: "RDKit has a Butina module and a MaxMin picker. FPSim2 can write a sparse distance matrix that scikit-learn accepts. mossflux has no clustering."
 related: [/compare/chemfp, /compare/fpsim2, /alternatives/fpsim2, /blog/rdkit-chemfp-similarity-search]

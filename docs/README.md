@@ -9,8 +9,9 @@ mossflux finds molecules four ways: by similarity, by SMARTS substructure, by ex
 - Price: free and open source (MIT or Apache-2.0). There is no account, no API
   key and no paid plan.
 - Start: send a request to the public demo at `https://api.mossflux.com`, or
-  search your own library with the Docker image `loruorg/mossflux` or
-  `cargo install mossflux-cli`.
+  search your own library: install the command line with
+  `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image
+  `loruorg/mossflux`.
 - Interfaces: command line, REST, gRPC and MCP, all in one binary.
 - Main difference: every answer is exactly what a brute-force scan returns. The
   parsers and the matcher are its own Rust code, with no external chemistry
@@ -66,14 +67,33 @@ Endpoints are in [API](api.md). Compose, Kubernetes and settings are in
 
 ## Install the CLI
 
-Needs Rust 1.95 or later:
+On Linux (x86-64, arm64) and macOS (arm64):
+
+```sh
+curl -fsSL https://mossflux.com/install.sh | sh
+```
+
+On Windows (x86-64), in PowerShell:
+
+```powershell
+irm https://mossflux.com/install.ps1 | iex
+```
+
+Both check the SHA-256 sum and install one file: `mossflux` in `~/.local/bin`
+(`/usr/local/bin` for root), or `mossflux.exe` in
+`%LOCALAPPDATA%\Programs\mossflux`. Run the command again to update. The
+archives and `SHA256SUMS` are on the
+[releases page](https://github.com/loruorg/mossflux/releases/latest). The Linux
+binaries need glibc 2.28 or later (Debian 10, Ubuntu 20.04, RHEL 8), and the
+x86-64 binaries a CPU with AVX2.
+
+On any other machine, Alpine included, build it with Rust 1.95 or later:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
-`target-cpu=native` turns on hardware popcount. The binary then runs only on
-CPUs like the build machine.
+With `target-cpu=native` the binary runs only on CPUs like the build machine.
 
 Substructure, exact structure and formula search over a SMILES file:
 

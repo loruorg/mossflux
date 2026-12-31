@@ -28,7 +28,7 @@ It is for cheminformatics developers and computational chemists who search ChEMB
 | Input | SMILES files (`.smi`, TSV, ChEMBL chemreps) and chemfp FPS fingerprint files, plain or gzip |
 | Memory | About 2.5 KB for each molecule on the server |
 | Language | Rust, with its own SMILES and SMARTS parsers and no external chemistry library |
-| Runs on | Linux and macOS from source, and a Docker image for x86-64 and arm64 |
+| Runs on | Linux (x86-64, arm64), macOS (arm64) and Windows (x86-64), and a Docker image for x86-64 and arm64 |
 | Price and license | Free, MIT or Apache-2.0 |
 | Version | {{product.version}}, public since October 2026 |
 | Public demo | ChEMBL 37, 2,896,304 molecules, no key |

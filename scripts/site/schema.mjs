@@ -19,10 +19,10 @@ const WEBSITE = {
 export const software = ({ version, description }) => ({
   '@type': 'SoftwareApplication', ...ref('software'), name: 'mossflux', url: `${ORIGIN}/`, description,
   applicationCategory: 'DeveloperApplication', applicationSubCategory: 'Cheminformatics',
-  operatingSystem: 'Linux, macOS, Docker', softwareVersion: version,
+  operatingSystem: 'Linux, macOS, Windows, Docker', softwareVersion: version,
   isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   license: ['https://spdx.org/licenses/MIT.html', 'https://spdx.org/licenses/Apache-2.0.html'],
-  downloadUrl: 'https://hub.docker.com/r/loruorg/mossflux', softwareHelp: `${ORIGIN}/docs/`,
+  downloadUrl: `${REPO}/releases/latest`, softwareHelp: `${ORIGIN}/docs/`,
   image: `${ORIGIN}/og.jpg`, author: ref('organization'), publisher: ref('organization'),
 });
 

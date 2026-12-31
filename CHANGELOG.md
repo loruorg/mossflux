@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2: binaries
+
+- Each release has the binary for Linux (x86-64 and arm64), macOS (arm64) and
+  Windows (x86-64), with SHA-256 sums. The Linux binaries need glibc 2.28 or
+  later, and the x86-64 binaries a CPU with AVX2.
+- Install without Rust on Linux and macOS:
+  `curl -fsSL https://mossflux.com/install.sh | sh`. On Windows, in PowerShell:
+  `irm https://mossflux.com/install.ps1 | iex`.
+- Fingerprint search, FPS loading and SMARTS filtering are faster, with the same
+  answers.
+
 ## 0.2.1: stdio MCP works
 
 - `mossflux mcp` answers. In 0.1.0 and 0.2.0 it read the messages of its client

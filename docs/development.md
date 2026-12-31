@@ -14,8 +14,8 @@ cargo +1.95 check --all --all-targets   # MSRV; use a separate CARGO_TARGET_DIR
 cargo audit
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of these, with tests on Linux and
-macOS. Tests run at reduced sizes by default. See [Correctness](correctness.md)
+CI (`.github/workflows/ci.yml`) runs all of these, with tests on Linux,
+macOS and Windows. Tests run at reduced sizes by default. See [Correctness](correctness.md)
 to arm the full gates.
 
 ## Datasets
@@ -92,10 +92,13 @@ it, every page uses `site/og.jpg`.
 1. Set the version in `Cargo.toml` (`[workspace.dependencies]`) and in each
    `crates/*/Cargo.toml`, and add it to `CHANGELOG.md`.
 2. Push to main and wait until CI is green.
-3. Push the tag `vX.Y.Z`. It publishes the Docker image. Wait for it: the docs
-   and the crate name commands that the image must have.
+3. Push the tag `vX.Y.Z`. It publishes the Docker image and makes a draft
+   release with the binaries and the notes from `CHANGELOG.md`
+   (`.github/workflows/release.yml`). Wait for both: the docs and the crate name
+   commands that the image must have.
 4. `cargo publish --workspace`
-5. `gh release create vX.Y.Z --verify-tag`
+5. `gh release edit vX.Y.Z --draft=false --latest`. The install scripts
+   (`site/install.sh`, `site/install.ps1`) take the files of the latest release.
 
 ## Traps
 

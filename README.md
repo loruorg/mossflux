@@ -17,8 +17,9 @@ Docs: [mossflux.com/docs](https://mossflux.com/docs/). Live demo on ChEMBL 37:
 - Price: free and open source (MIT or Apache-2.0). There is no account, no API
   key and no paid plan.
 - Start: send a request to the public demo at `https://api.mossflux.com`, or
-  search your own library with the Docker image `loruorg/mossflux` or
-  `cargo install mossflux-cli`.
+  search your own library: install the command line with
+  `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image
+  `loruorg/mossflux`.
 - Interfaces: command line, REST, gRPC and MCP, all in one binary.
 - Main difference: every answer is exactly what a brute-force scan returns. The
   parsers and the matcher are its own Rust code, with no external chemistry
@@ -58,14 +59,18 @@ docker run -p 8080:8080 -p 50051:50051 -v "$PWD/data:/data:ro" \
 curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=c1ccc2[nH]ccc2c1' -d limit=5
 ```
 
-Or install the CLI:
+Or install the CLI, one binary for Linux (x86-64, arm64) and macOS (arm64):
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
+curl -fsSL https://mossflux.com/install.sh | sh
 mossflux substruct --smiles my.smi --smarts 'C(=O)[OH]' --format tsv > hits.tsv
 mossflux exact --smiles my.smi --query 'OC(=O)c1ccccc1OC(C)=O'
 mossflux formula --smiles my.smi --query 'C6H4X2'
 ```
+
+On Windows, in PowerShell: `irm https://mossflux.com/install.ps1 | iex`. With Rust 1.95 or later:
+`cargo install mossflux-cli`. The archives and their SHA-256 sums are on the
+[releases page](https://github.com/loruorg/mossflux/releases/latest).
 
 AI agents run `mossflux instructions`, which prints
 [the guide for coding agents](https://mossflux.com/docs/agents). Connect the

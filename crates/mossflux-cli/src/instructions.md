@@ -9,8 +9,9 @@ How to search molecules with mossflux from a shell, an app or an AI agent.
 - Price: free and open source (MIT or Apache-2.0). There is no account, no API
   key and no paid plan.
 - Start: send a request to the public demo at `https://api.mossflux.com`, or
-  search your own library with the Docker image `loruorg/mossflux` or
-  `cargo install mossflux-cli`.
+  search your own library: install the command line with
+  `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image
+  `loruorg/mossflux`.
 - Interfaces: command line, REST, gRPC and MCP, all in one binary.
 - Main difference: every answer is exactly what a brute-force scan returns. The
   parsers and the matcher are its own Rust code, with no external chemistry
@@ -74,9 +75,14 @@ The tools are `similarity_search`, `substructure_search`, `exact_search`, `formu
 No command asks a question. There is no configuration file, login or key.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli   # Rust 1.95 or later
-docker pull loruorg/mossflux                                  # x86-64 and arm64
+curl -fsSL https://mossflux.com/install.sh | sh   # Linux x86-64 and arm64, macOS arm64
+docker pull loruorg/mossflux                      # x86-64 and arm64
+cargo install mossflux-cli                        # any other machine, with Rust 1.95 or later
 ```
+
+On Windows x86-64, in PowerShell: `irm https://mossflux.com/install.ps1 | iex`
+
+The script checks the SHA-256 sum and puts one file, `mossflux`, in `~/.local/bin`, or in `/usr/local/bin` for root. When that folder is not in your PATH, it prints the line that adds it. The Linux binaries need glibc 2.28 or later, so not Alpine, and the x86-64 binaries a CPU with AVX2.
 
 There is no pip, npm, conda or Homebrew package.
 

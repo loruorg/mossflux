@@ -5,7 +5,7 @@
     "keyFacts": [
       ["What it is", "an exact molecular search engine. It searches a SMILES library by similarity, SMARTS substructure, exact structure and molecular formula."],
       ["Price", "free and open source (MIT or Apache-2.0). There is no account, no API key and no paid plan."],
-      ["Start", "send a request to the public demo at `https://api.mossflux.com`, or search your own library with the Docker image `loruorg/mossflux` or `cargo install mossflux-cli`."],
+      ["Start", "send a request to the public demo at `https://api.mossflux.com`, or search your own library: install the command line with `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image `loruorg/mossflux`."],
       ["Interfaces", "command line, REST, gRPC and MCP, all in one binary."],
       ["Main difference", "every answer is exactly what a brute-force scan returns. The parsers and the matcher are its own Rust code, with no external chemistry library."]
     ],
@@ -22,7 +22,7 @@
       ["Is there a hosted version for my own data?", "No. The public demo searches ChEMBL 37 only. To search your own molecules, run mossflux on your computer or server. It sends nothing to us."],
       ["Can an AI agent use it?", "Yes, through MCP. Connect a client to `https://api.mossflux.com/mcp` for ChEMBL 37, or run `mossflux mcp` over your own file. The [guide for coding agents](/docs/agents) has the commands."],
       ["How much memory does it need?", "About 2.5 KB for each molecule, so 1 million molecules need about 2.5 GB. The index is built in memory at each start."],
-      ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line with `cargo install mossflux-cli`. [Get started](/docs/) has both."]
+      ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line on Linux or macOS with `curl -fsSL https://mossflux.com/install.sh | sh`. [Get started](/docs/) has both, and the Windows command."]
     ]
   },
   "competitors": {

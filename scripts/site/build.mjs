@@ -46,7 +46,7 @@ const PAGES = NAV.flatMap(([group, items]) => items.map(([src, slug, label]) => 
 // Search titles and descriptions of the docs. A page that is not here uses its
 // H1 and its first paragraph.
 const SEARCH = {
-  '/docs/': ['mossflux docs: install and run your first search', 'Search ChEMBL 37 with one curl call, serve your own SMILES file with Docker, or install the command line with cargo. Commands and real output for each.'],
+  '/docs/': ['mossflux docs: install and run your first search', 'Search ChEMBL 37 with one curl call, serve your own SMILES file with Docker, or install the command line with one command. Commands and real output for each.'],
   '/docs/cli': ['mossflux CLI: search SMILES and FPS files', 'Every mossflux command and flag: similarity over chemfp FPS files, SMARTS substructure, exact structure and formula search over SMILES files, and the server.'],
   '/docs/api': ['Molecular search API: REST, gRPC and MCP · mossflux', 'Request fields, answers and limits of the mossflux API: similarity, SMARTS substructure, exact structure and formula search over REST, gRPC and MCP.'],
   '/docs/deploy': ['Deploy mossflux with Docker or Kubernetes', 'Run the mossflux server with Docker, Docker Compose or Kubernetes: the image, every setting, the memory per molecule and notes for production.'],
@@ -64,7 +64,7 @@ const STANDALONE = [
 ].map((p) => ({ ...p, url: `/${p.slug}`, src: `pages/${p.slug}.${p.ext ?? 'html'}` }));
 const BY_SRC = new Map(PAGES.map((p) => [p.src, p]));
 const anchors = []; // [source, /docs/page#id] for every in-docs link, checked after rendering
-const LANGS = { sh: 'shellscript', bash: 'shellscript', shell: 'shellscript', json: 'json', yaml: 'yaml', toml: 'toml', rust: 'rust', proto: 'proto' };
+const LANGS = { sh: 'shellscript', bash: 'shellscript', shell: 'shellscript', json: 'json', yaml: 'yaml', toml: 'toml', rust: 'rust', proto: 'proto', powershell: 'powershell' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const hash = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
@@ -498,6 +498,9 @@ write('_headers', `/*
   Content-Type: text/plain; charset=utf-8
 
 /llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+
+/install.*
   Content-Type: text/plain; charset=utf-8
 `);
 

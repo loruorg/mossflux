@@ -11,7 +11,7 @@ mossflux is free and open source. There is no paid plan, no account and no API k
 | Searches at a time | 4 by default. You set the limit | 4. More searches wait |
 | Hits per request | 10,000 by default. You set the limit | 1,000 |
 | Time per search | 10 s by default, 60 s at most. You set both | 10 s by default, 15 s at most |
-| Start | [`docker run` or `cargo install`](../../docs/README.md) | [`curl https://api.mossflux.com`](../../docs/README.md#try-the-demo) |
+| Start | [Docker or one install command](../../docs/README.md) | [`curl https://api.mossflux.com`](../../docs/README.md#try-the-demo) |
 
 The demo has no promise of uptime. Please do not use it for bulk searches: run your own server.
 
