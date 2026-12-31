@@ -22,9 +22,10 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time; the newest waiting push deploys last.
+# One deploy at a time, in push order. A newer push cancels none.
 concurrency:
   group: deploy-site
+  queue: max
   cancel-in-progress: false
 
 jobs:
