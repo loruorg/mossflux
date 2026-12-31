@@ -19,7 +19,7 @@ tags:
   - mcp
   - cheminformatics
 title: "Build a molecular search service: SMILES to API"
-updatedDate: "2026-12-18"
+updatedDate: "2026-12-31"
 ---
 
 To build a molecular search service, load a SMILES file into `mossflux serve`, wait for `/ready` to return 200, then send a similarity or substructure query. Every result matches a brute-force scan, so the service misses no true hit and returns no false hit, as the [mossflux docs](https://mossflux.com/docs/) state. One server answers the same searches over REST, gRPC and MCP, so the three agree, according to the [API documentation](https://mossflux.com/docs/api).
@@ -162,7 +162,7 @@ One engine inside `mossflux serve` handles all three, so an HTTP client, a gRPC 
 Each transport reaches that engine differently:
 
 - REST sends JSON over HTTP on port 8080, for example `POST /v1/similarity`.
-- gRPC listens on port 50051 as service `mossflux.v1.Search`, with the calls ListDatabases, Similarity, Substructure and Molecule.
+- [gRPC listens on port 50051](https://mossflux.com/blog/grpc-molecular-search-api) as service `mossflux.v1.Search`, with the calls ListDatabases, Similarity, Substructure and Molecule.
 - MCP shares port 8080 at `/mcp` as streamable HTTP, or runs over stdio with `mossflux mcp`.
 
 The [Model Context Protocol specification](https://modelcontextprotocol.io/specification/2025-03-26) describes MCP as an open protocol that connects LLM applications to external data sources and tools. A tool is a named operation the model can call. mossflux exposes five: `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties` and `get_molecule`.

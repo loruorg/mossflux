@@ -18,14 +18,15 @@ tags:
   - cheminformatics
   - chembl
   - mossflux
-title: "How to write a sulfonamide SMARTS pattern"
+title: How to write a sulfonamide SMARTS pattern
+updatedDate: "2026-12-31"
 ---
 
 The sulfonamide SMARTS for substructure search is `S(=O)(=O)N` (any sulfur with two double-bonded oxygens and a bonded nitrogen) or the constrained `[SX4](=O)(=O)[NX3]` (sulfur with four connections, nitrogen with three). Both also match sulfonylureas and sulfamides, which contain the same unit. mossflux runs the query over [REST, gRPC and MCP](https://mossflux.com/docs/api) and returns [the same rows as a brute-force scan](https://mossflux.com/docs/).
 
 Your sulfonamide filter over a compound library returns fewer rows than expected, or more, and you can't tell whether the query or the engine is wrong.
 
-The examples use [mossflux, a Rust engine](https://mossflux.com/docs/design) for exact SMARTS substructure search, and [ChEMBL 37 (2,896,304 molecules)](https://mossflux.com/docs/deploy) as the target library.
+The examples use [mossflux, a Rust engine](https://mossflux.com/docs/design) for [exact SMARTS substructure search](https://mossflux.com/blog/rust-smarts-engine), and [ChEMBL 37 (2,896,304 molecules)](https://mossflux.com/docs/deploy) as the target library.
 
 > **Key takeaways**
 > - In [Daylight SMARTS](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html), a bare `N` means aliphatic nitrogen, so an N-sulfonyl azole (aromatic `n`) is missed unless the query allows `[N,n]`.

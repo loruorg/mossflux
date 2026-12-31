@@ -19,7 +19,7 @@ tags:
   - morgan fingerprints
   - cheminformatics
 title: "RDKit vs chemfp similarity search: Which to pick"
-updatedDate: "2026-12-17"
+updatedDate: "2026-12-31"
 ---
 
 Pick [RDKit when you want similarity inside Python](https://www.rdkit.org/docs/source/rdkit.Chem.Fingerprints.SimilarityScreener.html) or PostgreSQL through its cartridge, and [chemfp when you search large fingerprint files](https://www.chemfp.com/) in FPS or FPB format. Whichever you choose, confirm on your own data that it returns the same rows as a brute-force scan before you trust it.
@@ -86,7 +86,7 @@ Pick the query type before you pick the tool. A threshold search suits a fixed s
 
 In the PostgreSQL cartridge, the cut-off lives in a setting. The `%` operator uses the value of [`rdkit.tanimoto_threshold`](https://www.rdkit.org/docs/Cartridge.html).
 
-Ties decide which rows a kNN search keeps when several molecules share the k-th score, so check which tie order each tool uses. Rerun the same kNN query twice and compare the last rows. If they differ, ask how ties are broken before you rely on the output.
+[Ties decide which rows a kNN search keeps](https://mossflux.com/blog/exact-knn-similarity-ranking) when several molecules share the k-th score, so check which tie order each tool uses. Rerun the same kNN query twice and compare the last rows. If they differ, ask how ties are broken before you rely on the output.
 
 ## Are Morgan fingerprint scores comparable across tools?
 

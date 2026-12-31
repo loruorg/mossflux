@@ -21,6 +21,7 @@ tags:
   - mossflux
   - chembl
 title: "Incremental molecular search index: No rebuild"
+updatedDate: "2026-12-31"
 ---
 
 An incremental molecular search index makes new molecules searchable without rebuilding the index. [mossflux](https://github.com/loruorg/mossflux) does this with segmented append in memory, and threshold and kNN results still match [a brute-force scan](https://mossflux.com/docs/) of the full set.
@@ -46,7 +47,7 @@ A growing compound library needs the first meaning. The index itself grows, and 
 
 ### What it means for SMILES, fingerprints and SMARTS
 
-In cheminformatics, a new molecule arrives as a SMILES string. It becomes a fixed-width bit-vector fingerprint, and Tanimoto similarity compares those bits. SMARTS substructure queries run against the same rows.
+In cheminformatics, a new molecule arrives as a SMILES string. It becomes a fixed-width bit-vector fingerprint, and Tanimoto similarity compares those bits. [SMARTS substructure queries](https://mossflux.com/blog/rust-smarts-engine) run against the same rows.
 
 New fingerprints go into a new segment in memory, and existing segments stay as they are.
 

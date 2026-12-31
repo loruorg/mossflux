@@ -23,6 +23,7 @@ tags:
   - brute-force testing
   - cheminformatics
 title: "Exact similarity search guarantee: How to verify"
+updatedDate: "2026-12-31"
 ---
 
 An exact similarity search guarantee means the result set equals a brute-force scan for the stated fingerprints and metric: every qualifying row is returned and every returned row qualifies. Pruning keeps that true while skipping work, because it rejects a row only on a proven bound. You check the guarantee by comparing every query's output with a brute-force oracle and failing on any difference.
@@ -54,7 +55,7 @@ Written with popcounts, that is `c / (a + b - c)`, where `a` and `b` are the bit
 The guarantee applies to two query shapes:
 
 - Threshold search returns every row with Tanimoto >= t.
-- kNN search returns the k rows with the highest Tanimoto scores.
+- [kNN search returns the k rows](https://mossflux.com/blog/exact-knn-similarity-ranking) with the highest Tanimoto scores.
 
 ### Worked example: aspirin
 

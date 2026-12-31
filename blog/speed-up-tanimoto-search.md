@@ -21,6 +21,7 @@ tags:
   - exact search
   - mossflux
 title: How to speed up Tanimoto search, keep every hit
+updatedDate: "2026-12-31"
 ---
 
 To speed up Tanimoto search without losing a hit, accept only changes that return exactly the rows a brute-force scan returns, and check each one against that scan. Folding a fingerprint to a narrower width fails that test, because it changes the fingerprint and so changes the answer. Results are then exact only for the folded bits.
@@ -114,7 +115,7 @@ A threshold search returns every molecule with Tanimoto >= t. The value t and th
 
 A kNN search asks for the k nearest molecules and gives no t, so its cut-off cannot be read off the query alone.
 
-kNN output is also undefined until you say how ties are ordered, because several rows can share the score at rank k. mossflux's [design page](https://mossflux.com/docs/design) says kNN ranks by exact fraction, with ties going to lower popcount, then the earlier row. Scores are exact f64.
+kNN output is also undefined until you say how ties are ordered, because several rows can share the score at rank k. mossflux's [design page](https://mossflux.com/docs/design) says [kNN ranks by exact fraction](https://mossflux.com/blog/exact-knn-similarity-ranking), with ties going to lower popcount, then the earlier row. Scores are exact f64.
 
 Two exact engines can agree with a brute-force scan on every score and still list different molecules at rank k if they break ties differently.
 
