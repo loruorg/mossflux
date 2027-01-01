@@ -209,7 +209,7 @@ On [mossflux's RDKit differential](https://mossflux.com/docs/correctness), 114 o
 
 ### Can mossflux search with stereochemistry, salts or tautomers?
 
-No. Chirality is parsed and ignored, and there is no salt or tautomer handling, so [canonicalise salts, tautomers and stereo](https://mossflux.com/docs/design) before ingestion.
+No. [Chirality is parsed and ignored](https://mossflux.com/blog/substructure-search-ignore-stereochemistry), and there is no salt or tautomer handling, so [canonicalise salts, tautomers and stereo](https://mossflux.com/docs/design) before ingestion.
 
 ### Does mossflux have Python bindings?
 
