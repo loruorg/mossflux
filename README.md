@@ -1,5 +1,7 @@
 # mossflux
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-loruorg-mossflux-088c4c20/badge.svg)](https://www.tensorblock.co/mcp/servers/github-loruorg-mossflux-088c4c20)
+
 mossflux is an exact molecular search engine in Rust. It searches one library by
 similarity (Tanimoto, Dice, Cosine or Tversky, threshold and kNN), SMARTS
 substructure, exact structure and molecular formula. Every answer is exactly
