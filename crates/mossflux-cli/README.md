@@ -5,8 +5,9 @@ structure and formula search over SMILES and chemfp FPS files, plus the
 `serve` and `mcp` servers.
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
+cargo install mossflux-cli   # or, without Rust: curl -fsSL https://mossflux.com/install.sh | sh
 mossflux substruct --smiles my.smi --smarts 'C(=O)[OH]' --format tsv
+mossflux instructions   # the guide for coding agents
 ```
 
 Documentation: [mossflux.com/docs/cli](https://mossflux.com/docs/cli).

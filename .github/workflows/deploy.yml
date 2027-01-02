@@ -14,6 +14,7 @@ on:
       - SECURITY.md
       - README.md
       - crates/mossflux-cli/src/instructions.md
+      - crates/mossflux-cli/Cargo.toml # the version in the pages
       - wrangler.jsonc
       - .github/workflows/deploy.yml
   workflow_dispatch:
@@ -21,9 +22,10 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time; the newest waiting push deploys last.
+# One deploy at a time, in push order. A newer push cancels none.
 concurrency:
   group: deploy-site
+  queue: max
   cancel-in-progress: false
 
 jobs:

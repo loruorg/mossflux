@@ -10,6 +10,7 @@
   --serif: "Erode", Georgia, serif;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --w: min(1040px, calc(100vw - 40px));
+  --edge: max(20px, calc((100vw - 1040px) / 2));
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 * { box-sizing: border-box; }
@@ -125,13 +126,10 @@ h2 { font: 600 clamp(32px, 4.6vw, 60px)/1.02 var(--serif); letter-spacing: -0.03
 .qa h3 { margin: 0 0 8px; font: 600 17px/1.4 var(--sans); }
 .qa p { margin: 0; color: var(--mute); }
 .more code { color: #fff; font-size: 0.9em; overflow-wrap: anywhere; }
-.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; padding: 24px max(20px, calc((100vw - 1040px) / 2)) 40px; background: #000; font-size: 13px; color: var(--mute); }
-.foot p { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; }
-.foot a { color: var(--mute); }
-.foot a:hover { color: #fff; }
 
 @media (max-width: 760px) {
   .top nav a:not(.pill):not(.keep) { display: none; }
+  .top nav { gap: 16px; }
   .charts, .qa, .facts div { grid-template-columns: 1fr; }
   .b { grid-template-columns: 1fr; }
   .b .v { font-size: 12px; }

@@ -40,6 +40,7 @@
     <a href="#demo">Demo</a>
     <a href="#get">Download</a>
     <a class="keep" href="/docs/">Docs</a>
+    <a class="keep" href="/tools/">Tools</a>
     <a class="keep" href="/blog/">Blog</a>
     <a class="pill" href="https://github.com/loruorg/mossflux">GitHub</a>
   </nav>
@@ -117,8 +118,10 @@
       <p class="k">Docker, x86-64 and arm64</p>
       <div class="cb"><pre><code>docker run -p 8080:8080 -v "$PWD:/data:ro" loruorg/mossflux \
   serve --db /data/library.smi</code></pre></div>
-      <p class="k">Command line, with Rust 1.95 or later</p>
-      <div class="cb"><pre><code>RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli</code></pre></div>
+      <p class="k">Command line, Linux and macOS</p>
+      <div class="cb"><pre><code>curl -fsSL https://mossflux.com/install.sh | sh</code></pre></div>
+      <p class="k">Command line, Windows PowerShell</p>
+      <div class="cb"><pre><code>irm https://mossflux.com/install.ps1 | iex</code></pre></div>
     </div>
     <p class="desc">One binary. REST, gRPC and MCP. Any SMILES file, gzip included.</p>
     <div class="cta" data-md="skip">
@@ -140,10 +143,7 @@
 
 </main>
 
-<footer class="foot">
-  <p>MIT or Apache-2.0 · Demo data: ChEMBL 37, CC BY-SA 3.0</p>
-  <p><a href="/pricing">Pricing</a><a href="/docs/agents">For AI agents</a><a href="/llms.txt">llms.txt</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a></p>
-</footer>
+<!-- footer -->
 
 <script src="app.js" defer></script>
 </body>

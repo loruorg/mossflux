@@ -1,0 +1,804 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "mossflux",
+  "version": "1",
+  "summary": "Exact molecular search by similarity, substructure, structure and formula.",
+  "description": "The REST API of mossflux. The server here is the public demo: ChEMBL 37, no key, at most 1,000 hits per request. Each search also takes GET with the same fields in the query string. Guide: https://mossflux.com/docs/api",
+  "license": {
+   "name": "MIT OR Apache-2.0",
+   "identifier": "MIT OR Apache-2.0"
+  },
+  "contact": {
+   "email": "contact@mossflux.com",
+   "url": "https://mossflux.com"
+  }
+ },
+ "servers": [
+  {
+   "url": "https://api.mossflux.com",
+   "description": "Public demo, ChEMBL 37"
+  },
+  {
+   "url": "http://localhost:8080",
+   "description": "Your own server"
+  }
+ ],
+ "security": [],
+ "paths": {
+  "/v1/similarity": {
+   "post": {
+    "operationId": "similarity_search",
+    "summary": "Find similar molecules",
+    "description": "Every molecule with a score at or above the threshold, or the k nearest, best first.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "smiles"
+        ],
+        "properties": {
+         "smiles": {
+          "type": "string",
+          "description": "The query molecule as SMILES."
+         },
+         "threshold": {
+          "type": "number",
+          "description": "Lowest score. Default 0.7, or none when k is set.",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+         },
+         "k": {
+          "type": "integer",
+          "description": "Return the k nearest molecules. With threshold, only those of them at or above it.",
+          "minimum": 1
+         },
+         "metric": {
+          "type": "string",
+          "description": "The coefficient.",
+          "enum": [
+           "tanimoto",
+           "dice",
+           "cosine",
+           "tversky"
+          ],
+          "default": "tanimoto"
+         },
+         "alpha": {
+          "type": "number",
+          "description": "Tversky weight on the query's own bits. Only with metric tversky.",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 1
+         },
+         "beta": {
+          "type": "number",
+          "description": "Tversky weight on the target's own bits. Only with metric tversky.",
+          "minimum": 0,
+          "maximum": 10,
+          "default": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Hits returned. The count is always exact.",
+          "minimum": 0,
+          "default": 100
+         },
+         "offset": {
+          "type": "integer",
+          "description": "Hits skipped, for paging.",
+          "minimum": 0,
+          "default": 0
+         },
+         "db": {
+          "type": "string",
+          "description": "Database name. Default: the first database."
+         }
+        }
+       },
+       "example": {
+        "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+        "k": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SimilarityReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad input. The text says what to change.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such database.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The databases are loading.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/substructure": {
+   "post": {
+    "operationId": "substructure_search",
+    "summary": "Find molecules that contain a pattern",
+    "description": "Every molecule that contains the SMARTS pattern, in database order.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "smarts"
+        ],
+        "properties": {
+         "smarts": {
+          "type": "string",
+          "description": "The pattern as SMARTS. A SMILES also works."
+         },
+         "lock_rings": {
+          "type": "boolean",
+          "description": "A ring of the query may not be part of a larger ring system.",
+          "default": false
+         },
+         "lock_chains": {
+          "type": "boolean",
+          "description": "A chain atom of the query may not be a ring atom.",
+          "default": false
+         },
+         "timeout_ms": {
+          "type": "integer",
+          "description": "Deadline in milliseconds, capped by the server.",
+          "minimum": 1,
+          "default": 10000
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Hits returned. The count is always exact.",
+          "minimum": 0,
+          "default": 100
+         },
+         "offset": {
+          "type": "integer",
+          "description": "Hits skipped, for paging.",
+          "minimum": 0,
+          "default": 0
+         },
+         "db": {
+          "type": "string",
+          "description": "Database name. Default: the first database."
+         }
+        }
+       },
+       "example": {
+        "smarts": "S(=O)(=O)N",
+        "limit": 2
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SubstructureReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad input. The text says what to change.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such database.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "408": {
+      "description": "The search passed its deadline. There are no hits.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The databases are loading.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/exact": {
+   "post": {
+    "operationId": "exact_search",
+    "summary": "Find one molecule",
+    "description": "The molecules equal to the query, however their SMILES is written. Isotopes and stereochemistry are ignored.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "smiles"
+        ],
+        "properties": {
+         "smiles": {
+          "type": "string",
+          "description": "The molecule as SMILES."
+         },
+         "timeout_ms": {
+          "type": "integer",
+          "description": "Deadline in milliseconds, capped by the server.",
+          "minimum": 1,
+          "default": 10000
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Hits returned. The count is always exact.",
+          "minimum": 0,
+          "default": 100
+         },
+         "offset": {
+          "type": "integer",
+          "description": "Hits skipped, for paging.",
+          "minimum": 0,
+          "default": 0
+         },
+         "db": {
+          "type": "string",
+          "description": "Database name. Default: the first database."
+         }
+        }
+       },
+       "example": {
+        "smiles": "OCC"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad input. The text says what to change.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such database.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "408": {
+      "description": "The search passed its deadline. There are no hits.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The databases are loading.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/formula": {
+   "post": {
+    "operationId": "formula_search",
+    "summary": "Find molecules by formula",
+    "description": "C9H8O4 is exact. A count can be a range (O2-6), a bound (O<6, O>2) or any (O*). X is any halogen, Q any heteroatom, M any metal, R any other element.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "formula"
+        ],
+        "properties": {
+         "formula": {
+          "type": "string",
+          "description": "The formula pattern."
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Hits returned. The count is always exact.",
+          "minimum": 0,
+          "default": 100
+         },
+         "offset": {
+          "type": "integer",
+          "description": "Hits skipped, for paging.",
+          "minimum": 0,
+          "default": 0
+         },
+         "db": {
+          "type": "string",
+          "description": "Database name. Default: the first database."
+         }
+        }
+       },
+       "example": {
+        "formula": "C9H8O4",
+        "limit": 2
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchReply"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad input. The text says what to change.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such database.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The databases are loading.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/molecule": {
+   "post": {
+    "operationId": "molecule",
+    "summary": "Get the properties of a molecule",
+    "description": "Formula, weight and counts of a SMILES. It needs no database.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "smiles"
+        ],
+        "properties": {
+         "smiles": {
+          "type": "string",
+          "description": "The molecule as SMILES."
+         },
+         "fingerprint": {
+          "type": "boolean",
+          "description": "Also return the 2048-bit similarity fingerprint in hex.",
+          "default": false
+         }
+        }
+       },
+       "example": {
+        "smiles": "CC(=O)Oc1ccccc1C(=O)O"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The answer.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Molecule"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad input. The text says what to change.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/databases": {
+   "get": {
+    "operationId": "list_databases",
+    "summary": "List the databases",
+    "responses": {
+     "200": {
+      "description": "The loaded databases.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "databases": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Database"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/databases/{db}/molecules/{id}": {
+   "get": {
+    "operationId": "get_molecule",
+    "summary": "Get a stored molecule by its id",
+    "parameters": [
+     {
+      "name": "db",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "example": "chembl"
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Upper and lower case differ.",
+      "schema": {
+       "type": "string"
+      },
+      "example": "CHEMBL25"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The molecule.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Hit"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such database or molecule.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The databases are loading.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "What is wrong and what to change."
+     }
+    }
+   },
+   "Hit": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "smiles": {
+      "type": "string"
+     }
+    }
+   },
+   "SimilarityReply": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "The query as the server read it."
+     },
+     "hits": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "smiles": {
+         "type": "string"
+        },
+        "score": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "count": {
+      "type": "integer",
+      "description": "Exact number of matches."
+     },
+     "took_us": {
+      "type": "integer",
+      "description": "Search time in microseconds."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Molecules in the database."
+     },
+     "metric": {
+      "type": "string"
+     },
+     "scanned": {
+      "type": "integer",
+      "description": "Rows whose score was computed."
+     }
+    }
+   },
+   "SubstructureReply": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "The query as the server read it."
+     },
+     "hits": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Hit"
+      }
+     },
+     "count": {
+      "type": "integer",
+      "description": "Exact number of matches."
+     },
+     "took_us": {
+      "type": "integer",
+      "description": "Search time in microseconds."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Molecules in the database."
+     },
+     "screened": {
+      "type": "integer",
+      "description": "Candidates that the exact matcher checked."
+     }
+    }
+   },
+   "MatchReply": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "The query as the server read it."
+     },
+     "hits": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Hit"
+      }
+     },
+     "count": {
+      "type": "integer",
+      "description": "Exact number of matches."
+     },
+     "took_us": {
+      "type": "integer",
+      "description": "Search time in microseconds."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Molecules in the database."
+     }
+    }
+   },
+   "Molecule": {
+    "type": "object",
+    "properties": {
+     "formula": {
+      "type": "string"
+     },
+     "weight": {
+      "type": "number",
+      "description": "Average molecular weight in g/mol."
+     },
+     "atoms": {
+      "type": "integer"
+     },
+     "heavy_atoms": {
+      "type": "integer"
+     },
+     "bonds": {
+      "type": "integer"
+     },
+     "rings": {
+      "type": "integer"
+     },
+     "aromatic_atoms": {
+      "type": "integer"
+     },
+     "fingerprint_bits_set": {
+      "type": "integer"
+     },
+     "fingerprint": {
+      "type": "string",
+      "description": "Only when asked for."
+     }
+    }
+   },
+   "Database": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "molecules": {
+      "type": "integer"
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "Rows that did not parse."
+     },
+     "fingerprint": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "bits": {
+        "type": "integer"
+       }
+      }
+     },
+     "build_ms": {
+      "type": "integer"
+     },
+     "memory_bytes": {
+      "type": "integer"
+     },
+     "ready": {
+      "type": "boolean"
+     }
+    }
+   }
+  }
+ }
+}

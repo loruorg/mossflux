@@ -80,7 +80,7 @@ mossflux runs the acid pattern as an exact search over a SMILES file on the comm
 To scan a SMILES file, pass the pattern to `mossflux substruct`. Quote it so the shell leaves the brackets alone.
 
 ```sh
-mossflux substruct library.smi '[CX3](=O)[OX2H1]' --limit 10
+mossflux substruct --smiles library.smi --smarts '[CX3](=O)[OX2H1]' --limit 10
 ```
 
 The count is always exact. `--limit` caps only the printed hits.
@@ -123,7 +123,7 @@ No. mossflux doesn't handle tautomers or strip salts, so prepare your SMILES fil
 
 Canonicalise salts first, then run `[CX3]=O`, `[CX3](=O)[OX2H1]` and the acid query with the carbamic exclusion, and compare the exact count each one returns. Add `[CX3](=O)[OX1H0-,OX2H1]` if carboxylates belong in your count.
 
-mossflux is free and open source, and it installs from source with `cargo install --git`. The [mossflux docs](https://mossflux.com/docs/) list the `substruct` options. [Run it on your library](https://mossflux.com/#get).
+mossflux is free and open source, and it installs from source with `cargo install mossflux-cli`. The [mossflux docs](https://mossflux.com/docs/) list the `substruct` options. [Run it on your library](https://mossflux.com/#get).
 
 ## Sources
 

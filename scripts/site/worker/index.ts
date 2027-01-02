@@ -24,6 +24,8 @@ function permanentMove(response: Response): Response {
 export default {
   async fetch(request: Request, env: Env, context: { waitUntil(work: Promise<unknown>): void }): Promise<Response> {
     const startedAt = Date.now();
+    // An MCP client that was given the website goes to the server. 308 keeps the POST.
+    if (request.method === 'POST' && new URL(request.url).pathname === '/mcp') { return Response.redirect('https://api.mossflux.com/mcp', 308); }
     const response = await forReader(request, permanentMove(await env.ASSETS.fetch(request)), env.ASSETS);
     countAgent(request, response, startedAt, env.MICAFORGE_INGEST_KEY, (work) => context.waitUntil(work));
     return response;

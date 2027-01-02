@@ -182,7 +182,8 @@ The current battery has 21 probes: 14 are answered by the census without VF2.
 
 ## Comparison with Arthor
 
-Arthor figures are vendor-published and not reproduced here.
+Arthor figures are vendor-published and not reproduced here. The features side by
+side: [mossflux vs Arthor](https://mossflux.com/compare/arthor).
 
 Similarity. Arthor's 30 to 50 B/s is an aggregate over 96 SMT threads on
 2x EPYC 7443, Enamine REAL 2023 (4.29B), 256-bit ECFP4, 19 queries. Its

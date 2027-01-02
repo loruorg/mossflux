@@ -59,12 +59,12 @@ You can check this behaviour on [the public demo](https://mossflux.com/) at http
 
 ## How do you install and run a Rust chemistry search server?
 
-Build mossflux from source with `cargo install --git`, then start it with `mossflux serve --db NAME=PATH`.
+Build mossflux from source with `cargo install mossflux-cli`, then start it with `mossflux serve --db NAME=PATH`.
 
 1. Install the CLI from any directory:
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
  The `target-cpu=native` flag turns on hardware popcount. The cost is portability: the binary runs only on CPUs like the build machine, so build on the host that will serve.
@@ -85,7 +85,7 @@ Build mossflux from source with `cargo install --git`, then start it with `mossf
 
  Point load balancers and Kubernetes probes at `/ready`, not `/health`, so no traffic arrives before the index exists.
 
-The Docker image `loruorg/mossflux` is on Docker Hub for x86-64, distroless and non-root. On arm64, build the image from the Dockerfile.
+The Docker image `loruorg/mossflux` is on Docker Hub for x86-64 and arm64, distroless and non-root.
 
 Docker Compose and Kubernetes manifests sit in `deploy/`, and the [deploy documentation](https://mossflux.com/docs/deploy) covers configuration and sizing.
 
@@ -135,7 +135,7 @@ Each transport takes requests in its own format:
 - gRPC: port 50051, service `mossflux.v1.Search`, with four calls: `ListDatabases`, `Similarity`, `Substructure` and `Molecule`.
 - MCP: `/mcp` on port 8080 (streamable HTTP), or stdio with `mossflux mcp`.
 
-MCP is the Model Context Protocol, which lets an AI agent call a tool. mossflux exposes five: `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties` and `get_molecule`.
+MCP is the Model Context Protocol, which lets an AI agent call a tool. mossflux exposes five: `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties` and `get_molecule`.
 
 To give Claude Code these tools, point it at the public demo endpoint, which searches ChEMBL 37:
 
@@ -198,7 +198,7 @@ The timings were taken before the 2026-10-03 hardening pass and were not re-meas
 
 ## What doesn't this Rust chemistry search server do?
 
-Release 0.1.0 is the initial release, as the [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) records.
+The [changelog](https://github.com/loruorg/mossflux/blob/main/CHANGELOG.md) lists what each release has.
 
 1. Its fingerprints are not RDKit's. The server computes its own 2048-bit ECFP4-style bits, according to the [API documentation](https://mossflux.com/docs/api), so compare scores from mossflux with scores from mossflux.
 2. Stereochemistry, salts and tautomers are not handled.
@@ -206,7 +206,7 @@ Release 0.1.0 is the initial release, as the [changelog](https://github.com/loru
 4. To remove a molecule, edit the SMILES file and restart.
 5. Search is exact only, with no approximate mode.
 6. Queries are SMILES or SMARTS.
-7. Install with `cargo install --git`, as the [CLI documentation](https://mossflux.com/docs/cli) shows.
+7. Install with `cargo install mossflux-cli`, as the [CLI documentation](https://mossflux.com/docs/cli) shows.
 8. The code is free and open source under `MIT OR Apache-2.0`, as the [mossflux home page](https://mossflux.com) states.
 
 ## Frequently asked questions
@@ -225,7 +225,7 @@ mossflux computes its own 2048-bit ECFP4-style fingerprints, which don't match R
 
 ### Can an AI agent call it?
 
-An AI agent can call it through MCP, over `/mcp` or over stdio with `mossflux mcp`. The tools are `list_databases`, `similarity_search`, `substructure_search`, `molecule_properties` and `get_molecule`, and they run on the same engine as REST.
+An AI agent can call it through MCP, over `/mcp` or over stdio with `mossflux mcp`. The tools are `list_databases`, `similarity_search`, `substructure_search`, `exact_search`, `formula_search`, `molecule_properties` and `get_molecule`, and they run on the same engine as REST.
 
 ### What happens when a substructure search takes too long?
 
@@ -233,7 +233,7 @@ The search returns an error, never a partial list. The server's default deadline
 
 ## Next steps: run mossflux on your own library
 
-First, clean the data, run `cargo install --git` and `mossflux serve --db NAME=PATH`, and wait for `/ready` to return 200.
+First, clean the data, run `cargo install mossflux-cli` and `mossflux serve --db NAME=PATH`, and wait for `/ready` to return 200.
 
 Size the host at about 2.5 KB of RAM per molecule. The [deploy documentation](https://mossflux.com/docs/deploy) covers sizing and configuration.
 

@@ -8,7 +8,10 @@
 | MCP | `:8080/mcp` (HTTP), or `mossflux mcp` (stdio) | AI agents |
 | gRPC | `:50051` | Services; schema in [`mossflux.proto`](../crates/mossflux-server/proto/mossflux.proto) |
 
-Public demo (ChEMBL 37): REST and MCP at `https://api.mossflux.com`.
+Public demo (ChEMBL 37): REST and MCP at `https://api.mossflux.com`. No key.
+The REST API has an [OpenAPI file](https://mossflux.com/openapi.json).
+The examples on this page are its answers. Its limits are under
+[Limits](#limits).
 
 All three return the same answers. Counts are always exact. `limit` caps only
 the hit list.
@@ -53,14 +56,18 @@ reply. An error is always JSON. `limit` still caps the list. Raise
 ## REST
 
 Requests take a JSON body (`POST`) or the same fields as query parameters
-(`GET`). URL-encode a SMILES or SMARTS in a query string: `#`, `+` and `;` are
-common in both.
+(`GET`). Prefer `POST` for a SMILES or SMARTS from a user: it needs no
+encoding. In a query string, URL-encode it. `#`, `+`, `;`, `<` and `>` are
+common in both, and an unencoded `#` cuts the rest of the query off. Each reply
+has the `query` as the server read it.
+
+An unknown field is an error that lists the known ones.
 
 Errors are `{"error": "..."}`, and the text says what to change:
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Bad input: a SMILES that does not parse, a missing field, a `limit` that is too high |
+| 400 | Bad input: a SMILES that does not parse, a missing or unknown field, a `limit` that is too high |
 | 404 | No such database, molecule or path. A wrong path also gets the list of endpoints |
 | 405 | Wrong method. The `Allow` header has the right ones |
 | 408 | The search passed its deadline. There are no hits |
@@ -79,8 +86,8 @@ Errors are `{"error": "..."}`, and the text says what to change:
 | Field | Default | Description |
 | --- | --- | --- |
 | `smiles` | required | Query molecule |
-| `threshold` | 0.7 | Every molecule with score ≥ threshold, in `(0, 1]` |
-| `k` | | The `k` nearest molecules instead |
+| `threshold` | 0.7 | Every molecule with score ≥ threshold, above 0 and at most 1 |
+| `k` | | The `k` nearest molecules. With `threshold`, only those of them at or above it |
 | `metric` | `tanimoto` | `tanimoto`, `dice`, `cosine` or `tversky` |
 | `alpha`, `beta` | 1.0 | Tversky weights, 0 to 10, rounded to 0.001 |
 | `limit` | 100 | Hits returned |
@@ -95,13 +102,13 @@ it. `alpha = beta = 1` is Tanimoto and `alpha = beta = 0.5` is Dice.
 ```sh
 curl -s localhost:8080/v1/similarity \
   -H 'content-type: application/json' \
-  -d '{"smiles":"CC(=O)Oc1ccccc1C(=O)O","threshold":0.5,"limit":3}'
+  -d '{"smiles":"CC(=O)Oc1ccccc1C(=O)O","threshold":0.5,"limit":1}'
 ```
 
 ```json
-{"metric":"tanimoto",
- "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0}, ...],
- "count":14,"took_us":1699,"scanned":139065,"total":199946}
+{"query":"CC(=O)Oc1ccccc1C(=O)O","metric":"tanimoto",
+ "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0}],
+ "count":75,"took_us":32029,"scanned":1723729,"total":2896304}
 ```
 
 `scanned` is the number of rows whose score was computed. BitBound skipped the
@@ -124,12 +131,14 @@ biphenyl. With `lock_chains`, hexane no longer matches cyclohexane. Both work
 by adding a predicate to each query atom, so the answer stays exact.
 
 ```sh
-curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' -d limit=2
+curl -sG localhost:8080/v1/substructure --data-urlencode 'smarts=S(=O)(=O)N' -d limit=1
 ```
 
 ```json
-{"hits":[{"id":"CHEMBL501671","smiles":"..."}, ...],
- "count":15303,"took_us":138,"screened":15303,"total":199946}
+{"query":"S(=O)(=O)N",
+ "hits":[{"id":"CHEMBL501671",
+   "smiles":"COc1cccc(CNC2(CCC(C)(C)C)C(=O)C(C3=NS(=O)(=O)c4cc(NS(C)(=O)=O)ccc4N3)=C(O)c3ccccc32)c1"}],
+ "count":278371,"took_us":8718,"screened":278371,"total":2896304}
 ```
 
 `screened` is the number of candidates left by the screen and census for the
@@ -152,8 +161,9 @@ curl -sG localhost:8080/v1/exact --data-urlencode 'smiles=OC(=O)c1ccccc1OC(C)=O'
 ```
 
 ```json
-{"hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O"}],
- "count":1,"took_us":412,"total":2896304}
+{"query":"OC(=O)c1ccccc1OC(C)=O",
+ "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O"}],
+ "count":1,"took_us":2077,"total":2896304}
 ```
 
 A database can hold the same compound more than once, under different ids or
@@ -187,7 +197,10 @@ curl -sG localhost:8080/v1/formula -d formula=C9H8O4 -d limit=3
 
 ### `POST /v1/molecule`
 
-Returns the formula, weight and counts of one SMILES.
+Returns the formula, weight and counts of one SMILES. With
+`"fingerprint": true` it also returns `fingerprint`: the 2048 bits that the
+similarity search compares, in hex, as an [FPS file](cli.md#input-files) writes
+them.
 
 ```json
 {"formula":"C9H8O4","weight":180.159,"atoms":13,"heavy_atoms":13,"bonds":13,
@@ -218,7 +231,21 @@ codex mcp add mossflux --url https://api.mossflux.com/mcp
 ```
 
 The server speaks the stateless protocol 2026-07-28, and the versions with
-`initialize` from 2024-11-05 to 2025-11-25. It keeps no session.
+`initialize` from 2024-11-05 to 2025-11-25. It keeps no session. A client
+without an MCP library sends one request:
+
+```sh
+curl -s https://api.mossflux.com/mcp -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/call' -H 'mcp-name: exact_search' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+    "name":"exact_search","arguments":{"smiles":"OC(=O)c1ccccc1OC(C)=O"},
+    "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+             "io.modelcontextprotocol/clientCapabilities":{}}}}'
+```
+
+The headers repeat the version, the method and the tool of the body. For
+`tools/list`, leave `mcp-name` out.
 
 Over stdio, the client starts the process:
 
@@ -242,6 +269,9 @@ grpcurl -plaintext -import-path crates/mossflux-server/proto -proto mossflux.pro
 ```
 
 ## Limits
+
+`GET /` shows the limits of a running server. The public demo returns at most
+1,000 hits per request, and its longest deadline is 15 s.
 
 | Flag | Env | Default |
 | --- | --- | --- |

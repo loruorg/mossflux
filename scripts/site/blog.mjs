@@ -11,7 +11,7 @@ import markedFootnote from 'marked-footnote';
 import GithubSlugger from 'github-slugger';
 import { bundledLanguages } from 'shiki';
 import YAML from 'yaml';
-import { imageSize } from 'image-size';
+import { prepareImages } from './images.mjs';
 import { ORIGIN, breadcrumbs, jsonLd, seoTitle, webPage } from './schema.mjs';
 import { escapeLinks } from './links.ts';
 
@@ -19,26 +19,27 @@ const PER_PAGE = 20;
 const WPM = 230;
 
 // Each post belongs to the first topic whose `match` finds something in its
-// slug. The last topic takes the rest. New posts need no change here.
+// slug. The last topic takes the rest. New posts need no change here. `pages` are
+// linked from every post of the topic.
 const TOPICS = [
-  { slug: 'search-tools', label: 'Search tools', title: 'Molecular search tools compared', match: /fpsim2|chemfp-similarity|vs-chemfp|vs-rdkit|alternatives|software|license/,
+  { slug: 'search-tools', pages: ['/compare/', '/docs/benchmarks'], label: 'Search tools', title: 'Molecular search tools compared', match: /fpsim2|chemfp-similarity|vs-chemfp|vs-rdkit|alternatives|software|license/,
     description: 'RDKit, chemfp, FPSim2, Arthor and mossflux side by side: what each tool searches, how fast, under which license, and which one fits a job.',
-    intro: 'Which program should search your compound library? These articles compare RDKit, chemfp, FPSim2, Arthor and mossflux. The [benchmarks](/docs/benchmarks) have the measured speed, with the machine and the data of each run.' },
-  { slug: 'servers', label: 'APIs and MCP', title: 'Molecular search servers, APIs and MCP', match: /mcp|api|docker|server|service|deployment|self-hosted/,
+    intro: 'Which program should search your compound library? These articles compare RDKit, chemfp, FPSim2, Arthor and mossflux. The [benchmarks](/docs/benchmarks) have the measured speed, with the machine and the data of each run, and the [comparison pages](/compare/) put the facts in tables.' },
+  { slug: 'servers', pages: ['/docs/api', '/docs/deploy'], label: 'APIs and MCP', title: 'Molecular search servers, APIs and MCP', match: /mcp|api|docker|server|service|deployment|self-hosted/,
     description: 'Serve molecular similarity and substructure search over REST, gRPC or MCP: setup, sizing, Docker and Kubernetes, and access for AI agents.',
     intro: 'How to put molecular search behind an address that a web app, a script or an AI agent can call. The [API reference](/docs/api) lists each request field, and [Deploy](/docs/deploy) has the Docker and Kubernetes files.' },
-  { slug: 'chembl', label: 'ChEMBL', title: 'Searching ChEMBL on your own computer', match: /chembl/,
+  { slug: 'chembl', pages: ['/tools/molecular-formula-search', '/docs/'], label: 'ChEMBL', title: 'Searching ChEMBL on your own computer', match: /chembl/,
     description: 'Search ChEMBL by similarity, substructure or SMILES on your own machine: the files to download, the memory you need and the commands.',
     intro: 'ChEMBL 37 has 2.9 million compounds, and one SMILES file holds them all. These articles show how to search it locally. To try a search first, use the [demo](/#demo), which runs on the same data.' },
-  { slug: 'smarts', label: 'SMARTS', title: 'SMARTS and substructure search', match: /smarts|smiles|substructure|subgraph/,
+  { slug: 'smarts', pages: ['/smarts-patterns', '/tools/smiles-to-structure'], label: 'SMARTS', title: 'SMARTS and substructure search', match: /smarts|smiles|substructure|subgraph/,
     description: 'Write SMARTS patterns that match what you mean, find functional groups, and keep substructure search exact and inside a deadline.',
-    intro: 'How to write a SMARTS pattern that finds the right molecules and no others, and what a substructure search does with it.' },
-  { slug: 'fingerprints', label: 'Fingerprints', title: 'Molecular fingerprints: Morgan, ECFP4 and FPS files', match: /fingerprint|morgan|ecfp|fps/,
+    intro: 'How to write a SMARTS pattern that finds the right molecules and no others, and what a substructure search does with it. The [SMARTS patterns page](/smarts-patterns) has 74 tested patterns with their counts in ChEMBL 37.' },
+  { slug: 'fingerprints', pages: ['/tools/tanimoto-calculator', '/glossary'], label: 'Fingerprints', title: 'Molecular fingerprints: Morgan, ECFP4 and FPS files', match: /fingerprint|morgan|ecfp|fps/,
     description: 'Morgan and ECFP fingerprints explained: radius, width, folding, salts, FPS files, and why two toolkits give different bits for one molecule.',
-    intro: 'A similarity score depends on the fingerprint behind it. These articles explain Morgan and ECFP fingerprints, their settings, and what changes when you move them between programs.' },
-  { slug: 'similarity', label: 'Similarity', title: 'Similarity search and Tanimoto scores', match: /./,
+    intro: 'A similarity score depends on the fingerprint behind it. These articles explain Morgan and ECFP fingerprints, their settings, and what changes when you move them between programs. Short definitions are in the [glossary](/glossary).' },
+  { slug: 'similarity', pages: ['/tools/tanimoto-calculator', '/docs/benchmarks'], label: 'Similarity', title: 'Similarity search and Tanimoto scores', match: /./,
     description: 'Tanimoto, Dice and cosine scores, how to choose a cutoff, and how an index makes similarity search fast without losing a hit.',
-    intro: 'What a Tanimoto score says about two molecules, where to put the cutoff, and how a search can skip most of a library and still return every hit.' },
+    intro: 'What a Tanimoto score says about two molecules, where to put the cutoff, and how a search can skip most of a library and still return every hit. The [Tanimoto calculator](/tools/tanimoto-calculator) scores two molecules in the browser.' },
 ];
 
 const local = (href) => {
@@ -89,18 +90,14 @@ export function readPosts(ROOT) {
   }).sort((a, b) => b.date.localeCompare(a.date) || (b.updated || b.date).localeCompare(a.updated || a.date) || a.title.localeCompare(b.title));
 }
 
-export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage }) {
+export async function buildBlog({ ROOT, posts, titles, write, esc, plain, head, topbar, footer, crumbs, css, assets, shiki, shareImage }) {
   const dir = path.join(ROOT, 'blog');
   const abs = (u) => (/^https?:\/\//i.test(u) ? u : ORIGIN + u);
   const human = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const time = (d) => `<time datetime="${d}">${human(d)}</time>`;
-  // The size of an image in blog/, so that the page keeps its place while it loads.
-  const size = (src) => {
-    const file = path.join(ROOT, src);
-    if (!src.startsWith('/blog/') || !fs.existsSync(file)) { return ''; }
-    const { width, height } = imageSize(fs.readFileSync(file));
-    return ` width="${width}" height="${height}"`;
-  };
+  // Inline images need no share image of their own, but the few extra files cost nothing.
+  const images = await prepareImages(posts.flatMap((p) => [p.image, ...[...p.body.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => local(m[1]))]).filter(Boolean), { root: ROOT, write });
+  const size = (src) => images.get(src)?.attributes ?? '';
 
   // Code languages the posts use, loaded once into the shared highlighter.
   const langs = new Set(posts.flatMap((p) => [...p.body.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)].map((m) => m[1].toLowerCase())).filter((l) => bundledLanguages[l]));
@@ -182,11 +179,21 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
   <p class="cta-a"><a class="btn hi" href="/#demo">Try the demo</a><a class="btn" href="/docs/">Read the docs</a></p>
 </aside>`;
 
+  // The next 3 posts of the topic, in a circle, so that old posts get links too.
   function related(p) {
-    const others = posts.filter((o) => o !== p);
-    const shared = (o) => (o.topic === p.topic ? 10 : 0) + o.tags.filter((t) => p.tags.includes(t)).length;
-    return others.map((o, i) => ({ o, s: shared(o), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 3).map((x) => x.o);
+    const same = posts.filter((o) => o.topic === p.topic);
+    const at = same.indexOf(p);
+    return [...same.slice(at + 1), ...same.slice(0, at)].slice(0, 3);
   }
+
+  // The pages of the post's topic, and the comparison of each program that its address names.
+  const useful = (p) => [
+    ...[...titles.keys()].filter((url) => /^\/(compare|alternatives)\/./.test(url) && p.slug.split('-').includes(url.split('/')[2])),
+    ...p.topic.pages,
+  ].map((url) => {
+    if (!titles.has(url)) { throw new Error(`blog.mjs: the topic ${p.topic.slug} links to ${url}, which does not exist`); }
+    return `<li><a href="${url}">${esc(titles.get(url))}</a></li>`;
+  }).join('');
 
   const card = (p, h = 'h2') => `<li class="post">
   <p class="meta">${time(p.date)}<span>${p.minutes} min read</span></p>
@@ -196,7 +203,7 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
 </li>`;
 
   for (const p of posts) {
-    const share = p.image || shareImage(p, 'blog', `/og${p.url}.jpg`);
+    const share = images.get(p.image)?.share || p.image || shareImage(p, 'blog', `/og${p.url}.jpg`);
     const people = p.author ? { '@type': 'Person', name: p.author } : { '@type': 'Organization', name: 'mossflux', url: `${ORIGIN}/` };
     const schema = p.schema
       ? `<script type="application/ld+json">${p.schema.replace(/</g, '\\u003c')}</script>`
@@ -212,7 +219,7 @@ export async function buildBlog({ ROOT, posts, write, esc, plain, head, topbar, 
     const trail = [['mossflux', '/'], ['Blog', '/blog/'], [p.topic.label, topicUrl(p.topic)], [p.title, p.url]];
     const more = related(p);
     write(`${p.url}.html`, `${head({ title: seoTitle(p.title), description: p.description, url: p.url, image: share,
-      imageAlt: p.image ? p.imageAlt || p.title : p.title, imageSize: !p.image })}
+      imageAlt: p.image ? p.imageAlt || p.title : p.title, imageSize: !p.image || images.has(p.image) })}
 ${blogCss}
 <meta property="article:published_time" content="${p.date}">
 ${p.updated ? `<meta property="article:modified_time" content="${p.updated}">\n` : ''}${p.tags.map((t) => `<meta property="article:tag" content="${esc(t)}">\n`).join('')}${rss}
@@ -231,7 +238,7 @@ ${topbar('/blog/')}
 ${p.image ? `<figure class="hero"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}"${size(p.image)} fetchpriority="high" decoding="async"></figure>\n` : ''}${p.html}${p.faqHtml || ''}
   </article>
   ${cta}
-${more.length ? `  <section class="more" aria-labelledby="more-h"><h2 id="more-h">More on ${esc(p.topic.label)}</h2><ul class="posts">${more.map((o) => card(o, 'h3')).join('')}</ul><p><a href="${topicUrl(p.topic)}">All articles: ${esc(p.topic.title)}</a></p></section>\n` : ''}</main>
+${more.length ? `  <section class="more" aria-labelledby="more-h"><h2 id="more-h">More on ${esc(p.topic.label)}</h2><ul class="posts">${more.map((o) => card(o, 'h3')).join('')}</ul><ul class="links">${useful(p)}<li><a href="${topicUrl(p.topic)}">All articles: ${esc(p.topic.title)}</a></li></ul></section>\n` : ''}</main>
 ${footer}
 </body>
 </html>

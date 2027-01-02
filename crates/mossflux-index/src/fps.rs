@@ -58,26 +58,36 @@ fn bad_line(lineno: usize, msg: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("line {lineno}: {msg}"))
 }
 
-/// Decode one hex fingerprint, appending exactly `nwords` packed lanes to `out`.
+/// Append the packed words of one hex fingerprint to `out`.
 ///
-/// The caller guarantees `hex.len() == 2 * ceil(nbits/8) <= nwords*8` bytes.
-/// Spare high bits beyond `nbits` are masked off.
-fn decode_hex_into(hex: &[u8], nbits: usize, nwords: usize, out: &mut Vec<u64>) -> Result<(), ()> {
-    let start = out.len();
-    out.resize(start + nwords, 0);
-    let nbytes = hex.len() / 2;
-    for bi in 0..nbytes {
-        let hi = HEX[hex[bi * 2] as usize];
-        let lo = HEX[hex[bi * 2 + 1] as usize];
-        if hi == 0xff || lo == 0xff {
-            return Err(());
+/// The caller checks the width. Each pair of digits gives one byte, low byte first.
+fn decode_hex_into(hex: &[u8], nbits: usize, out: &mut Vec<u64>) -> Result<(), ()> {
+    out.reserve(lanes_for_bits(nbits));
+    // HEX gives 0xff for an invalid digit and at most 0x0f otherwise.
+    // Check all digits with one branch, including any masked spare bits.
+    let mut digits = 0u8;
+    let mut decode_lane = |lane: &[u8]| {
+        let mut bytes = [0u8; 8];
+        for (byte, pair) in bytes.iter_mut().zip(lane.as_chunks::<2>().0) {
+            let hi = HEX[pair[0] as usize];
+            let lo = HEX[pair[1] as usize];
+            digits |= hi | lo;
+            *byte = hi << 4 | lo;
         }
-        let byte = (hi << 4) | lo;
-        out[start + bi / 8] |= (byte as u64) << ((bi % 8) * 8);
+        u64::from_le_bytes(bytes)
+    };
+    let (lanes, tail) = hex.as_chunks::<16>();
+    for lane in lanes {
+        out.push(decode_lane(lane));
+    }
+    if !tail.is_empty() {
+        out.push(decode_lane(tail));
+    }
+    if digits == 0xff {
+        return Err(());
     }
     if !nbits.is_multiple_of(64) {
-        let last = start + nwords - 1;
-        out[last] &= (1u64 << (nbits % 64)) - 1;
+        *out.last_mut().unwrap() &= (1u64 << (nbits % 64)) - 1;
     }
     Ok(())
 }
@@ -142,7 +152,6 @@ pub fn load_fps_with_order(path: &Path) -> io::Result<(Arena, Vec<u32>, LoadStat
     let mut reader = BufReader::with_capacity(1 << 20, reader);
 
     let mut nbits: usize = 0;
-    let mut nwords: usize = 0;
     let mut flat: Vec<u64> = Vec::new();
     let mut ids: Vec<String> = Vec::new();
 
@@ -182,7 +191,6 @@ pub fn load_fps_with_order(path: &Path) -> io::Result<(Arena, Vec<u32>, LoadStat
             }
             if let Some(rest) = line.strip_prefix(b"#num_bits=") {
                 nbits = parse_num_bits(rest, lineno)?;
-                nwords = lanes_for_bits(nbits);
             } else if let Some(rest) = line.strip_prefix(b"#type=") {
                 // Count fingerprints store integer counts, not bits, so binary
                 // Tanimoto over them is meaningless. Match raw bytes so a
@@ -211,7 +219,7 @@ pub fn load_fps_with_order(path: &Path) -> io::Result<(Arena, Vec<u32>, LoadStat
                 "record has empty or odd-length fingerprint hex",
             ));
         }
-        if nwords == 0 {
+        if nbits == 0 {
             // No #num_bits header: infer width from the first record.
             nbits = (hex.len() / 2) * 8;
             if nbits > MAX_NBITS {
@@ -222,7 +230,6 @@ pub fn load_fps_with_order(path: &Path) -> io::Result<(Arena, Vec<u32>, LoadStat
                     ),
                 ));
             }
-            nwords = lanes_for_bits(nbits);
         }
         // Every record must have exactly the file's width.
         let nbytes_expected = nbits.div_ceil(8);
@@ -236,7 +243,7 @@ pub fn load_fps_with_order(path: &Path) -> io::Result<(Arena, Vec<u32>, LoadStat
                 ),
             ));
         }
-        decode_hex_into(hex, nbits, nwords, &mut flat)
+        decode_hex_into(hex, nbits, &mut flat)
             .map_err(|()| bad_line(lineno, "invalid hex digit in fingerprint"))?;
         let id = std::str::from_utf8(id).map_err(|_| bad_line(lineno, "id is not valid UTF-8"))?;
         ids.push(id.to_owned());
@@ -318,6 +325,28 @@ mod tests {
         let mut pops: Vec<u16> = (0..arena.len()).map(|i| arena.popcount_of(i)).collect();
         pops.sort();
         assert_eq!(pops, vec![4, 12], "spare bits 12..15 must be masked off");
+    }
+
+    #[test]
+    fn decode_full_lanes_and_every_tail() {
+        // Mixed case, little-endian bytes and a partial final byte.
+        let hex = b"0123456789aBcDeFfedCbA9876543210";
+        for nbits in 1usize..=128 {
+            let input = &hex[..2 * nbits.div_ceil(8)];
+            let mut words = vec![123];
+            decode_hex_into(input, nbits, &mut words).unwrap();
+            let expected =
+                0x1032_5476_98ba_dcfe_efcd_ab89_6745_2301u128 & (u128::MAX >> (128 - nbits));
+            assert_eq!(words[0], 123);
+            assert_eq!(words.len(), 1 + lanes_for_bits(nbits));
+            assert_eq!(words[1], expected as u64);
+            assert_eq!(words.get(2).copied().unwrap_or(0), (expected >> 64) as u64);
+            for i in 0..input.len() {
+                let mut bad = input.to_vec();
+                bad[i] = b'g';
+                assert!(decode_hex_into(&bad, nbits, &mut Vec::new()).is_err());
+            }
+        }
     }
 
     #[test]

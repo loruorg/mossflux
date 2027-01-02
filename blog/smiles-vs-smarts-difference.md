@@ -223,7 +223,7 @@ Take a SMILES file you already trust and run one query of each type over it.
 mossflux [installs from source](https://mossflux.com/docs/cli).
 
 ```sh
-RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
 Then run the two queries:

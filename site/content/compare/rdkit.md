@@ -23,7 +23,7 @@ RDKit is the general toolkit of open-source cheminformatics, and search is one o
 
 | | mossflux | RDKit |
 | --- | --- | --- |
-| Version | 0.1.0 | {{competitors.rdkit.version}} |
+| Version | {{product.version}} | {{competitors.rdkit.version}} |
 | What it is | A search engine | {{competitors.rdkit.form}} |
 | Similarity over a library | Index that skips rows a proven bound rules out | `BulkTanimotoSimilarity`, or your own loop |
 | Substructure over a library | Index, screen and matcher | `SubstructLibrary`, with an optional fingerprint screen |

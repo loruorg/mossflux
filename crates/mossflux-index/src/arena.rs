@@ -108,6 +108,16 @@ impl Arena {
         let mut flat = vec![0u64; self.n * new_nwords];
         for i in 0..self.n {
             let dst = &mut flat[i * new_nwords..(i + 1) * new_nwords];
+            if new_nbits.is_multiple_of(64) {
+                // Aligned folds preserve the bit position within each word.
+                // The last chunk can be short. The arena masks all spare bits.
+                for chunk in self.row(i).chunks(new_nwords) {
+                    for (target, word) in dst.iter_mut().zip(chunk) {
+                        *target |= word;
+                    }
+                }
+                continue;
+            }
             for (wi, &word) in self.row(i).iter().enumerate() {
                 let mut bits = word;
                 while bits != 0 {
@@ -260,6 +270,12 @@ impl Arena {
     #[inline]
     pub fn row(&self, idx: usize) -> &[u64] {
         &self.words[idx * self.nwords..(idx + 1) * self.nwords]
+    }
+
+    /// Packed words of all rows in the half-open range `start..end`.
+    #[inline]
+    pub(crate) fn row_words(&self, start: usize, end: usize) -> &[u64] {
+        &self.words[start * self.nwords..end * self.nwords]
     }
 
     /// Popcount of row `idx` (also its bin index).

@@ -28,10 +28,22 @@ It is for cheminformatics developers and computational chemists who search ChEMB
 | Input | SMILES files (`.smi`, TSV, ChEMBL chemreps) and chemfp FPS fingerprint files, plain or gzip |
 | Memory | About 2.5 KB for each molecule on the server |
 | Language | Rust, with its own SMILES and SMARTS parsers and no external chemistry library |
-| Runs on | Linux and macOS from source, and a Docker image for x86-64 and arm64 |
+| Runs on | Linux (x86-64, arm64), macOS (arm64) and Windows (x86-64), and a Docker image for x86-64 and arm64 |
 | Price and license | Free, MIT or Apache-2.0 |
-| Version | 0.1.0, public since October 2026 |
+| Version | {{product.version}}, public since October 2026 |
 | Public demo | ChEMBL 37, 2,896,304 molecules, no key |
+
+## The demo
+
+A similarity search for aspirin finds 4 compounds with a Tanimoto score of 0.7 or more among the 2,896,304 molecules of ChEMBL 37:
+
+<img src="/images/similarity-search-demo.webp" alt="The mossflux demo after a similarity search for the SMILES of aspirin: 4 hits in 6.83 ms, each drawn with its ChEMBL ID and score" width="1520" height="950" loading="lazy" decoding="async">
+
+A substructure search for the steroid core finds 13,545:
+
+<img src="/images/substructure-search-demo.webp" alt="The mossflux demo after a substructure search for the steroid core: 13,545 hits in 112 ms and drawings of the first 6 compounds" width="1520" height="950" loading="lazy" decoding="async">
+
+[Try it with your own query](/#demo).
 
 ## How it is tested
 

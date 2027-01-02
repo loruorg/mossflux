@@ -18,7 +18,7 @@
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
     // Files that pages load skip the Worker: only page reads count.
-    "run_worker_first": ["/*", "!/assets/*", "!/og/*", "!/blog/*.webp"]
+    "run_worker_first": ["/*", "!/assets/*", "!/og/*", "!/images/*", "!/blog/*.webp"]
   },
   // A redirect rule of the zone sends www to the root before the Worker runs.
   "routes": [

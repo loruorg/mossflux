@@ -15,7 +15,7 @@ faq:
   - question: Does chemfp search substructures?
     answer: "It is a fingerprint package. It can generate substructure fingerprints, and matching a SMARTS pattern against each molecule is left to a chemistry toolkit. mossflux matches SMARTS itself."
   - question: Which one runs on macOS?
-    answer: "Both, in different ways. mossflux installs with cargo or runs in Docker. chemfp has no ready-made macOS package, so you need its paid source code."
+    answer: "Both, in different ways. mossflux has a binary for Apple silicon and also runs in Docker. chemfp has no ready-made macOS package, so you need its paid source code."
 related: [/compare/fpsim2, /alternatives/chemfp, /blog/fpsim2-vs-chemfp, /blog/chemfp-fps-rust-reader]
 ---
 
@@ -23,11 +23,11 @@ chemfp does more with fingerprints than any other tool here: it generates them w
 
 | | mossflux | chemfp |
 | --- | --- | --- |
-| Version | 0.1.0 | {{competitors.chemfp.version}}, {{competitors.chemfp.released}} |
+| Version | {{product.version}} | {{competitors.chemfp.version}}, {{competitors.chemfp.released}} |
 | License | MIT or Apache-2.0 | {{competitors.chemfp.license}} |
 | Price | Free | {{competitors.chemfp.price}} |
 | Runs as | Command line, REST, gRPC and MCP server | {{competitors.chemfp.form}} |
-| Ready-made for | Docker on x86-64 and arm64. Linux and macOS from source with cargo | {{competitors.chemfp.platforms}} |
+| Ready-made for | Linux and Docker on x86-64 and arm64, macOS on arm64, Windows on x86-64 | {{competitors.chemfp.platforms}} |
 | Similarity | Threshold and k nearest | Threshold and k-nearest |
 | Tversky | Yes | With a license key |
 | Substructure, exact structure and formula search | Yes | No |

@@ -12,20 +12,22 @@
 //   related      [address], shown at the end with the title of each page
 //   schema       more JSON-LD nodes
 //   article      true: also an Article in the JSON-LD
+//   terms        true: each H2 with its first paragraph is a defined term in the JSON-LD
 //   script       a file in site/ that the page loads
 //
-// {{a.b.c}} in the text or the front matter is a value from site/facts.json.
+// {{a.b.c}} in the text or the front matter is a value from site/facts.json, and
+// {{> name}} is a part that the build makes (`parts` in build.mjs).
 // A link to an address that does not exist stops the build (check.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { escapeLinks } from './links.ts';
-import { article, breadcrumbs, faqPage, jsonLd, seoTitle, webPage } from './schema.mjs';
+import { article, breadcrumbs, definedTerms, faqPage, jsonLd, seoTitle, webPage } from './schema.mjs';
 
 const DIR = 'site/content';
 
 /** Reads the pages. Their HTML comes later, because a page can link to any other page. */
-export function loadPages({ root, facts }) {
+export function loadPages({ root, facts, parts }) {
   const fill = (text, src) => text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key) => {
     const value = key.split('.').reduce((o, k) => o?.[k], facts);
     if (value == null || typeof value === 'object') { throw new Error(`${src}: site/facts.json has no value ${key}`); }
@@ -45,7 +47,11 @@ export function loadPages({ root, facts }) {
     const url = `/${f.split(path.sep).join('/').replace(/\.md$/, '')}`.replace(/\/index$/, '/');
     const section = /^\/([^/]+)\//.exec(url)?.[1] ?? '';
     const h1 = data.h1 ?? data.title;
-    return { ...data, src, url, section, hub: url.endsWith('/'), h1, label: data.label ?? h1, body: raw.slice(fm[0].length).trim() };
+    const body = raw.slice(fm[0].length).trim().replace(/^\{\{> ([\w-]+)\}\}$/gm, (_, name) => {
+      if (!parts[name]) { throw new Error(`${src}: no part ${name}`); }
+      return parts[name]();
+    });
+    return { ...data, src, url, section, hub: url.endsWith('/'), h1, label: data.label ?? h1, body };
   });
 }
 
@@ -53,7 +59,7 @@ export function loadPages({ root, facts }) {
  * Writes the pages and returns [{ url, title, description, date, section, markdown }].
  * `titles` maps the address of any page of the site to its title.
  */
-export function buildPages(pages, { write, esc, head, topbar, footer, crumbs, css, script, renderPage, updated, shareImage, titles }) {
+export function buildPages(pages, { write, esc, plain, head, topbar, footer, crumbs, css, script, renderPage, updated, shareImage, titles }) {
   const hubs = new Map(pages.filter((p) => p.hub).map((p) => [p.section, p]));
   const inSection = (hub) => pages.filter((p) => p.section === hub.section && !p.hub)
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.label.localeCompare(b.label));
@@ -74,7 +80,7 @@ export function buildPages(pages, { write, esc, head, topbar, footer, crumbs, cs
       ...(faq.length ? ['## FAQ', ...faq.map((f) => `### ${f.question}\n\n${f.md}`)] : []),
       ...(related.length ? ['## Related', related.map(([to, t]) => `- [${t}](${to})`).join('\n')] : []),
     ].join('\n\n');
-    const { body } = renderPage({ src: page.src, url }, `# ${h1}\n\n${page.body}`);
+    const { body, toc } = renderPage({ src: page.src, url }, `# ${h1}\n\n${page.body}`);
     const date = updated(page.src);
     const trail = [['mossflux', '/'], ...(section && !page.hub ? [[hubs.get(section).label, `/${section}/`]] : []), [page.label, url]];
     const image = shareImage({ title: h1, description }, section, `/og${page.hub ? `/${section}/index` : url}.jpg`);
@@ -87,12 +93,15 @@ ${jsonLd(
     breadcrumbs(trail),
     page.article && article({ url, title: h1, description, date, image }),
     faq.length && faqPage(url, faq),
+    page.terms && definedTerms(url, h1, [...body.matchAll(/<h2 id="([^"]+)">[\s\S]*?<\/h2>\s*<p>([\s\S]*?)<\/p>/g)].map(([, id, html]) => ({
+      id, name: toc.find((t) => t.id === id).text, description: plain(html),
+    }))),
     ...(page.schema ?? []),
   )}
 ${script ? `<script src="${script('docs.js')}" defer></script>\n` : ''}${page.script ? `<script src="${script(page.script)}" defer></script>\n` : ''}</head>
 <body>
 ${topbar(url)}
-<main id="main" class="blog content" tabindex="-1">
+<main id="main" class="blog content${page.terms ? ' glossary' : ''}" tabindex="-1">
   ${crumbs(trail)}
   <article class="prose">
 ${body}${faq.length ? `<section class="faq" aria-labelledby="faq"><h2 id="faq"><a class="h" href="#faq">FAQ</a></h2>\n${faq.map((f) => `<h3>${esc(f.question)}</h3>\n${f.html}`).join('\n')}</section>\n` : ''}
@@ -105,6 +114,7 @@ ${footer}
 </body>
 </html>
 `);
-    return { url, title: h1, description, date, section, markdown };
+    // A tool's Markdown copy comes from its HTML, without the form.
+    return { url, title: h1, description, date, section, markdown: page.script ? undefined : markdown };
   });
 }

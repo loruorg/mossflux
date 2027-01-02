@@ -20,6 +20,7 @@ use mossflux_index::{fps, Arena, BitmapScratch, InvertedBitmap, Metric, MAX_NBIT
 use rayon::prelude::*;
 
 mod serve;
+mod similarity;
 mod substruct_bench;
 mod substruct_search;
 
@@ -61,6 +62,27 @@ pub(crate) enum OutputFormat {
     Json,
 }
 
+/// The output flags shared by every search.
+#[derive(clap::Args)]
+pub(crate) struct FormatArgs {
+    /// Output format for results on stdout. Diagnostics always go to stderr.
+    #[arg(long, value_enum, default_value = "text")]
+    pub(crate) format: OutputFormat,
+    /// Short for --format json.
+    #[arg(long, conflicts_with = "format")]
+    pub(crate) json: bool,
+}
+
+impl FormatArgs {
+    pub(crate) fn get(&self) -> OutputFormat {
+        if self.json {
+            OutputFormat::Json
+        } else {
+            self.format
+        }
+    }
+}
+
 /// Writes one JSON object and a line break.
 pub(crate) fn write_json(out: &mut impl Write, v: &impl serde::Serialize) -> Result<(), CliError> {
     serde_json::to_writer(&mut *out, v).map_err(io::Error::from)?;
@@ -74,7 +96,7 @@ const INSTRUCTIONS: &str = include_str!("instructions.md");
 const FOR_AGENTS: &str = "\
 For agents: run `mossflux instructions` first. It has a working example of each
 search, the MCP server and the errors. No command asks a question or needs a
-key. `--format json` prints results that a program can read.";
+key. `--json` prints results that a program can read.";
 
 /// Exact molecular search by similarity, substructure, structure and formula.
 #[derive(Parser)]
@@ -86,10 +108,26 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Print(PrintCommand),
+    /// Serve the REST, gRPC and MCP APIs over SMILES databases.
+    Serve(serve::ServeArgs),
+    /// Serve MCP over stdio over SMILES databases.
+    Mcp(serve::EngineArgs),
+    /// Exit 0 when a running server has loaded its databases (a health check).
+    Ready(serve::ReadyArgs),
+}
+
+/// The commands that print results and end.
+#[derive(Subcommand)]
+enum PrintCommand {
     /// Benchmark search throughput over an FPS file (search-only, warm cache).
     Bench(BenchArgs),
-    /// Search an FPS file for neighbours of one query fingerprint.
+    /// Search an FPS file for neighbours of one query fingerprint. For a SMILES
+    /// file, use `similarity`.
     Search(SearchArgs),
+    /// Find the molecules of a SMILES file most like a SMILES.
+    Similarity(similarity::SimilarityArgs),
     /// Exact SMARTS substructure search over a SMILES file.
     Substruct(substruct_search::SubstructArgs),
     /// Find a molecule itself in a SMILES file, however it is written.
@@ -119,10 +157,6 @@ enum Command {
     /// throughput, index memory, and per-query screen/verify/total latency over a
     /// battery of realistic SMARTS. Exact-gated at startup.
     SubstructBench(substruct_bench::SubstructBenchArgs),
-    /// Serve the REST, gRPC and MCP APIs over SMILES databases.
-    Serve(serve::ServeArgs),
-    /// Serve MCP over stdio over SMILES databases.
-    Mcp(serve::EngineArgs),
     /// Print the guide for coding agents: examples, MCP setup and errors.
     Instructions,
 }
@@ -221,36 +255,24 @@ struct SearchArgs {
     /// Max hits to print (the hit count is always exact).
     #[arg(short, long, default_value_t = 20)]
     limit: usize,
-    /// Output format for results on stdout. Diagnostics always go to stderr.
-    #[arg(long, value_enum, default_value = "text")]
-    format: OutputFormat,
+    #[command(flatten)]
+    format: FormatArgs,
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let mut out = BufWriter::new(io::stdout().lock());
-    let r = match cli.command {
-        Command::Bench(a) => cmd_bench(a, &mut out),
-        Command::Search(a) => cmd_search(a, &mut out),
-        Command::Substruct(a) => substruct_search::run(a, &mut out),
-        Command::Exact(a) => substruct_search::run_exact(a, &mut out),
-        Command::Formula(a) => substruct_search::run_formula(a, &mut out),
-        Command::Info { fps } => cmd_info(&fps, &mut out),
-        Command::Tanimoto {
-            a,
-            b,
-            metric,
-            alpha,
-            beta,
-        } => cmd_tanimoto(&a, &b, &metric, alpha, beta, &mut out),
-        Command::SubstructBench(a) => substruct_bench::run(a, &mut out),
+    let r = match Cli::parse().command {
+        // These write from other threads, which would wait for a lock on stdout.
         Command::Serve(a) => serve::run_serve(a),
         Command::Mcp(a) => serve::run_mcp(a),
-        Command::Instructions => out
-            .write_all(INSTRUCTIONS.as_bytes())
-            .map_err(CliError::from),
-    }
-    .and_then(|()| out.flush().map_err(CliError::from));
+        Command::Ready(a) => serve::run_ready(a),
+        Command::Print(command) => {
+            let mut out = BufWriter::new(io::stdout().lock());
+            let r = print(command, &mut out);
+            // Flush also after a failure: the error goes to stderr, so a partial
+            // stdout is never mistaken for a result.
+            r.and(out.flush().map_err(CliError::from))
+        }
+    };
     match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(CliError::Io(e)) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
@@ -259,12 +281,31 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         Err(CliError::Msg(e)) => {
-            // Flush what was written before the failure; the error itself goes
-            // to stderr, so a partial stdout is never mistaken for a result.
-            let _ = out.flush();
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Runs a command whose results go to `out`.
+fn print(command: PrintCommand, out: &mut impl Write) -> Result<(), CliError> {
+    match command {
+        PrintCommand::Bench(a) => cmd_bench(a, out),
+        PrintCommand::Search(a) => cmd_search(a, out),
+        PrintCommand::Similarity(a) => similarity::run(a, out),
+        PrintCommand::Substruct(a) => substruct_search::run(a, out),
+        PrintCommand::Exact(a) => substruct_search::run_exact(a, out),
+        PrintCommand::Formula(a) => substruct_search::run_formula(a, out),
+        PrintCommand::Info { fps } => cmd_info(&fps, out),
+        PrintCommand::Tanimoto {
+            a,
+            b,
+            metric,
+            alpha,
+            beta,
+        } => cmd_tanimoto(&a, &b, &metric, alpha, beta, out),
+        PrintCommand::SubstructBench(a) => substruct_bench::run(a, out),
+        PrintCommand::Instructions => Ok(out.write_all(INSTRUCTIONS.as_bytes())?),
     }
 }
 
@@ -803,19 +844,24 @@ fn cmd_search(a: SearchArgs, out: &mut impl Write) -> Result<(), CliError> {
 
     let metric = metric_from(&a.metric, a.alpha, a.beta)?;
     let t0 = Instant::now();
-    let mut hits = match a.knn {
-        Some(k) => arena.search_knn_with(&query, k, metric),
-        None => {
-            let mut h = arena.search_threshold_with(&query, a.threshold, metric);
-            // Same total order as kNN: score descending, then row ascending.
-            h.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.index.cmp(&y.index)));
-            h
+    let (total, hits) = match a.knn {
+        Some(k) => {
+            // A nonempty query fills the top k, even with zero-score rows.
+            // The displayed rows are the same prefix for every larger k.
+            let total = if query.iter().all(|&w| w == 0) {
+                0
+            } else {
+                k.min(arena.len())
+            };
+            (
+                total,
+                arena.search_knn_with(&query, total.min(a.limit), metric),
+            )
         }
+        None => arena.search_threshold_top_by(&query, a.threshold, metric, a.limit, |row| row),
     };
     let elapsed = t0.elapsed();
-    let total = hits.len();
-    hits.truncate(a.limit);
-    match a.format {
+    match a.format.get() {
         OutputFormat::Text => {
             writeln!(
                 out,

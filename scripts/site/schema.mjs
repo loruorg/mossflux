@@ -19,10 +19,10 @@ const WEBSITE = {
 export const software = ({ version, description }) => ({
   '@type': 'SoftwareApplication', ...ref('software'), name: 'mossflux', url: `${ORIGIN}/`, description,
   applicationCategory: 'DeveloperApplication', applicationSubCategory: 'Cheminformatics',
-  operatingSystem: 'Linux, macOS, Docker', softwareVersion: version,
+  operatingSystem: 'Linux, macOS, Windows, Docker', softwareVersion: version,
   isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   license: ['https://spdx.org/licenses/MIT.html', 'https://spdx.org/licenses/Apache-2.0.html'],
-  downloadUrl: 'https://hub.docker.com/r/loruorg/mossflux', softwareHelp: `${ORIGIN}/docs/`,
+  downloadUrl: `${REPO}/releases/latest`, softwareHelp: `${ORIGIN}/docs/`,
   image: `${ORIGIN}/og.jpg`, author: ref('organization'), publisher: ref('organization'),
 });
 
@@ -57,8 +57,14 @@ export const faqPage = (url, faq) => ({
   mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.html } })),
 });
 
+/** terms: [{ id, name, description }] */
+export const definedTerms = (url, name, terms) => ({
+  '@type': 'DefinedTermSet', '@id': `${ORIGIN}${url}#terms`, name, url: ORIGIN + url,
+  hasDefinedTerm: terms.map((t) => ({ '@type': 'DefinedTerm', '@id': `${ORIGIN}${url}#${t.id}`, name: t.name, description: t.description, url: `${ORIGIN}${url}#${t.id}` })),
+});
+
 export const jsonLd = (...nodes) => `<script type="application/ld+json">${
   JSON.stringify({ '@context': 'https://schema.org', '@graph': [WEBSITE, ORGANIZATION, ...nodes.filter(Boolean)] }).replace(/</g, '\\u003c')}</script>`;
 
 /** A page title for the search results: the name of the site goes last, and only when there is room. */
-export const seoTitle = (t) => (/mossflux/i.test(t) || t.length > 52 ? t : `${t} · mossflux`);
+export const seoTitle = (t) => (/mossflux/i.test(t) || t.length > 49 ? t : `${t} · mossflux`);

@@ -37,8 +37,12 @@ function fromHtml(page) {
   const main = select('main', page.tree);
   if (!main) { throw new Error(`${page.url}: no <main> to make the Markdown copy from`); }
   const drop = new Set(selectAll('[data-md=skip], [aria-hidden=true], script, canvas, form, button, nav', main));
+  // A line break between two cells would become text in the first one.
+  const gap = (node, c) => /^(table|thead|tbody|tfoot|tr)$/.test(node.tagName ?? '') && c.type === 'text' && !c.value.trim();
+  // A heading links to itself on the page.
+  const own = (c) => (c.tagName === 'a' && c.properties.className?.includes('h') ? c.children : [c]);
   (function prune(node) {
-    node.children = (node.children ?? []).filter((c) => !drop.has(c));
+    node.children = (node.children ?? []).filter((c) => !drop.has(c) && !gap(node, c)).flatMap(own);
     node.children.forEach(prune);
   })(main);
   const text = (node) => node.value ?? (node.children ?? []).map(text).join('');
@@ -92,6 +96,7 @@ export function writeMarkdown(dir, { origin, sources, write }) {
     if (size > MAX_BYTES) { throw new Error(`${page.url}: the Markdown copy has ${size} bytes, above ${MAX_BYTES}. Split the page.`); }
     write(markdownPath(page.url), md);
   }
-  write('pages.json', JSON.stringify({ pages: pages.map(({ url, title, description }) => ({ path: url, title, description })) }));
+  // Page 2 of a list answers no address that someone looks for.
+  write('pages.json', JSON.stringify({ pages: pages.filter(({ url }) => !/\/page\/\d+$/.test(url)).map(({ url, title, description }) => ({ path: url, title, description })) }));
   return pages.map(({ url, title, description }) => ({ url, title, description }));
 }

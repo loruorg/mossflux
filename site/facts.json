@@ -5,14 +5,14 @@
     "keyFacts": [
       ["What it is", "an exact molecular search engine. It searches a SMILES library by similarity, SMARTS substructure, exact structure and molecular formula."],
       ["Price", "free and open source (MIT or Apache-2.0). There is no account, no API key and no paid plan."],
-      ["Start", "send a request to the public demo at `https://api.mossflux.com`, or search your own library with the Docker image `loruorg/mossflux` or `cargo install mossflux-cli`."],
+      ["Start", "send a request to the public demo at `https://api.mossflux.com`, or search your own library: install the command line with `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image `loruorg/mossflux`."],
       ["Interfaces", "command line, REST, gRPC and MCP, all in one binary."],
       ["Main difference", "every answer is exactly what a brute-force scan returns. The parsers and the matcher are its own Rust code, with no external chemistry library."]
     ],
     "faq": [
       ["What is mossflux?", "A search engine for molecules. You give it a SMILES file, and it answers similarity, SMARTS substructure, exact structure and formula searches from memory. One binary is both the command-line tool and the server."],
       ["Who is it for?", "Cheminformatics developers who need search in an app or a pipeline, chemists who search ChEMBL or an in-house library, and AI agents that need chemistry search as a tool."],
-      ["How does similarity search work?", "Send a SMILES. mossflux returns every molecule at or above a score, or the k nearest. The score is Tanimoto, Dice, Cosine or Tversky over 2048-bit ECFP4-style fingerprints. The command line also searches fingerprints that you made with another tool, from an [FPS file](/docs/cli#similarity-search)."],
+      ["How does similarity search work?", "Send a SMILES. mossflux returns every molecule at or above a score, or the k nearest. The score is Tanimoto, Dice, Cosine or Tversky over 2048-bit ECFP4-style fingerprints. The command line also searches fingerprints that you made with another tool, from an [FPS file](/docs/cli#similarity-over-fingerprints-search)."],
       ["How does substructure search work?", "Send a SMARTS pattern, or a SMILES, and mossflux returns every molecule that contains it. One option stops a query ring from matching inside a larger ring system, and one stops a query chain from matching a ring. The server gives each search a deadline. Past it you get an error, never a partial list."],
       ["Can it find one exact compound, or a formula?", "Yes. Exact structure search finds a compound however its SMILES is written, and ignores isotopes and stereochemistry. Formula search takes counts, ranges and element classes: `C6H4X2` finds the dihalobenzenes."],
       ["Can it miss a hit?", "No. The indexes skip a molecule only when a proven bound rules it out, and the tests compare the answers with a brute-force scan. The [correctness page](/docs/correctness) lists the rules."],
@@ -22,7 +22,7 @@
       ["Is there a hosted version for my own data?", "No. The public demo searches ChEMBL 37 only. To search your own molecules, run mossflux on your computer or server. It sends nothing to us."],
       ["Can an AI agent use it?", "Yes, through MCP. Connect a client to `https://api.mossflux.com/mcp` for ChEMBL 37, or run `mossflux mcp` over your own file. The [guide for coding agents](/docs/agents) has the commands."],
       ["How much memory does it need?", "About 2.5 KB for each molecule, so 1 million molecules need about 2.5 GB. The index is built in memory at each start."],
-      ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line with `cargo install mossflux-cli`. [Get started](/docs/) has both."]
+      ["How do I start?", "Try a search in the [demo](/#demo). Then run the Docker image over your SMILES file, or install the command line on Linux or macOS with `curl -fsSL https://mossflux.com/install.sh | sh`. [Get started](/docs/) has both, and the Windows command."]
     ]
   },
   "competitors": {

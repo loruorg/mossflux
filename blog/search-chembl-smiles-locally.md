@@ -19,6 +19,7 @@ tags:
   - cheminformatics
   - mossflux
 title: How to search ChEMBL by SMILES locally for free
+updatedDate: "2026-12-31"
 ---
 
 To search ChEMBL by SMILES locally, download the chemreps file from the ChEMBL download page at EMBL-EBI, install [mossflux](https://mossflux.com/docs/) with `cargo`, load the file, and run a Tanimoto or substructure query. Every result equals a brute-force scan, with no false negatives and no false positives. Sizing figures on the [mossflux deploy page](https://mossflux.com/docs/deploy) and the public demo use ChEMBL 37 (2,896,304 molecules).
@@ -43,10 +44,10 @@ Download the chemreps file, install the mossflux CLI, run a substructure search,
 2. Install the CLI with Rust 1.95 or later:
 
    ```sh
-   RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli
+   RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
- A `target-cpu=native` binary runs only on CPUs like the build machine. There aren't any prebuilt binaries or a Python package. After the build, run `mossflux --help` to check that the subcommands are listed.
+ A `target-cpu=native` binary runs only on CPUs like the build machine. Without Rust, [install a prebuilt binary](https://mossflux.com/docs/#install-the-cli). There is no Python package. Then run `mossflux --help` to check that the subcommands are listed.
 3. Run a substructure search with `mossflux substruct`, `S(=O)(=O)N` as the query and the chemreps file as input. Take the exact flags from the [mossflux CLI reference](https://mossflux.com/docs/cli). The output gives an exact count, then the printed hits.
 4. Serve the file for similarity.
 

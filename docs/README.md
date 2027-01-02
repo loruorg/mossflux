@@ -9,8 +9,9 @@ mossflux finds molecules four ways: by similarity, by SMARTS substructure, by ex
 - Price: free and open source (MIT or Apache-2.0). There is no account, no API
   key and no paid plan.
 - Start: send a request to the public demo at `https://api.mossflux.com`, or
-  search your own library with the Docker image `loruorg/mossflux` or
-  `cargo install mossflux-cli`.
+  search your own library: install the command line with
+  `curl -fsSL https://mossflux.com/install.sh | sh` or run the Docker image
+  `loruorg/mossflux`.
 - Interfaces: command line, REST, gRPC and MCP, all in one binary.
 - Main difference: every answer is exactly what a brute-force scan returns. The
   parsers and the matcher are its own Rust code, with no external chemistry
@@ -27,7 +28,8 @@ curl -s https://api.mossflux.com/v1/similarity -H 'content-type: application/jso
 ```
 
 ```json
-{"hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0},
+{"query":"CC(=O)Oc1ccccc1C(=O)O","metric":"tanimoto",
+ "hits":[{"id":"CHEMBL25","smiles":"CC(=O)Oc1ccccc1C(=O)O","score":1.0},
   {"id":"CHEMBL350343","smiles":"CC(=O)Oc1ccccc1C(=O)Oc1ccccc1C(=O)O","score":0.8529411764705882}],
  "count":4,"took_us":14007,"scanned":433325,"total":2896304}
 ```
@@ -65,14 +67,33 @@ Endpoints are in [API](api.md). Compose, Kubernetes and settings are in
 
 ## Install the CLI
 
-Needs Rust 1.95 or later:
+On Linux (x86-64, arm64) and macOS (arm64):
+
+```sh
+curl -fsSL https://mossflux.com/install.sh | sh
+```
+
+On Windows (x86-64), in PowerShell:
+
+```powershell
+irm https://mossflux.com/install.ps1 | iex
+```
+
+Both check the SHA-256 sum and install one file: `mossflux` in `~/.local/bin`
+(`/usr/local/bin` for root), or `mossflux.exe` in
+`%LOCALAPPDATA%\Programs\mossflux`. Run the command again to update. The
+archives and `SHA256SUMS` are on the
+[releases page](https://github.com/loruorg/mossflux/releases/latest). The Linux
+binaries need glibc 2.28 or later (Debian 10, Ubuntu 20.04, RHEL 8), and the
+x86-64 binaries a CPU with AVX2.
+
+On any other machine, Alpine included, build it with Rust 1.95 or later:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
 ```
 
-`target-cpu=native` turns on hardware popcount. The binary then runs only on
-CPUs like the build machine.
+With `target-cpu=native` the binary runs only on CPUs like the build machine.
 
 Substructure, exact structure and formula search over a SMILES file:
 
@@ -80,6 +101,12 @@ Substructure, exact structure and formula search over a SMILES file:
 mossflux substruct --smiles data/chembl_37_chemreps.txt.gz --smarts 'C(=O)[OH]' --count
 mossflux exact --smiles data/chembl_37_chemreps.txt.gz --query 'CC(=O)Oc1ccccc1C(=O)O'
 mossflux formula --smiles data/chembl_37_chemreps.txt.gz --query 'C9H8O4'
+```
+
+Similarity search over the same file, with the fingerprints of the server:
+
+```sh
+mossflux similarity --smiles data/chembl_37_chemreps.txt.gz --query 'CC(=O)Oc1ccccc1C(=O)O' --knn 5
 ```
 
 Similarity search over a [chemfp FPS](https://chemfp.com/fps_format/) file.

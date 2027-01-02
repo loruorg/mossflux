@@ -7,4 +7,4 @@ mossflux searches a library of molecules by similarity, SMARTS substructure, exa
 
 To search ChEMBL 37 now, install nothing: read https://mossflux.com/docs/agents.md and send requests to the public demo at https://api.mossflux.com.
 
-To search the user's own file, run `cargo install mossflux-cli && mossflux instructions`, or `docker run --rm loruorg/mossflux instructions`, and follow what it prints.
+To search the user's own file, install the binary with `curl -fsSL https://mossflux.com/install.sh | sh` (on Windows, in PowerShell: `irm https://mossflux.com/install.ps1 | iex`) and run `mossflux instructions`, or run `docker run --rm loruorg/mossflux instructions`. Follow what it prints.

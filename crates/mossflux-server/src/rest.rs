@@ -206,8 +206,18 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Input<T> {
                 .map_err(|e| ApiError::bad_request(e.body_text()))?;
             fields
         } else {
+            // `format` is about the reply, so the request types do not know it.
+            let query = req.uri().query().unwrap_or("");
+            let own: Vec<&str> = query
+                .split('&')
+                .filter(|pair| pair.split('=').next() != Some("format"))
+                .collect();
+            let uri = Uri::builder()
+                .path_and_query(format!("/?{}", own.join("&")))
+                .build()
+                .map_err(|e| ApiError::bad_request(format!("invalid query string: {e}")))?;
             let Query(fields) =
-                Query::try_from_uri(req.uri()).map_err(|e| ApiError::bad_request(e.body_text()))?;
+                Query::try_from_uri(&uri).map_err(|e| ApiError::bad_request(e.body_text()))?;
             fields
         };
         Ok(Input { fields, format })
@@ -243,6 +253,7 @@ pub fn router(engine: Arc<Engine>, cors_origins: &[String]) -> Router {
         .route("/v1/formula", get(formula).post(formula))
         .route("/v1/molecule", get(molecule).post(molecule))
         .route("/mcp", post(mcp_http))
+        .route("/mcp/", post(mcp_http))
         .route("/robots.txt", get(|| async { "User-agent: *\nAllow: /\n" }))
         .route(
             "/llms.txt",
@@ -267,11 +278,19 @@ const ENDPOINTS: [&str; 8] = [
 ];
 const DOCS: &str = "https://mossflux.com/docs/api";
 
-async fn index() -> Json<serde_json::Value> {
+async fn index(State(e): State<Arc<Engine>>) -> Json<serde_json::Value> {
+    let limits = e.limits();
     Json(json!({
         "name": "mossflux",
         "version": env!("CARGO_PKG_VERSION"),
         "endpoints": ENDPOINTS,
+        "limits": {
+            "max_hits": limits.max_hits,
+            "timeout_ms": limits.default_timeout.as_millis() as u64,
+            "max_timeout_ms": limits.max_timeout.as_millis() as u64,
+            "max_concurrent": limits.max_concurrent,
+            "max_query_bytes": limits.max_query_len
+        },
         "docs": DOCS,
         "agents": "https://mossflux.com/docs/agents.md"
     }))
@@ -290,14 +309,16 @@ async fn no_route(uri: Uri) -> impl IntoResponse {
 
 async fn wrong_method(method: Method, uri: Uri) -> impl IntoResponse {
     let allow = match uri.path() {
-        "/mcp" => "POST",
+        "/mcp" | "/mcp/" => "POST",
         "/v1/similarity" | "/v1/substructure" | "/v1/exact" | "/v1/formula" | "/v1/molecule" => {
             "GET, POST"
         }
         _ => "GET",
     };
     let what = match uri.path() {
-        "/mcp" => "this is the MCP endpoint: an MCP client sends it JSON-RPC with POST".to_string(),
+        "/mcp" | "/mcp/" => {
+            "this is the MCP endpoint: an MCP client sends it JSON-RPC with POST".to_string()
+        }
         path => format!("{path} does not take {method}: use {allow}"),
     };
     (

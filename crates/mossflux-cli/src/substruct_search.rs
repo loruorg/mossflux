@@ -28,13 +28,14 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use flate2::read::MultiGzDecoder;
+use mossflux_server::input::NO_MOLECULE;
 use mossflux_substruct::{
     parse_smarts, parse_smiles, FormulaCounts, FormulaIndex, FormulaQuery, QueryOptions,
     SearchError, SearchLimits, SubstructIndex,
 };
 use rayon::prelude::*;
 
-use crate::{fmt_int, write_json, CliError, OutputFormat};
+use crate::{fmt_int, write_json, CliError, FormatArgs, OutputFormat};
 
 /// The corpus flags shared by `substruct`, `exact` and `formula`.
 #[derive(clap::Args)]
@@ -63,9 +64,8 @@ pub struct CorpusArgs {
     /// Worker threads for the build and the search (0 = all cores).
     #[arg(long, default_value_t = 0)]
     pub threads: usize,
-    /// Output format for results on stdout. Diagnostics always go to stderr.
-    #[arg(long, value_enum, default_value = "text")]
-    pub format: OutputFormat,
+    #[command(flatten)]
+    pub format: FormatArgs,
 }
 
 /// Arguments for `mossflux substruct`.
@@ -106,6 +106,9 @@ pub struct ExactArgs {
     /// The molecule to look for, as SMILES. Repeat for several.
     #[arg(short = 'q', long = "query", required = true)]
     pub query: Vec<String>,
+    /// Print only the hit count of each query.
+    #[arg(long, default_value_t = false)]
+    pub count: bool,
     /// Give up on a query after this many seconds. Default: no limit.
     #[arg(long)]
     pub timeout: Option<f64>,
@@ -126,11 +129,11 @@ pub struct FormulaArgs {
 }
 
 /// One molecule row as read from the file.
-struct Row {
+pub(crate) struct Row {
     /// 1-based line number in the file, for error messages.
     line: usize,
     id: String,
-    smiles: String,
+    pub(crate) smiles: String,
 }
 
 /// Which columns hold the id and the SMILES (0-based; `None` id = line number).
@@ -289,92 +292,157 @@ fn read_queries(a: &SubstructArgs) -> Result<Vec<String>, CliError> {
 }
 
 /// Writes the answer to each query of one run, in the format of the run.
-struct Answers<'a> {
+pub(crate) struct Answers<'a> {
     rows: &'a [Row],
     format: OutputFormat,
     /// Hits written per query. `None` writes the count alone.
     limit: Option<usize>,
+    scored: bool,
+}
+
+/// One hit, and one row of the JSON output.
+#[derive(serde::Serialize)]
+struct Hit<'a> {
+    id: &'a str,
+    smiles: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    score: Option<f64>,
+}
+
+#[derive(serde::Serialize)]
+struct Answer<'a> {
+    query: &'a str,
+    count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hits: Option<Vec<Hit<'a>>>,
 }
 
 impl<'a> Answers<'a> {
-    fn new(a: &CorpusArgs, count_only: bool, rows: &'a [Row]) -> Self {
+    pub(crate) fn new(a: &CorpusArgs, count_only: bool, scored: bool, rows: &'a [Row]) -> Self {
         Answers {
             rows,
-            format: a.format,
+            format: a.format.get(),
             limit: (!count_only).then_some(a.limit),
+            scored,
         }
     }
 
-    fn header(&self, out: &mut impl Write) -> Result<(), CliError> {
-        match (self.format, self.limit) {
-            (OutputFormat::Tsv, None) => writeln!(out, "query\thits")?,
-            (OutputFormat::Tsv, Some(_)) => writeln!(out, "query\tid\tsmiles")?,
-            (OutputFormat::Text | OutputFormat::Json, _) => {}
+    pub(crate) fn header(&self, out: &mut impl Write) -> Result<(), CliError> {
+        if self.format == OutputFormat::Tsv {
+            writeln!(
+                out,
+                "{}",
+                match (self.limit, self.scored) {
+                    (None, _) => "query\thits",
+                    (Some(_), false) => "query\tid\tsmiles",
+                    (Some(_), true) => "query\tid\tsmiles\tscore",
+                }
+            )?;
         }
         Ok(())
     }
 
-    /// `hits` are index rows, and `kept` maps them to input rows.
-    fn write(
+    /// `found` has the input row and the score of each of the `count` hits, in
+    /// the order to print.
+    pub(crate) fn write(
         &self,
         out: &mut impl Write,
         query: &str,
-        hits: &[u32],
-        kept: &[usize],
+        count: usize,
+        found: impl Iterator<Item = (usize, Option<f64>)>,
         ms: f64,
     ) -> Result<(), CliError> {
-        let shown = self.limit.map_or(0, |l| hits.len().min(l));
-        let shown_rows = hits[..shown].iter().map(|&h| &self.rows[kept[h as usize]]);
-        let summary = format!(
-            "{} hits for {query} in {ms:.3} ms",
-            fmt_int(hits.len() as u64)
-        );
+        let hits: Vec<Hit<'_>> = found
+            .take(self.limit.unwrap_or(0))
+            .map(|(row, score)| Hit {
+                id: &self.rows[row].id,
+                smiles: &self.rows[row].smiles,
+                score,
+            })
+            .collect();
+        let summary = format!("{} hits for {query} in {ms:.3} ms", fmt_int(count as u64));
         match self.format {
             OutputFormat::Text => {
                 match self.limit {
                     None => writeln!(out, "{summary}")?,
-                    Some(_) => writeln!(out, "{summary} (showing {shown})")?,
+                    Some(_) => writeln!(out, "{summary} (showing {})", hits.len())?,
                 }
-                for r in shown_rows {
-                    writeln!(out, "  {}  {}", r.id, r.smiles)?;
+                for h in hits {
+                    match h.score {
+                        Some(s) => writeln!(out, "  {s:.4}  {}  {}", h.id, h.smiles)?,
+                        None => writeln!(out, "  {}  {}", h.id, h.smiles)?,
+                    }
                 }
             }
             OutputFormat::Tsv => {
                 eprintln!("{summary}");
                 if self.limit.is_none() {
-                    writeln!(out, "{query}\t{}", hits.len())?;
+                    writeln!(out, "{query}\t{count}")?;
                 }
-                for r in shown_rows {
-                    writeln!(out, "{query}\t{}\t{}", r.id, r.smiles)?;
+                for h in hits {
+                    match h.score {
+                        Some(s) => writeln!(out, "{query}\t{}\t{}\t{s}", h.id, h.smiles)?,
+                        None => writeln!(out, "{query}\t{}\t{}", h.id, h.smiles)?,
+                    }
                 }
             }
             OutputFormat::Json => {
-                #[derive(serde::Serialize)]
-                struct Hit<'a> {
-                    id: &'a str,
-                    smiles: &'a str,
-                }
-                #[derive(serde::Serialize)]
-                struct Answer<'a> {
-                    query: &'a str,
-                    count: usize,
-                    #[serde(skip_serializing_if = "Option::is_none")]
-                    hits: Option<Vec<Hit<'a>>>,
-                }
-                let hits_shown = shown_rows.map(|r| Hit {
-                    id: &r.id,
-                    smiles: &r.smiles,
-                });
-                let answer = Answer {
-                    query,
-                    count: hits.len(),
-                    hits: self.limit.is_some().then(|| hits_shown.collect()),
-                };
-                write_json(out, &answer)?;
+                let hits = self.limit.is_some().then_some(hits);
+                write_json(out, &Answer { query, count, hits })?;
             }
         }
         Ok(())
     }
+}
+
+/// Input rows of the index rows `hits`, for [`Answers::write`].
+fn input_rows<'a>(
+    hits: &'a [u32],
+    kept: &'a [usize],
+) -> impl Iterator<Item = (usize, Option<f64>)> + 'a {
+    hits.iter().map(|&h| (kept[h as usize], None))
+}
+
+/// Splits what was read from each row into the rows that parsed and their
+/// values. Reports the others, or fails with `--strict`.
+pub(crate) fn keep_parsed<T>(
+    a: &CorpusArgs,
+    rows: &[Row],
+    parsed: Vec<Option<T>>,
+) -> Result<(Vec<usize>, Vec<T>), CliError> {
+    let mut kept = Vec::with_capacity(rows.len());
+    let mut values = Vec::with_capacity(rows.len());
+    let mut bad: Option<&Row> = None;
+    for (i, v) in parsed.into_iter().enumerate() {
+        match v {
+            Some(v) => {
+                kept.push(i);
+                values.push(v);
+            }
+            None => bad = bad.or(Some(&rows[i])),
+        }
+    }
+    if let Some(r) = bad {
+        let detail = format!(
+            "{} rows did not parse; first is line {} (id {})",
+            fmt_int((rows.len() - kept.len()) as u64),
+            r.line,
+            r.id
+        );
+        if a.strict {
+            return Err(format!("--strict: {detail}").into());
+        }
+        eprintln!("warning: {detail}");
+    }
+    if kept.is_empty() {
+        return Err(NO_MOLECULE.into());
+    }
+    Ok((kept, values))
+}
+
+/// The message for a query SMILES that does not parse.
+pub(crate) fn bad_smiles(q: &str, e: &dyn std::fmt::Display) -> CliError {
+    format!("SMILES {q:?}: {e} (give a SMILES such as CCO, not a compound name)").into()
 }
 
 /// Entry point for `mossflux substruct`.
@@ -382,7 +450,9 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
     // Parse every query before the build, so a typo fails fast.
     let queries = read_queries(&a)?;
     for q in &queries {
-        parse_smarts(q).map_err(|e| format!("SMARTS {q:?}: {e}"))?;
+        parse_smarts(q).map_err(|e| {
+            format!("SMARTS {q:?}: {e} (give a SMARTS such as c1ccccc1, not a compound name)")
+        })?;
     }
     let timeout = seconds(a.timeout)?;
     let opts = QueryOptions {
@@ -391,7 +461,7 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
     };
 
     let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
-    let answers = Answers::new(&a.corpus, a.count, &rows);
+    let answers = Answers::new(&a.corpus, a.count, false, &rows);
     answers.header(out)?;
     for q in &queries {
         let t = Instant::now();
@@ -406,7 +476,7 @@ pub fn run(a: SubstructArgs, out: &mut impl Write) -> Result<(), CliError> {
                 e => format!("SMARTS {q:?}: {e}"),
             })?;
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        answers.write(out, q, &hits, &kept, ms)?;
+        answers.write(out, q, hits.len(), input_rows(&hits, &kept), ms)?;
     }
     Ok(())
 }
@@ -457,6 +527,9 @@ fn build_corpus(
         }
     }
     debug_assert_eq!(kept.len(), idx.len());
+    if kept.is_empty() {
+        return Err(NO_MOLECULE.into());
+    }
     eprintln!(
         "indexed {} molecules in {:.2}s",
         fmt_int(idx.len() as u64),
@@ -466,7 +539,7 @@ fn build_corpus(
 }
 
 /// The worker pool named by `--threads`.
-fn pool(a: &CorpusArgs) -> Result<rayon::ThreadPool, CliError> {
+pub(crate) fn pool(a: &CorpusArgs) -> Result<rayon::ThreadPool, CliError> {
     if a.threads == 0 {
         rayon::ThreadPoolBuilder::new().build()
     } else {
@@ -478,7 +551,7 @@ fn pool(a: &CorpusArgs) -> Result<rayon::ThreadPool, CliError> {
 }
 
 /// Reads the molecule rows and reports the time.
-fn read_file(a: &CorpusArgs) -> Result<Vec<Row>, CliError> {
+pub(crate) fn read_file(a: &CorpusArgs) -> Result<Vec<Row>, CliError> {
     let t = Instant::now();
     let rows = read_rows(a)?;
     eprintln!(
@@ -495,12 +568,12 @@ fn read_file(a: &CorpusArgs) -> Result<Vec<Row>, CliError> {
 pub fn run_exact(a: ExactArgs, out: &mut impl Write) -> Result<(), CliError> {
     // Parse every query before the build, so a typo fails fast.
     for q in &a.query {
-        parse_smiles(q).map_err(|e| format!("SMILES {q:?}: {e}"))?;
+        parse_smiles(q).map_err(|e| bad_smiles(q, &e))?;
     }
     let timeout = seconds(a.timeout)?;
     let (pool, rows, idx, kept) = build_corpus(&a.corpus)?;
 
-    let answers = Answers::new(&a.corpus, false, &rows);
+    let answers = Answers::new(&a.corpus, a.count, false, &rows);
     answers.header(out)?;
     for q in &a.query {
         let t = Instant::now();
@@ -509,7 +582,7 @@ pub fn run_exact(a: ExactArgs, out: &mut impl Write) -> Result<(), CliError> {
             .install(|| idx.exact_search(q, limits))
             .map_err(|e| format!("SMILES {q:?}: {e}"))?;
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        answers.write(out, q, &hits, &kept, ms)?;
+        answers.write(out, q, hits.len(), input_rows(&hits, &kept), ms)?;
     }
     Ok(())
 }
@@ -522,7 +595,13 @@ pub fn run_formula(a: FormulaArgs, out: &mut impl Write) -> Result<(), CliError>
     let queries: Vec<FormulaQuery> = a
         .query
         .iter()
-        .map(|q| FormulaQuery::parse(q).map_err(|e| CliError::from(format!("formula {q:?}: {e}"))))
+        .map(|q| {
+            FormulaQuery::parse(q).map_err(|e| {
+                CliError::from(format!(
+                    "formula {q:?}: {e} (give a formula such as C9H8O4, not a compound name)"
+                ))
+            })
+        })
         .collect::<Result<_, _>>()?;
     let pool = pool(&a.corpus)?;
     let rows = read_file(&a.corpus)?;
@@ -533,30 +612,7 @@ pub fn run_formula(a: FormulaArgs, out: &mut impl Write) -> Result<(), CliError>
             .map(|r| parse_smiles(&r.smiles).ok().map(|g| FormulaCounts::of(&g)))
             .collect()
     });
-    let mut kept = Vec::with_capacity(rows.len());
-    let mut counts = Vec::with_capacity(rows.len());
-    let mut bad: Option<&Row> = None;
-    for (i, c) in parsed.into_iter().enumerate() {
-        match c {
-            Some(c) => {
-                kept.push(i);
-                counts.push(c);
-            }
-            None => bad = bad.or(Some(&rows[i])),
-        }
-    }
-    if let Some(r) = bad {
-        let detail = format!(
-            "{} rows did not parse; first is line {} (id {})",
-            fmt_int((rows.len() - kept.len()) as u64),
-            r.line,
-            r.id
-        );
-        if a.corpus.strict {
-            return Err(format!("--strict: {detail}").into());
-        }
-        eprintln!("warning: {detail}");
-    }
+    let (kept, counts) = keep_parsed(&a.corpus, &rows, parsed)?;
     let index = FormulaIndex::from_counts(counts);
     eprintln!(
         "counted {} molecules in {:.2}s",
@@ -564,13 +620,13 @@ pub fn run_formula(a: FormulaArgs, out: &mut impl Write) -> Result<(), CliError>
         t.elapsed().as_secs_f64()
     );
 
-    let answers = Answers::new(&a.corpus, a.count, &rows);
+    let answers = Answers::new(&a.corpus, a.count, false, &rows);
     answers.header(out)?;
     for (text, q) in a.query.iter().zip(&queries) {
         let t = Instant::now();
         let hits = pool.install(|| index.search(q));
         let ms = t.elapsed().as_secs_f64() * 1e3;
-        answers.write(out, text, &hits, &kept, ms)?;
+        answers.write(out, text, hits.len(), input_rows(&hits, &kept), ms)?;
     }
     Ok(())
 }
@@ -588,7 +644,10 @@ mod tests {
             max_mols: None,
             strict: false,
             threads: 1,
-            format: OutputFormat::Text,
+            format: FormatArgs {
+                format: OutputFormat::Text,
+                json: false,
+            },
         }
     }
 

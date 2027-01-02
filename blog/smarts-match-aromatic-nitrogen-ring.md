@@ -21,6 +21,7 @@ tags:
   - pyridine
   - rdkit
 title: How to match an aromatic nitrogen ring in SMARTS
+updatedDate: "2026-12-31"
 ---
 
 To match an aromatic ring nitrogen in SMARTS, start from `[n]` or `[#7;a]`, which match any aromatic nitrogen. Narrow it with `[nX2]` for pyridine-type nitrogen, `[nH]` for pyrrole-type, and `r5` or `r6` for ring size, as in `[nX2;r6]`. Capital `[N]` matches aliphatic nitrogen only, so it never hits an aromatic ring nitrogen. The [Daylight SMARTS theory manual](https://www.daylight.com/dayhtml/doc/theory/theory.smarts.html) defines these primitives.
@@ -153,7 +154,7 @@ The yes or no for each pattern stays the same across the two imidazole forms. Th
 
 mossflux answers an aromatic-nitrogen SMARTS by running the pattern through a fixed pipeline and returning exactly the rows a brute-force scan returns. You can reach it from the shell or over HTTP.
 
-To use the CLI, install from source with Rust 1.95 or later: `RUSTFLAGS="-C target-cpu=native" cargo install --git https://github.com/loruorg/mossflux mossflux-cli`. There are no prebuilt binaries and no Python bindings.
+To use the CLI, [install a prebuilt binary](https://mossflux.com/docs/#install-the-cli), or build it with Rust 1.95 or later: `RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli`. There are no Python bindings.
 
 Then run `mossflux substruct` on your SMILES file with the pattern `[nX2;r6]`, which selects pyridine-type nitrogen in six-membered rings. Take the argument order and flags from the [mossflux CLI docs](https://mossflux.com/docs/cli).
 
@@ -205,7 +206,7 @@ Start with `[nX2;r6]` on your own SMILES file and check its hits by hand against
 
 Before you load the library, canonicalise salts and N-H tautomers such as imidazole, and set a timeout for any pattern you didn't write.
 
-Install from source with `cargo install --git`. The code is free and open source under MIT OR Apache-2.0.
+Install from source with `cargo install mossflux-cli`. The code is free and open source under MIT OR Apache-2.0.
 
 [Run it on your library](https://mossflux.com/#get), and read the [mossflux docs](https://mossflux.com/docs/) for the CLI, the API and the design.
 

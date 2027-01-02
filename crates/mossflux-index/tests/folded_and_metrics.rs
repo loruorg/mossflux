@@ -61,9 +61,8 @@ fn folded_ignores_spare_high_bits() {
 fn folded_search_equiv_to_manual_fold() {
     // Folding then searching must match independently OR-folding then searching,
     // across non-divisor widths and the full-Tanimoto path (linear).
-    let nbits = 2048;
     let n = 400;
-    for &new in &[256usize, 166] {
+    for &(nbits, new) in &[(2048, 256), (2048, 166), (257, 128), (511, 192), (65, 64)] {
         let arena = Arena::synthetic(n, nbits, 0.02, 7);
         let nw = lanes_for_bits(nbits);
         let mut flat = vec![0u64; n * nw];
@@ -76,6 +75,9 @@ fn folded_search_equiv_to_manual_fold() {
             (0..n).map(|i| i.to_string()).collect(),
         );
         let folded = arena.folded(new);
+        for i in 0..n {
+            assert_eq!(folded.row(i), manual.row(i), "{nbits} to {new}, row {i}");
+        }
         let q = folded.row(3).to_vec();
         for &t in &[0.3_f64, 0.6, 0.8] {
             let mut s1: Vec<f64> = folded
@@ -149,6 +151,31 @@ fn brute_knn(arena: &Arena, query: &[u64], k: usize) -> Vec<(u32, u64)> {
     all.sort_by(|x, y| y.1.total_cmp(&x.1).then(x.0.cmp(&y.0)));
     all.truncate(k);
     all.into_iter().map(|(i, s)| (i, s.to_bits())).collect()
+}
+
+#[test]
+fn knn_matches_full_sort_across_bin_and_width_boundaries() {
+    // For query 0b11, rows 0b01 and 0b1111 both score 1/2. Smaller
+    // popcounts win even if the heap already contains the other row.
+    for width in [7, 256, 2048] {
+        let mut flat = Vec::new();
+        for word in [15, 1, 0, 2, 3, 7, 15, 1, 12, 8, 3] {
+            flat.push(word);
+            flat.resize(flat.len() + lanes_for_bits(width) - 1, 0);
+        }
+        let arena = Arena::build(width, flat, vec![String::new(); 11]);
+        for bits in [&[0, 1][..], &[0, 1, 2, 3], &[6]] {
+            let query = packed(bits, width);
+            for k in (0..=arena.len()).chain([usize::MAX]) {
+                let got: Vec<_> = arena
+                    .search_knn(&query, k)
+                    .into_iter()
+                    .map(|h| (h.index, h.score.to_bits()))
+                    .collect();
+                assert_eq!(got, brute_knn(&arena, &query, k), "width={width}, k={k}");
+            }
+        }
+    }
 }
 
 #[test]

@@ -205,8 +205,10 @@ fn help_lists_exactly_the_real_subcommands() {
             "info".to_string(),
             "instructions".to_string(),
             "mcp".to_string(),
+            "ready".to_string(),
             "search".to_string(),
             "serve".to_string(),
+            "similarity".to_string(),
             "substruct".to_string(),
             "substruct-bench".to_string(),
             "tanimoto".to_string(),
@@ -366,6 +368,39 @@ fn search_returns_the_hand_computed_hit_set() {
         lines[1..],
         ["  1.0000  A", "  0.2500  C", "  0.1250  B", "  0.0667  D"]
     );
+}
+
+#[test]
+fn limited_search_keeps_exact_counts_and_ties() {
+    let f = TempFile::new(
+        "limited",
+        "#num_bits=8\n0f\tD\n01\tA\n02\tB\n03\tC\n00\tZ\n",
+    );
+    // D, A and B all score 1/2. Popcount then input position puts A first.
+    for (option, value, query, limit, total, expected) in [
+        ("-t", "0.5", "03", "2", 4, "C\t1\nA\t0.5\n"),
+        ("-t", "0", "03", "0", 5, ""),
+        ("-k", "10", "03", "2", 5, "C\t1\nA\t0.5\n"),
+        ("-k", "4", "03", "0", 4, ""),
+        ("-k", "4", "00", "2", 0, ""),
+    ] {
+        let out = run(&[
+            "search",
+            "-f",
+            f.str(),
+            "--query",
+            query,
+            option,
+            value,
+            "--limit",
+            limit,
+            "--format",
+            "tsv",
+        ]);
+        assert!(out.status.success(), "{}", stderr_of(&out));
+        assert!(stderr_of(&out).contains(&format!("{total} hits in ")));
+        assert_eq!(stdout_of(&out), format!("id\tscore\n{expected}"));
+    }
 }
 
 #[test]
@@ -939,4 +974,168 @@ fn help_sends_agents_to_the_guide() {
         help.contains("For agents: run `mossflux instructions` first."),
         "{help}"
     );
+}
+
+/// An MCP client starts the binary, writes a line and waits for the answer.
+#[test]
+fn mcp_over_stdio_answers_and_ends_with_its_input() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+
+    let f = TempFile::with_ext("mcp", "smi", LIBRARY);
+    let mut child = Command::new(bin())
+        .args(["mcp", "--db", f.str()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let stdout = BufReader::new(child.stdout.take().unwrap());
+    // Read on another thread, so that a server that is silent fails the test
+    // and does not hang it.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in stdout.lines() {
+            if tx.send(line.unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    let mut ask = |message: &str| {
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+        rx.recv_timeout(std::time::Duration::from_secs(60))
+    };
+    let hello = ask(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
+    );
+    let found = ask(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"exact_search","arguments":{"smiles":"OCC"}}}"#,
+    );
+    drop(stdin);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let status = loop {
+        match child.try_wait().unwrap() {
+            Some(status) => break Some(status),
+            None if std::time::Instant::now() > deadline => break None,
+            None => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    };
+    if status.is_none() {
+        child.kill().unwrap();
+    }
+    assert!(hello
+        .unwrap()
+        .contains("\"protocolVersion\":\"2025-06-18\""));
+    assert!(found.unwrap().contains("ethanol"));
+    assert!(status.expect("still runs after its input closed").success());
+}
+
+/// Every score comes from a scan here, so a pruned row would show.
+#[test]
+fn similarity_equals_a_scan_of_the_file() {
+    use mossflux_index::Metric;
+    use mossflux_substruct::{fingerprint::ecfp4, parse_smiles};
+
+    let f = TempFile::with_ext("similarity", "smi", LIBRARY);
+    let query = "CC(=O)Oc1ccccc1C(=O)OC";
+    let fp = |s: &str| ecfp4(&parse_smiles(s).unwrap());
+    let q = fp(query);
+    let mut want: Vec<(f64, &str, &str)> = LIBRARY
+        .lines()
+        .map(|l| {
+            let (smiles, id) = l.trim().split_once(' ').unwrap();
+            let t = fp(smiles);
+            let (a, b) = (mossflux_core::popcount(&q), mossflux_core::popcount(&t));
+            let c = mossflux_core::intersection_popcount(&q, &t);
+            (Metric::Tanimoto.score(a, b, c), id, smiles)
+        })
+        .collect();
+    want.sort_by(|x, y| y.0.total_cmp(&x.0));
+    let row =
+        |(score, id, smiles): &(f64, &str, &str)| format!("{query}\t{id}\t{smiles}\t{score}\n");
+    let search = |flags: &[&str]| {
+        let mut args = vec![
+            "similarity",
+            "--smiles",
+            f.str(),
+            "--query",
+            query,
+            "--format",
+            "tsv",
+        ];
+        args.extend(flags);
+        let out = run(&args);
+        assert!(out.status.success(), "{}", stderr_of(&out));
+        stdout_of(&out)
+    };
+    let table = |rows: &[(f64, &str, &str)]| {
+        format!(
+            "query\tid\tsmiles\tscore\n{}",
+            rows.iter().map(row).collect::<String>()
+        )
+    };
+    assert_eq!(search(&["--knn", "2"]), table(&want[..2]));
+    // Aspirin alone is above 0.5. With both flags, both hold.
+    assert!(want[0].0 > 0.5 && want[1].0 < 0.5, "{want:?}");
+    assert_eq!(search(&["--threshold", "0.5"]), table(&want[..1]));
+    assert_eq!(
+        search(&["--knn", "2", "--threshold", "0.5"]),
+        table(&want[..1])
+    );
+}
+
+#[test]
+fn json_and_count_work_for_exact() {
+    let f = TempFile::with_ext("exact-count", "smi", LIBRARY);
+    let out = run(&[
+        "exact",
+        "--smiles",
+        f.str(),
+        "--query",
+        "OCC",
+        "--count",
+        "--json",
+    ]);
+    assert_eq!(stdout_of(&out), "{\"query\":\"OCC\",\"count\":1}\n");
+}
+
+/// A comma-separated file must not look like a library without hits.
+#[test]
+fn a_file_without_a_molecule_is_an_error() {
+    let f = TempFile::with_ext("comma", "csv", "smiles,name\nCCO,ethanol\nCCN,ethylamine\n");
+    for (command, query) in [
+        ("exact", "CCO"),
+        ("formula", "C2H6O"),
+        ("similarity", "CCO"),
+    ] {
+        let out = run(&[command, "--smiles", f.str(), "--query", query, "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{command}");
+        assert_eq!(stdout_of(&out), "", "{command}");
+        assert!(
+            stderr_of(&out).contains("not a comma"),
+            "{command}: {}",
+            stderr_of(&out)
+        );
+    }
+}
+
+#[test]
+fn a_name_is_not_a_query() {
+    let f = TempFile::with_ext("name", "smi", LIBRARY);
+    for (command, flag) in [
+        ("exact", "--query"),
+        ("similarity", "--query"),
+        ("formula", "--query"),
+        ("substruct", "--smarts"),
+    ] {
+        let out = run(&[command, "--smiles", f.str(), flag, "ibuprofen"]);
+        assert!(!out.status.success());
+        assert!(
+            stderr_of(&out).contains("not a compound name"),
+            "{command}: {}",
+            stderr_of(&out)
+        );
+    }
 }

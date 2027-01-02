@@ -9,9 +9,9 @@ mossflux is free and open source. There is no paid plan, no account and no API k
 | Data | Any SMILES file | ChEMBL 37, 2,896,304 molecules |
 | License | MIT or Apache-2.0, at your option | The answers hold ChEMBL data: CC BY-SA 3.0 |
 | Searches at a time | 4 by default. You set the limit | 4. More searches wait |
-| Hits per request | 10,000 by default. You set the limit | 10,000 |
-| Time per search | 10 s by default, 60 s at most. You set both | 10 s by default, 60 s at most |
-| Start | [`docker run` or `cargo install`](../../docs/README.md) | [`curl https://api.mossflux.com`](../../docs/README.md#try-the-demo) |
+| Hits per request | 10,000 by default. You set the limit | 1,000 |
+| Time per search | 10 s by default, 60 s at most. You set both | 10 s by default, 15 s at most |
+| Start | [Docker or one install command](../../docs/README.md) | [`curl https://api.mossflux.com`](../../docs/README.md#try-the-demo) |
 
 The demo has no promise of uptime. Please do not use it for bulk searches: run your own server.
 

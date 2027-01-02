@@ -86,16 +86,18 @@ pub struct FingerprintInfo {
 
 /// A similarity request.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SimilarityRequest {
     /// Database name; the first database when absent.
     #[serde(default)]
     pub db: Option<String>,
     /// Query molecule.
     pub smiles: String,
-    /// Tanimoto threshold in `(0, 1]`. Default 0.7. Ignored when `k` is set.
+    /// Score threshold in `(0, 1]`. Default 0.7, or none when `k` is set.
     #[serde(default)]
     pub threshold: Option<f64>,
-    /// Return the `k` nearest molecules instead of a threshold search.
+    /// Return the `k` nearest molecules. With `threshold`, only those of them
+    /// at or above it.
     #[serde(default)]
     pub k: Option<usize>,
     /// Maximum hits returned; `count` is always exact.
@@ -119,6 +121,7 @@ pub struct SimilarityRequest {
 
 /// A substructure request.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SubstructureRequest {
     /// Database name; the first database when absent.
     #[serde(default)]
@@ -144,6 +147,7 @@ pub struct SubstructureRequest {
 
 /// An exact-structure request.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExactRequest {
     /// Database name; the first database when absent.
     #[serde(default)]
@@ -163,6 +167,7 @@ pub struct ExactRequest {
 
 /// A molecular-formula request.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FormulaRequest {
     /// Database name; the first database when absent.
     #[serde(default)]
@@ -177,11 +182,26 @@ pub struct FormulaRequest {
     pub offset: Option<usize>,
 }
 
+/// A lookup of one stored molecule.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookupRequest {
+    /// Database name; the first database when absent.
+    #[serde(default)]
+    pub db: Option<String>,
+    /// The id. Upper and lower case differ.
+    pub id: String,
+}
+
 /// A molecule request.
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MoleculeRequest {
     /// The molecule.
     pub smiles: String,
+    /// Also return the similarity fingerprint. Default false.
+    #[serde(default)]
+    pub fingerprint: Option<bool>,
 }
 
 /// A similarity hit.
@@ -207,6 +227,8 @@ pub struct Hit {
 /// Similarity response.
 #[derive(Clone, Debug, Serialize)]
 pub struct SimilarityResponse {
+    /// The query as the server read it.
+    pub query: String,
     /// Coefficient used, as asked for.
     pub metric: &'static str,
     /// Hits, best first.
@@ -224,6 +246,8 @@ pub struct SimilarityResponse {
 /// Exact-structure and formula response.
 #[derive(Clone, Debug, Serialize)]
 pub struct MatchResponse {
+    /// The query as the server read it.
+    pub query: String,
     /// Hits in row order.
     pub hits: Vec<Hit>,
     /// Exact number of matches.
@@ -237,6 +261,8 @@ pub struct MatchResponse {
 /// Substructure response.
 #[derive(Clone, Debug, Serialize)]
 pub struct SubstructureResponse {
+    /// The query as the server read it.
+    pub query: String,
     /// Hits in row order.
     pub hits: Vec<Hit>,
     /// Exact number of matches.
@@ -268,6 +294,10 @@ pub struct MoleculeResponse {
     pub aromatic_atoms: u32,
     /// Bits set in the similarity fingerprint.
     pub fingerprint_bits_set: u32,
+    /// The similarity fingerprint in hex, byte order of the FPS format. Only
+    /// when the request asks for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// An indexed database.
@@ -284,24 +314,41 @@ pub struct Database {
     build: Duration,
 }
 
-/// Clients often send a compound name where a structure is due.
-const NOT_A_NAME: &str = "give a structure such as CCO, not a compound name";
+/// What to do about a query that does not parse. Clients often send a compound
+/// name where a structure is due, or a `+` that the URL turned into a space.
+#[must_use]
+pub fn advice(query: &str, example: &str) -> String {
+    if query.trim().contains(' ') {
+        "it has a space: in a URL, write + as %2B".to_string()
+    } else {
+        format!("give {example}, not a compound name")
+    }
+}
+
+fn invalid(what: &str, query: &str, example: &str, e: &dyn std::fmt::Display) -> ApiError {
+    ApiError::bad_request(format!("invalid {what}: {e} ({})", advice(query, example)))
+}
 
 /// Parses a query SMILES into a perceived graph.
 pub(crate) fn parse_query_smiles(smiles: &str) -> ApiResult<MolGraph> {
-    parse_smiles(smiles)
-        .map_err(|e| ApiError::bad_request(format!("invalid SMILES: {e} ({NOT_A_NAME})")))
+    parse_smiles(smiles).map_err(|e| invalid("SMILES", smiles, "a SMILES such as CCO", &e))
 }
 
 impl Database {
     /// Reads and indexes `spec`.
     ///
     /// # Errors
-    /// I/O or layout errors from the file.
+    /// I/O or layout errors from the file, or no row that is a molecule.
     pub fn load(spec: &DbSpec) -> std::io::Result<Database> {
         let rows = input::read_rows(&spec.path, spec.columns, spec.max_mols)?;
         let total = rows.len();
         let (db, _) = Self::build(&spec.name, rows.into_iter().map(|r| (r.id, r.smiles)));
+        if db.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                input::NO_MOLECULE,
+            ));
+        }
         tracing::info!(
             db = %spec.name,
             molecules = db.len(),
@@ -450,7 +497,7 @@ impl Database {
         self.ids.iter().position(|x| &**x == id).map(|i| i as u32)
     }
 
-    /// Exact Tanimoto search. `limit` caps the returned hits only.
+    /// Exact similarity search. Paging does not affect the count.
     ///
     /// # Errors
     /// A bad SMILES or threshold.
@@ -464,33 +511,51 @@ impl Database {
         limit: usize,
     ) -> ApiResult<SimilarityResponse> {
         let start = Instant::now();
+        if threshold.is_some_and(|t| !(t > 0.0 && t <= 1.0)) {
+            return Err(ApiError::bad_request(
+                "threshold must be above 0 and at most 1",
+            ));
+        }
         let fp = fingerprint::ecfp4(&parse_query_smiles(smiles)?);
         let qpop = mossflux_core::popcount(&fp);
-        let (mut hits, scanned) = match k {
+        let input_row = |row: u32| self.arena_rows[row as usize];
+        let (count, hits, scanned) = match k {
             Some(k) => {
-                let hits = self.arena.search_knn_with(&fp, k, metric);
+                // Select all k by exact rank before filtering. The display order
+                // breaks score ties by input row, which can differ from arena order.
+                let mut hits = self.arena.search_knn_with(&fp, k, metric);
                 let kth = hits.last().map_or(1.0, |h| h.score);
-                (
-                    hits,
+                let scanned =
                     self.arena
-                        .band_candidate_count_with(qpop, kth.max(f64::MIN_POSITIVE), metric),
-                )
+                        .band_candidate_count_with(qpop, kth.max(f64::MIN_POSITIVE), metric);
+                if let Some(t) = threshold {
+                    hits.retain(|h| h.score >= t);
+                }
+                hits.sort_unstable_by(|a, b| {
+                    b.score
+                        .total_cmp(&a.score)
+                        .then_with(|| input_row(a.index).cmp(&input_row(b.index)))
+                });
+                (hits.len(), hits, scanned)
             }
             None => {
                 let t = threshold.unwrap_or(0.7);
-                if !(t > 0.0 && t <= 1.0) {
-                    return Err(ApiError::bad_request("threshold must be in (0, 1]"));
-                }
-                let hits = self.arena.search_threshold_with(&fp, t, metric);
-                (hits, self.arena.band_candidate_count_with(qpop, t, metric))
+                let end = if limit == 0 || offset >= self.len() {
+                    0
+                } else {
+                    offset.saturating_add(limit)
+                };
+                let (count, hits) = self
+                    .arena
+                    .search_threshold_top_by(&fp, t, metric, end, input_row);
+                (
+                    count,
+                    hits,
+                    self.arena.band_candidate_count_with(qpop, t, metric),
+                )
             }
         };
-        hits.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then(self.arena_rows[a.index as usize].cmp(&self.arena_rows[b.index as usize]))
-        });
-        let count = hits.len() as u64;
+        let count = count as u64;
         let hits = hits
             .iter()
             .skip(offset)
@@ -505,6 +570,7 @@ impl Database {
             })
             .collect();
         Ok(SimilarityResponse {
+            query: smiles.to_string(),
             metric: metric.name(),
             hits,
             count,
@@ -532,7 +598,7 @@ impl Database {
         let screened = self
             .substruct
             .screen_query_with_options(smarts, opts)
-            .map_err(|e| ApiError::bad_request(format!("invalid SMARTS: {e}")))?;
+            .map_err(|e| invalid("SMARTS", smarts, "a SMARTS such as c1ccccc1", &e))?;
         let n_screened = screened.rows().len() as u64;
         let rows = self
             .substruct
@@ -554,6 +620,7 @@ impl Database {
             })
             .collect();
         Ok(SubstructureResponse {
+            query: smarts.to_string(),
             hits,
             count: rows.len() as u64,
             took_us: start.elapsed().as_micros() as u64,
@@ -583,9 +650,9 @@ impl Database {
             .exact_search(smiles, SearchLimits::timeout(timeout))
             .map_err(|e| match e {
                 ExactError::Timeout => ApiError::timeout(timeout),
-                e => ApiError::bad_request(format!("invalid molecule: {e} ({NOT_A_NAME})")),
+                e => invalid("SMILES", smiles, "a SMILES such as CCO", &e),
             })?;
-        Ok(self.rows_response(&rows, offset, limit, start))
+        Ok(self.rows_response(smiles, &rows, offset, limit, start))
     }
 
     /// The molecules whose formula matches the pattern `query`.
@@ -595,14 +662,15 @@ impl Database {
     pub fn formula(&self, query: &str, offset: usize, limit: usize) -> ApiResult<MatchResponse> {
         let start = Instant::now();
         let q = FormulaQuery::parse(query)
-            .map_err(|e| ApiError::bad_request(format!("invalid formula: {e}")))?;
+            .map_err(|e| invalid("formula", query, "a formula such as C9H8O4", &e))?;
         let rows = self.formula.search(&q);
-        Ok(self.rows_response(&rows, offset, limit, start))
+        Ok(self.rows_response(query, &rows, offset, limit, start))
     }
 
     /// Packs a row list into the reply shared by exact and formula search.
     fn rows_response(
         &self,
+        query: &str,
         rows: &[u32],
         offset: usize,
         limit: usize,
@@ -621,6 +689,7 @@ impl Database {
             })
             .collect();
         MatchResponse {
+            query: query.to_string(),
             hits,
             count: rows.len() as u64,
             took_us: start.elapsed().as_micros() as u64,
@@ -633,8 +702,8 @@ impl Database {
 ///
 /// # Errors
 /// A bad SMILES.
-pub fn molecule(smiles: &str) -> ApiResult<MoleculeResponse> {
-    let g = parse_query_smiles(smiles)?;
+pub fn molecule(req: &MoleculeRequest) -> ApiResult<MoleculeResponse> {
+    let g = parse_query_smiles(&req.smiles)?;
     let heavy = g.element.iter().filter(|&&z| z != 1).count();
     let aromatic = (0..g.atom_count() as u32)
         .filter(|&i| g.is_aromatic(i))
@@ -650,7 +719,16 @@ pub fn molecule(smiles: &str) -> ApiResult<MoleculeResponse> {
         rings: (g.bond_count() + components).saturating_sub(g.atom_count()) as u32,
         aromatic_atoms: aromatic as u32,
         fingerprint_bits_set: mossflux_core::popcount(&fp),
+        fingerprint: req.fingerprint.unwrap_or(false).then(|| fps_hex(&fp)),
     })
+}
+
+/// A packed fingerprint as an FPS file writes it: hex, lowest byte first.
+fn fps_hex(fp: &[u64]) -> String {
+    fp.iter()
+        .flat_map(|lane| lane.to_le_bytes())
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Connected components.

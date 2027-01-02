@@ -49,3 +49,10 @@ test('the 307 of the asset layer becomes a 308', async () => {
   assert.equal(response.status, 308);
   assert.equal(response.headers.get('location'), '/privacy');
 });
+
+test('an MCP request to the website goes to the MCP server', async () => {
+  const request = new Request('https://mossflux.com/mcp', { method: 'POST', body: '{}' });
+  const response = await worker.fetch(request, { ASSETS: { fetch: async () => new Response('file') } }, { waitUntil: () => {} });
+  assert.equal(response.status, 308);
+  assert.equal(response.headers.get('location'), 'https://api.mossflux.com/mcp');
+});

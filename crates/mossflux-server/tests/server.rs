@@ -134,6 +134,89 @@ fn similarity_equals_brute_force() {
     }
 }
 
+#[test]
+fn similarity_limit_preserves_count_scan_and_input_order() {
+    let rows = CORPUS
+        .iter()
+        .cycle()
+        .take(CORPUS.len() * 5)
+        .enumerate()
+        .map(|(i, s)| (format!("M{i}"), (*s).to_string()));
+    let (db, _) = Database::build("ties", rows);
+    let fp = ecfp4(&parse_smiles("CCO").unwrap());
+    let a = popcount(&fp);
+    for metric in [
+        Metric::Tanimoto,
+        Metric::Dice,
+        Metric::Cosine,
+        Metric::tversky(900, 100).unwrap(),
+    ] {
+        let mut ranked = Vec::new();
+        for row in 0..db.len() as u32 {
+            let (id, smiles) = db.molecule(row);
+            let bits = ecfp4(&parse_smiles(smiles).unwrap());
+            let b = popcount(&bits);
+            let c = intersection_popcount(&fp, &bits);
+            let score = if metric == Metric::Tanimoto {
+                tanimoto(&fp, &bits)
+            } else {
+                metric.score(a, b, c)
+            };
+            ranked.push((id, score, b, row, metric.order_key(a, b, c)));
+        }
+        // kNN selects by exact rank. The page then uses score and input order.
+        ranked.sort_by(|x, y| {
+            let ((xn, xd), (yn, yd)) = (x.4, y.4);
+            (yn * xd)
+                .cmp(&(xn * yd))
+                .then(x.2.cmp(&y.2))
+                .then(x.3.cmp(&y.3))
+        });
+        for (k, threshold) in [
+            (None, Some(0.01)),
+            (Some(0), None),
+            (Some(17), None),
+            (Some(100), None),
+            (Some(17), Some(0.5)),
+            (Some(100), Some(0.01)),
+        ] {
+            let mut want = ranked.clone();
+            want.truncate(k.unwrap_or(usize::MAX));
+            if let Some(t) = threshold {
+                want.retain(|r| r.1 >= t);
+            }
+            want.sort_by(|x, y| y.1.total_cmp(&x.1).then(x.3.cmp(&y.3)));
+            let scanned = db
+                .similarity("CCO", threshold, k, metric, 0, usize::MAX)
+                .unwrap()
+                .scanned;
+            for offset in [0, 2, 8, db.len(), usize::MAX] {
+                for limit in [0, 1, 3, 7, 17, usize::MAX] {
+                    let result = db
+                        .similarity("CCO", threshold, k, metric, offset, limit)
+                        .unwrap();
+                    assert_eq!(result.count, want.len() as u64);
+                    assert_eq!(result.scanned, scanned);
+                    let got: Vec<_> = result
+                        .hits
+                        .iter()
+                        .map(|h| (h.id.as_str(), h.score))
+                        .collect();
+                    assert_eq!(
+                        got,
+                        want.iter()
+                            .skip(offset)
+                            .take(limit)
+                            .map(|r| (r.0, r.1))
+                            .collect::<Vec<_>>(),
+                        "{metric:?} k={k:?} threshold={threshold:?} offset={offset} limit={limit}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 async fn call(
     engine: &Arc<Engine>,
     method: &str,
@@ -336,11 +419,15 @@ async fn grpc_roundtrip() {
         .unwrap_err();
     assert_eq!(err.code(), tonic::Code::InvalidArgument);
     let m = client
-        .molecule(pb::MoleculeRequest { smiles: "O".into() })
+        .molecule(pb::MoleculeRequest {
+            smiles: "O".into(),
+            fingerprint: true,
+        })
         .await
         .unwrap()
         .into_inner();
     assert_eq!(m.formula, "H2O");
+    assert_eq!(m.fingerprint.len(), 512);
 }
 
 /// Every coefficient must reach the server and come back named, and the scores
@@ -565,6 +652,52 @@ async fn new_mcp_tools_answer() {
     }
 }
 
+/// The fingerprint a client gets must give the score that the search gives.
+#[tokio::test]
+async fn molecule_fingerprint_reproduces_the_search_score() {
+    let e = engine();
+    let fingerprint = |smiles: String| {
+        let e = e.clone();
+        async move {
+            let body = json!({"smiles": smiles, "fingerprint": true});
+            let (s, v) = call(&e, "POST", "/v1/molecule", Some(body)).await;
+            assert_eq!(s, StatusCode::OK);
+            let hex = v["fingerprint"].as_str().unwrap().to_string();
+            let bytes: Vec<u8> = (0..hex.len() / 2)
+                .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+                .collect();
+            let set: u32 = bytes.iter().map(|b| b.count_ones()).sum();
+            assert_eq!(v["fingerprint_bits_set"], set);
+            bytes
+        }
+    };
+    let (_, hits) = call(
+        &e,
+        "POST",
+        "/v1/similarity",
+        Some(json!({"smiles": "CC(=O)Oc1ccccc1C(=O)O", "k": 5})),
+    )
+    .await;
+    let query = fingerprint("CC(=O)Oc1ccccc1C(=O)O".into()).await;
+    for hit in hits["hits"].as_array().unwrap() {
+        let other = fingerprint(hit["smiles"].as_str().unwrap().into()).await;
+        let both: u32 = query
+            .iter()
+            .zip(&other)
+            .map(|(a, b)| (a & b).count_ones())
+            .sum();
+        let any: u32 = query
+            .iter()
+            .zip(&other)
+            .map(|(a, b)| (a | b).count_ones())
+            .sum();
+        assert_eq!(hit["score"], f64::from(both) / f64::from(any));
+    }
+
+    let (_, plain) = call(&e, "GET", "/v1/molecule?smiles=CCO", None).await;
+    assert!(plain.get("fingerprint").is_none());
+}
+
 /// Sends one MCP message over HTTP with the given headers.
 async fn mcp_post(headers: &[(&str, &str)], body: Value) -> (StatusCode, Value) {
     let app = mossflux_server::rest::router(engine(), &[]);
@@ -691,7 +824,7 @@ async fn mcp_refuses_what_it_cannot_serve() {
     .await;
     assert_eq!(v["result"]["isError"], true);
     let text = v["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("\"top_k\"") && text.contains("k, "), "{text}");
+    assert!(text.contains("`top_k`") && text.contains("`k`"), "{text}");
 }
 
 /// A client that reads only the body must learn what to change.
@@ -703,6 +836,29 @@ async fn every_rest_error_is_json_that_says_what_to_change() {
         ("DELETE", "/v1/exact", None, 405, "use GET, POST"),
         ("GET", "/mcp", None, 405, "POST"),
         ("GET", "/v1/exact?smile=CCO", None, 400, "smiles"),
+        ("GET", "/v1/similarity?smiles=CCO&top_k=3", None, 400, "`k`"),
+        ("GET", "/v1/exact?smiles=[NH4+]", None, 400, "%2B"),
+        (
+            "GET",
+            "/v1/substructure?smarts=indole",
+            None,
+            400,
+            "not a compound name",
+        ),
+        (
+            "GET",
+            "/v1/formula?formula=water",
+            None,
+            400,
+            "not a compound name",
+        ),
+        (
+            "GET",
+            "/v1/similarity?smiles=CCO&k=0",
+            None,
+            400,
+            "from 1 to 10000",
+        ),
         ("GET", "/v1/exact?smiles=CCO&format=xml", None, 400, "tsv"),
         (
             "GET",
@@ -744,4 +900,100 @@ async fn every_rest_error_is_json_that_says_what_to_change() {
     assert!(v.as_str().unwrap().starts_with("User-agent: *"));
     let (s, _) = call(&e, "GET", "/llms.txt", None).await;
     assert_eq!(s, StatusCode::PERMANENT_REDIRECT);
+}
+
+#[tokio::test]
+async fn a_reply_names_the_query_and_the_server_its_limits() {
+    let e = engine();
+    // An unencoded `#` ends the query string: the reply shows what arrived.
+    for (uri, query) in [
+        ("/v1/exact?smiles=CCO", "CCO"),
+        ("/v1/similarity?smiles=CC%23N", "CC#N"),
+        ("/v1/substructure?smarts=C&format=json", "C"),
+        ("/v1/formula?format=json&formula=C2H6O", "C2H6O"),
+    ] {
+        let (s, v) = call(&e, "GET", uri, None).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {v}");
+        assert_eq!(v["query"], query);
+    }
+    let (_, v) = call(&e, "GET", "/", None).await;
+    assert_eq!(v["limits"]["max_hits"], 10_000);
+    assert_eq!(v["limits"]["max_timeout_ms"], 60_000);
+}
+
+#[test]
+fn k_with_a_threshold_applies_both() {
+    let db = database();
+    let q = "CC(=O)Oc1ccccc1C(=O)O";
+    let near = db
+        .similarity(q, None, Some(5), Metric::Tanimoto, 0, 5)
+        .unwrap();
+    let cut = near.hits[2].score;
+    let both = db
+        .similarity(q, Some(cut), Some(5), Metric::Tanimoto, 0, 5)
+        .unwrap();
+    let want: Vec<&str> = near
+        .hits
+        .iter()
+        .filter(|h| h.score >= cut)
+        .map(|h| h.id.as_str())
+        .collect();
+    let got: Vec<&str> = both.hits.iter().map(|h| h.id.as_str()).collect();
+    assert_eq!(got, want);
+    assert_eq!(both.count as usize, want.len());
+    assert!(want.len() < 5);
+}
+
+/// site/openapi.json describes this server: each example works, each reply has
+/// only the fields it names, and the server knows each field of a request.
+#[tokio::test]
+async fn the_openapi_file_describes_the_server() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/openapi.json");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return; // the published crate has no website
+    };
+    let api: Value = serde_json::from_str(&text).unwrap();
+    let e = engine();
+    let mut checked = 0;
+    for (path, methods) in api["paths"].as_object().unwrap() {
+        let Some(post) = methods.get("post") else {
+            continue;
+        };
+        let body = &post["requestBody"]["content"]["application/json"];
+        let (s, reply) = call(&e, "POST", path, Some(body["example"].clone())).await;
+        assert_eq!(s, StatusCode::OK, "{path}: {reply}");
+        let name = post["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+            .as_str()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap();
+        let named = api["components"]["schemas"][name]["properties"]
+            .as_object()
+            .unwrap();
+        for field in reply.as_object().unwrap().keys() {
+            assert!(
+                named.contains_key(field),
+                "{path}: the file does not name {field}"
+            );
+        }
+
+        let (_, refusal) = call(&e, "POST", path, Some(json!({"no_such_field": 1}))).await;
+        let refusal = refusal["error"].as_str().unwrap();
+        let fields = body["schema"]["properties"].as_object().unwrap();
+        for field in fields.keys() {
+            assert!(
+                refusal.contains(&format!("`{field}`")),
+                "{path}: {field}: {refusal}"
+            );
+        }
+        // The refusal names the unknown field and each known one, in backticks.
+        assert_eq!(
+            refusal.matches('`').count() / 2,
+            fields.len() + 1,
+            "{path}: {refusal}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 5);
 }
