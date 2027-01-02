@@ -280,5 +280,6 @@ grpcurl -plaintext -import-path crates/mossflux-server/proto -proto mossflux.pro
 | `--max-timeout` | `MOSSFLUX_MAX_TIMEOUT` | 60 s |
 | `--max-concurrent` | `MOSSFLUX_MAX_CONCURRENT` | 4 searches at once; more wait |
 
-Queries are limited to 4,096 bytes and request bodies to 64 KiB. The parser
-limits for SMILES and SMARTS are in [Design](design.md#limits-and-deadlines).
+Queries are limited to 4,096 bytes and request bodies to 64 KiB. An MCP batch
+holds at most 16 messages. The parser limits for SMILES and SMARTS are in
+[Design](design.md#limits-and-deadlines).

@@ -827,6 +827,31 @@ async fn mcp_refuses_what_it_cannot_serve() {
     assert!(text.contains("`top_k`") && text.contains("`k`"), "{text}");
 }
 
+#[tokio::test]
+async fn mcp_batch_has_a_limit() {
+    let batch = |n: usize| {
+        let call = |id| {
+            json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+                "name": "exact_search", "arguments": {"smiles": "OCC"}}})
+        };
+        Value::Array((0..n).map(call).collect())
+    };
+    let (s, v) = mcp_post(&[], batch(16)).await;
+    assert_eq!(s, StatusCode::OK);
+    let replies = v.as_array().unwrap();
+    assert_eq!(replies.len(), 16);
+    for (id, r) in replies.iter().enumerate() {
+        assert_eq!(r["id"], id);
+        assert_eq!(r["result"]["structuredContent"]["hits"][0]["id"], "M7");
+    }
+
+    let (s, v) = mcp_post(&[], batch(17)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(v["error"]["code"], -32600);
+    let text = v["error"]["message"].as_str().unwrap();
+    assert!(text.contains("17") && text.contains("16"), "{text}");
+}
+
 /// A client that reads only the body must learn what to change.
 #[tokio::test]
 async fn every_rest_error_is_json_that_says_what_to_change() {

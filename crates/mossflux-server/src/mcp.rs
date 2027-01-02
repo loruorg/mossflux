@@ -37,6 +37,10 @@ const INVALID_PARAMS: i64 = -32602;
 const HEADER_MISMATCH: i64 = -32020;
 const UNSUPPORTED_VERSION: i64 = -32022;
 
+/// Most messages in one batch. Each reply can hold `max_hits` hits, and all the
+/// replies of a batch are in memory until the last one is done.
+const MAX_BATCH: usize = 16;
+
 /// How long a client may keep the tool list. It changes only with a release.
 const LIST_TTL_MS: u64 = 3_600_000;
 
@@ -426,14 +430,22 @@ async fn respond(
         }
     };
     match msg {
+        Value::Array(batch) if batch.len() > MAX_BATCH => {
+            let message = format!(
+                "the batch has {} messages: send at most {MAX_BATCH}",
+                batch.len()
+            );
+            let e = error(&Value::Null, INVALID_REQUEST, &message);
+            Some((StatusCode::BAD_REQUEST, e.to_string()))
+        }
         Value::Array(batch) => {
             let mut out = Vec::new();
             for m in batch {
                 if let Some((_, r)) = handle(engine, m, headers).await {
-                    out.push(r);
+                    out.push(r.to_string());
                 }
             }
-            (!out.is_empty()).then(|| (StatusCode::OK, Value::Array(out).to_string()))
+            (!out.is_empty()).then(|| (StatusCode::OK, format!("[{}]", out.join(","))))
         }
         m => handle(engine, m, headers)
             .await
