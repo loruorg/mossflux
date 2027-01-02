@@ -84,7 +84,7 @@ On Windows x86-64, in PowerShell: `irm https://mossflux.com/install.ps1 | iex`
 
 The script checks the SHA-256 sum and puts one file, `mossflux`, in `~/.local/bin`, or in `/usr/local/bin` for root. When that folder is not in your PATH, it prints the line that adds it. The Linux binaries need glibc 2.28 or later, so not Alpine, and the x86-64 binaries a CPU with AVX2.
 
-There is no pip, npm, conda or Homebrew package.
+For Python, `pip install mossflux` gives a library that searches inside your process, not this program: https://mossflux.com/docs/integrations/python.md. There is no npm, conda or Homebrew package.
 
 ## Search a file
 

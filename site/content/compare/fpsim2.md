@@ -15,7 +15,7 @@ faq:
   - question: Do both give the same scores?
     answer: "On the same bits, Tanimoto is the same formula in both. The mossflux server makes its own ECFP4-style bits from your SMILES, and those differ from RDKit's, so a server score is not comparable with an FPSim2 score."
   - question: Does mossflux have a Python package?
-    answer: "No. From Python, send HTTP requests to the server. FPSim2 is the better fit when search has to run inside your Python process."
+    answer: "Yes. `pip install mossflux` searches SMILES lists, pandas columns and RDKit fingerprints inside your Python process. See the [Python page](/docs/integrations/python). Use the server when other programs need the same library."
 related: [/compare/chemfp, /alternatives/fpsim2, /blog/mossflux-fpsim2-comparison, /blog/fpsim2-vs-chemfp]
 ---
 
@@ -38,7 +38,7 @@ Use FPSim2 when your work is in Python with RDKit and you only need similarity. 
 
 ## Where FPSim2 is better
 
-- It runs inside Python and returns NumPy arrays, so the hits go straight into your next step.
+- It returns NumPy arrays. The mossflux Python package returns lists and DataFrames.
 - It takes six kinds of RDKit fingerprints. The mossflux server has one kind.
 - It keeps its index in a file. mossflux reads the library again at each start: 33 to 41 seconds for ChEMBL 37 on an Apple M4 Max.
 - It can search on disk or on an NVIDIA GPU, and it can compute a full distance matrix.

@@ -50,7 +50,7 @@ ChEMBL 37 has 2.9 million compounds, so a library of that size needs a key or a 
 
 chemfp is the choice for comparing fingerprint types, because one interface covers RDKit, OpenEye, Open Babel, CDK and jCompoundMapper. It clusters a library, picks diverse subsets and builds a 100,000 by 100,000 distance array in under a minute, by its own figures. Its FPB file is laid out for search, so it loads without a rebuild, and version 5 handles more than a billion fingerprints in one file. A paid source license has no time limit and includes a year of support from the author.
 
-mossflux does none of this. It has no clustering, no index file, no Python interface and no paid support.
+mossflux does none of this. It has no clustering, no index file and no paid support.
 
 ## Using both
 

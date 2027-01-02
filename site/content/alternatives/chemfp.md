@@ -38,7 +38,7 @@ An MIT-licensed Python package from the ChEMBL team, now at version {{competitor
 
 ## mossflux
 
-Our own tool, free under MIT or Apache-2.0 with no size limit in the license. The command line searches an FPS file that you made with chemfp or another tool. The server takes a SMILES file and adds SMARTS, exact structure and formula search over REST, gRPC and MCP. It has no Python package, no clustering and no saved index. More: [mossflux vs chemfp](/compare/chemfp).
+Our own tool, free under MIT or Apache-2.0 with no size limit in the license. The command line searches an FPS file that you made with chemfp or another tool. The server takes a SMILES file and adds SMARTS, exact structure and formula search over REST, gRPC and MCP. A [Python package](/docs/integrations/python) searches inside your process. There is no clustering and no saved index. More: [mossflux vs chemfp](/compare/chemfp).
 
 ## chemfp 1.6.1
 
