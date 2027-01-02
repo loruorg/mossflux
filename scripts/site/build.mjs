@@ -35,7 +35,7 @@ const ANALYTICS = '<script defer data-site="62" data-strip-query="true" data-spa
 const NAV = [
   ['Start', [['docs/README.md', '', 'Get started'], ['docs/cli.md', 'cli', 'CLI'], ['crates/mossflux-cli/src/instructions.md', 'agents', 'Coding agents']]],
   ['Server', [['docs/api.md', 'api', 'API'], ['docs/deploy.md', 'deploy', 'Deploy']]],
-  ['Integrations', [['docs/integrations/README.md', 'integrations', 'All integrations'], ['docs/integrations/python.md', 'integrations/python', 'Python'], ['docs/integrations/datawarrior.md', 'integrations/datawarrior', 'DataWarrior']]],
+  ['Integrations', [['docs/integrations/README.md', 'integrations', 'All integrations'], ['docs/integrations/python.md', 'integrations/python', 'Python'], ['docs/integrations/datawarrior.md', 'integrations/datawarrior', 'DataWarrior'], ['docs/integrations/duckdb.md', 'integrations/duckdb', 'DuckDB']]],
   ['Internals', [['docs/design.md', 'design', 'Design'], ['docs/correctness.md', 'correctness', 'Correctness'], ['docs/benchmarks.md', 'benchmarks', 'Benchmarks']]],
   ['Project', [['docs/development.md', 'development', 'Development'], ['SECURITY.md', 'security', 'Security']]],
 ];
@@ -51,9 +51,10 @@ const SEARCH = {
   '/docs/cli': ['mossflux CLI: search SMILES and FPS files', 'Every mossflux command and flag: similarity over chemfp FPS files, SMARTS substructure, exact structure and formula search over SMILES files, and the server.'],
   '/docs/api': ['Molecular search API: REST, gRPC and MCP · mossflux', 'Request fields, answers and limits of the mossflux API: similarity, SMARTS substructure, exact structure and formula search over REST, gRPC and MCP.'],
   '/docs/deploy': ['Deploy mossflux with Docker or Kubernetes', 'Run the mossflux server with Docker, Docker Compose or Kubernetes: the image, every setting, the memory per molecule and notes for production.'],
-  '/docs/integrations': ['mossflux integrations: Python, DataWarrior, AI agents', 'Use mossflux in Python with RDKit and pandas, in DataWarrior with a drawn structure, from AI agents over MCP, and from any language over REST or gRPC.'],
+  '/docs/integrations': ['mossflux integrations: Python, DataWarrior, DuckDB', 'Use mossflux in Python with RDKit and pandas, in DataWarrior, in DuckDB with SQL, from AI agents over MCP, and from any language over REST.'],
   '/docs/integrations/python': ['Molecular search in Python with RDKit and pandas', 'Install the mossflux Python package and search SMILES, RDKit molecules and pandas columns by substructure, similarity, exact structure or formula.'],
   '/docs/integrations/datawarrior': ['DataWarrior plugin for ChEMBL and your own library', 'Install the mossflux plugin for DataWarrior, draw a structure, and open the hits from ChEMBL 37 or your own compound library in a new window.'],
+  '/docs/integrations/duckdb': ['Molecule search in DuckDB: SMARTS and similarity', 'SQL functions for SMARTS substructure, Tanimoto similarity, exact structure and molecular formula in DuckDB, with examples over Parquet files.'],
   '/docs/design': ['How mossflux searches: index, screen and matcher', 'How the mossflux engines work: popcount-sorted fingerprints, BitBound pruning, an inverted bitmap, a path screen, a census of features and a VF2 matcher.'],
   '/docs/correctness': ['How mossflux proves its answers are exact', 'The rules that keep every mossflux answer equal to a brute-force scan, the tests that check them, and how to run the full gates on ChEMBL.'],
   '/docs/benchmarks': ['mossflux benchmarks: RDKit, FPSim2 and Arthor', 'Similarity and substructure search speed on ChEMBL 37 against RDKit and FPSim2, and against the published Arthor figures. Machine, data and method for each.'],
