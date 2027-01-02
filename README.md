@@ -72,6 +72,10 @@ On Windows, in PowerShell: `irm https://mossflux.com/install.ps1 | iex`. With Ru
 `cargo install mossflux-cli`. The archives and their SHA-256 sums are on the
 [releases page](https://github.com/loruorg/mossflux/releases/latest).
 
+In Python, with RDKit molecules and pandas columns: `pip install mossflux`
+([docs](https://mossflux.com/docs/integrations/python)). For DataWarrior there is
+a [plugin](https://mossflux.com/docs/integrations/datawarrior).
+
 AI agents run `mossflux instructions`, which prints
 [the guide for coding agents](https://mossflux.com/docs/agents). Connect the
 public ChEMBL 37 server and install the skill:
