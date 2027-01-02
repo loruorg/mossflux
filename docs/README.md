@@ -36,6 +36,15 @@ curl -s https://api.mossflux.com/v1/similarity -H 'content-type: application/jso
 
 `count` is exact. `limit` caps only the hit list.
 
+## Search in Python
+
+```sh
+pip install mossflux
+```
+
+The [Python package](integrations/python.md) searches SMILES, RDKit molecules and pandas
+columns inside your process.
+
 ## Serve your own library
 
 Any SMILES file works, gzip included. This example uses ChEMBL 37 (279 MiB,
