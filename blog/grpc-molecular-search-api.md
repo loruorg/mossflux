@@ -58,7 +58,7 @@ The REST equivalents are the routes `databases`, `similarity`, `substructure`, `
 
 ## How do you run a gRPC molecular search server?
 
-A gRPC molecular search API server is one `mossflux serve` process that loads SMILES files into memory and answers on port 50051.
+A gRPC [molecular search API server](https://mossflux.com/blog/rust-chemistry-search-server) is one `mossflux serve` process that loads SMILES files into memory and answers on port 50051.
 
 1. Install the CLI from source. You need Rust 1.95 or later. The [CLI reference](https://mossflux.com/docs/cli) lists every `serve` flag.
 

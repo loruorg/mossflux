@@ -145,7 +145,7 @@ The jobs mossflux leaves out:
 
 ## How do you size and deploy a self-hosted molecular search service?
 
-Work out how much RAM the in-memory index needs, and keep traffic away until the build finishes. The [mossflux design documentation](https://mossflux.com/docs/design) states that the index is built in memory at start and is not saved to disk.
+Work out [how much RAM the in-memory index needs](https://mossflux.com/blog/chembl-similarity-index-ram), and keep traffic away until the build finishes. The [mossflux design documentation](https://mossflux.com/docs/design) states that the index is built in memory at start and is not saved to disk.
 
 1. Size the host. Multiply the per-molecule planning figure by your own molecule count, and leave headroom above it. Measure memory on a test load before you size production.
 2. Pull the image. The [deploy documentation](https://mossflux.com/docs/deploy) says to use `loruorg/mossflux` from Docker Hub. It runs on x86-64 and arm64, is distroless and runs as a non-root user.

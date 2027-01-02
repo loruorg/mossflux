@@ -91,7 +91,7 @@ Install mossflux, load a SMILES file, wait for readiness, then post a similarity
    RUSTFLAGS="-C target-cpu=native" cargo install mossflux-cli
    ```
 
- `target-cpu=native` turns on hardware popcount, so the binary runs only on CPUs like the build machine. Build on the machine that will serve. Without Rust, [install a prebuilt binary](https://mossflux.com/docs/#install-the-cli).
+ `target-cpu=native` [turns on hardware popcount](https://mossflux.com/blog/target-cpu-native-popcount-rust), so the binary runs only on CPUs like the build machine. Build on the machine that will serve. Without Rust, [install a prebuilt binary](https://mossflux.com/docs/#install-the-cli).
 
  Or run `docker pull loruorg/mossflux` (distroless, non-root). The [published Docker image](https://mossflux.com/docs/deploy) runs on x86-64 and arm64.
 

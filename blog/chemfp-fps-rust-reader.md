@@ -240,7 +240,7 @@ It means the two fingerprints have the same bits, not that the two molecules are
 
 ### Are mossflux results the same as a brute-force scan?
 
-mossflux returns exactly what a brute-force scan returns, with no false negatives and no false positives. The [correctness docs](https://mossflux.com/docs/correctness) describe the tests behind that guarantee.
+mossflux [returns exactly what a brute-force scan returns](https://mossflux.com/blog/exact-similarity-search-guarantee), with no false negatives and no false positives. The [correctness docs](https://mossflux.com/docs/correctness) describe the tests behind that guarantee.
 
 ## What should you do next with your FPS files?
 
